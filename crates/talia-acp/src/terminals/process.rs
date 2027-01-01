@@ -9,6 +9,7 @@
 
 use std::ffi::OsString;
 use std::io::{self, Write as _};
+use std::ops::ControlFlow;
 use std::os::fd::OwnedFd;
 use std::os::unix::process::ExitStatusExt as _;
 use std::path::Path;
@@ -203,9 +204,8 @@ impl Process {
         let gone = async {
             self.exit().await;
             // In groups of their own, or not as quick as the command.
-            for pid in self.others().await {
-                let _ = kill_process(pid, Signal::TERM);
-            }
+            let mark = self.mark.clone();
+            let _ = tokio::task::spawn_blocking(move || ask_marked(&mark)).await;
             while self.group_lives().await || !self.others().await.is_empty() {
                 clock.sleep(POLL).await;
             }
@@ -297,12 +297,30 @@ fn marked(mark: &str) -> Vec<Pid> {
         return unwatched_on_mac(&talia_mac::marked(&line));
     }
     let mut found = Vec::new();
-    talia_prims::marks::each(&line, |pid, folder| {
-        if !watches(folder) {
-            found.extend(Pid::from_raw(pid));
+    talia_prims::marks::each(&line, |one| {
+        if !watches(one.folder()) {
+            found.push(one.pid());
         }
+        ControlFlow::Continue(())
     });
     found
+}
+
+/// Asks those to end, each as soon as it is found.
+fn ask_marked(mark: &str) {
+    if cfg!(target_os = "macos") {
+        for pid in marked(mark) {
+            let _ = kill_process(pid, Signal::TERM);
+        }
+        return;
+    }
+    let line = format!("{PROCESS_MARKER}={mark}");
+    talia_prims::marks::each(&line, |one| {
+        if !watches(one.folder()) {
+            let _ = one.signal(Signal::TERM);
+        }
+        ControlFlow::Continue(())
+    });
 }
 
 /// Whether it is the script that watches a command.

@@ -9,6 +9,7 @@
 
 use std::ffi::OsString;
 use std::io;
+use std::ops::ControlFlow;
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -170,8 +171,14 @@ pub(crate) fn marked_without_proc(group: Pid, wanted: &str) -> bool {
 
 fn marked_in_proc(group: Pid, wanted: &str) -> bool {
     let mut is_marked = false;
-    talia_prims::marks::each(wanted, |pid, _| {
-        is_marked |= is_of(pid, group);
+    // One is enough, and the group is ended right after: the longer that takes, the
+    // sooner its number is another's.
+    talia_prims::marks::each(wanted, |one| {
+        is_marked = getpgid(Some(one.pid())).ok() == Some(group);
+        match is_marked {
+            true => ControlFlow::Break(()),
+            false => ControlFlow::Continue(()),
+        }
     });
     is_marked
 }
