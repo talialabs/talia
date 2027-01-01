@@ -22,7 +22,7 @@ const OWN_TRUST: &[&str] = &[
 ];
 
 /// The file without its test modules, which may trust what they like.
-fn without_tests(text: &str) -> String {
+pub fn without_tests(text: &str) -> String {
     let mut code = String::new();
     let mut lines = text.lines().peekable();
     while let Some(line) = lines.next() {

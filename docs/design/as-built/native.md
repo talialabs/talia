@@ -7944,3 +7944,17 @@ The list is for all checkouts of the chosen project until one is picked after "i
 beside the chosen project (`Remembered::checkout`) and holds only while it is that project, so a
 checkout picked on another page narrows the list too, as the web app's `checkout` parameter does.
 The folders offered are those of the shown machine; picking another machine drops the pick.
+
+## The server's "T3 Code" is shown as talia
+
+On the wire the server's sentences say "T3 Code", for the unmodified web app. `client/src/own_words.txt`
+lists each one that speaks of the running program, as it stands in the source, and `own_words.rs` changes
+a text only if the whole of it is one of them; what the server filled in stays. It is applied where the
+server's own words are read (items of a thread that the server words, refusals, the states of providers,
+limits, devices, trackers, sign-ins and workflows, a thread's last error), never to a message, a title or
+a tool's output. So copying, finding in the thread, reading aloud and notices have the words that are
+shown. `thread/limit.rs` compares an item's error with its session's and gets both as they came. The file of
+a thread that an agent reads has the wire's words.
+
+A new sentence with "T3 Code" in a crate fails the source rule `own_words` until it is in the table or
+among those that stay, with a reason.

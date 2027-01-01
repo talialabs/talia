@@ -878,3 +878,39 @@ fn a_thread_can_be_handed_over_where_refurnish_says_so() {
         assert_eq!(fold.view().origins.hands_over, can, "{projection}");
     }
 }
+
+#[test]
+fn the_servers_own_words_name_talia_and_a_persons_stay() {
+    let theirs = "T3 Code restarted and stopped background work";
+    let ours = "talia restarted and stopped background work";
+    let items = [
+        turn_item(
+            "asked",
+            1,
+            "user_message",
+            json!({"text": theirs, "inputIntent": "turn_start"}),
+        ),
+        turn_item("answer", 2, "assistant_message", json!({"text": theirs})),
+        turn_item("woke", 3, "notification", json!({"summary": theirs})),
+        turn_item(
+            "broke",
+            4,
+            "error",
+            json!({"status": "failed",
+            "failure": {"message": "T3 Code could not read the OpenCode Go usage response."}}),
+        ),
+    ];
+    let mut fold = ThreadFold::new("t");
+    fold.apply(snapshot(&items, "completed", json!({})))
+        .unwrap();
+    let view = fold.view();
+    let kind = |id: &str| {
+        let found = view.items.iter().find(|item| &*item.id == id);
+        &found.unwrap_or_else(|| panic!("{id} is not shown")).kind
+    };
+    assert!(matches!(kind("asked"), Kind::User { text, .. } if text == theirs));
+    assert!(matches!(kind("answer"), Kind::Assistant { text, .. } if text == theirs));
+    assert!(matches!(kind("woke"), Kind::Wake(wake) if wake.summary == ours));
+    assert!(matches!(kind("broke"), Kind::Error(failure)
+        if failure.detail == "talia could not read the OpenCode Go usage response."));
+}
