@@ -2084,3 +2084,66 @@ fn the_cross_of_a_failed_update_is_at_the_edge_of_its_row() {
         row.rect
     );
 }
+
+/// The buttons of a card are as high as every other on a card, and stay in it and beside each other.
+#[test]
+fn the_buttons_of_a_card_stay_on_it_in_one_line_in_the_smallest_window() {
+    for (scene, card, buttons) in [
+        ("secret", "secret", &["save", "decline"][..]),
+        ("secret-fields", "secret", &["save", "decline"]),
+        ("mcp-sign-in", "mcp-sign-in", &["begin"]),
+        (
+            "cite-comment",
+            "citation",
+            &["citation-cancel", "citation-save", "citation-send"],
+        ),
+        (
+            "diff-comment",
+            "diff-comment-new",
+            &["comment-cancel", "comment-quote", "comment-done"],
+        ),
+        (
+            "file-comment",
+            "diff-comment-new",
+            &["comment-cancel", "comment-quote", "comment-done"],
+        ),
+        (
+            "pull-help-lines",
+            "pull-line-new",
+            &["pull-line-cancel", "pull-line-agent", "pull-line-add"],
+        ),
+    ] {
+        let runtime = smallest(scene);
+        let all = runtime.elements();
+        let held = place_of(&runtime, scene, card);
+        let places = buttons.iter().map(|key| {
+            let found = { within(&all, card).into_iter() }
+                .find(|one| one.key.as_deref() == Some(key))
+                .unwrap_or_else(|| panic!("no {key} in {scene}"));
+            assert!(holds(held, found.rect), "{scene}: {key} {:?}", found.rect);
+            assert_eq!(found.rect[3], 28.0, "{scene}: {key}");
+            found.rect
+        });
+        let places: Vec<_> = places.collect();
+        for two in places.windows(2) {
+            assert_eq!(two[0][1], two[1][1], "{scene}: two lines {places:?}");
+            assert!(two[0][0] + two[0][2] <= two[1][0], "{scene}: {places:?}");
+        }
+    }
+}
+
+/// "Stop" goes when the run ends: the line of the title is as high without it.
+#[test]
+fn a_button_beside_the_title_of_a_run_does_not_make_its_line_higher() {
+    let scene = "workflows-paused";
+    let runtime = sized(scene, (1100.0, 800.0));
+    let line = place_of(&runtime, scene, "workflow-title");
+    let stop = place_of(&runtime, scene, "workflow-stop");
+    assert_eq!(stop[3], 28.0);
+    assert!(line[3] <= 20.5, "{line:?}");
+    let middle = |at: [f32; 4]| at[1] + at[3] / 2.0;
+    assert!(
+        (middle(line) - middle(stop)).abs() < 1.5,
+        "{line:?} {stop:?}"
+    );
+}

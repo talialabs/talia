@@ -100,7 +100,9 @@ pub fn view(look: &Look, main: &Main, place: &Place) -> Option<El> {
 }
 
 fn small(words: impl Into<String>, variant: Variant) -> Button {
-    Button::new(words.into()).variant(variant).size(Size::Micro)
+    Button::new(words.into())
+        .variant(variant)
+        .size(Size::Compact)
 }
 
 /// What the web app shows in a chip's popover.

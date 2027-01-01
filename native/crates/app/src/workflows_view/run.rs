@@ -14,7 +14,7 @@ use talia_native_client::workflows::{
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::values;
 
-use super::{ago, asks, chip, prose, small_button, tone};
+use super::{ago, asks, beside_title, card_button, chip, prose, tone};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::{agent_sign, icons};
@@ -478,7 +478,11 @@ pub(super) fn view(
                         .font(TINY_MEDIUM)
                         .color(tone(look, state)),
                 )
-                .children(run.ended.is_none().then(|| stop(look, main, run))),
+                .children(
+                    run.ended
+                        .is_none()
+                        .then(|| beside_title(stop(look, main, run))),
+                ),
         )
         .child(
             row()
@@ -564,7 +568,7 @@ fn stop(look: &Look, main: &Main, run: &Run) -> El {
     let (id, title) = (run.id.clone(), run.title.clone());
     Button::new("Stop".to_owned())
         .variant(Variant::DestructiveOutline)
-        .size(Size::Micro)
+        .size(Size::Compact)
         .busy(main.run_is_busy(&run.id))
         .build(look.paint())
         .on_press(move |app: &mut App| {
@@ -580,7 +584,7 @@ fn resume(look: &Look, main: &Main, run: &Run) -> El {
     let busy = main.run_is_busy(&run.id);
     Button::new(if busy { "Resuming…" } else { "Resume" }.to_owned())
         .variant(Variant::Default)
-        .size(Size::Micro)
+        .size(Size::Compact)
         .disabled(run.retired)
         .busy(busy)
         .build(look.paint())
@@ -910,7 +914,7 @@ fn panel(
 
 fn card_head(look: &Look, name: &str, sub: Vec<String>, action: Option<El>) -> El {
     col()
-        .gap(2.0)
+        .gap(4.0)
         .child(
             row()
                 .gap(8.0)
@@ -923,7 +927,7 @@ fn card_head(look: &Look, name: &str, sub: Vec<String>, action: Option<El>) -> E
                         .grow(1.0)
                         .min_w(0.0),
                 )
-                .children(action),
+                .children(action.map(beside_title)),
         )
         .children((!sub.is_empty()).then(|| {
             row().gap(10.0).flex_wrap().children(
@@ -1041,7 +1045,7 @@ fn beat_card(
             Some(child) => vec![child.run.workflow.clone(), list::state(child).0.to_owned()],
             None => vec![run.workflow.clone(), length],
         };
-        let open = small_button(look, "workflow-open-child", "Open run", move |main| {
+        let open = card_button(look, "workflow-open-child", "Open run", move |main| {
             main.open_workflow_run(&id);
         });
         return card_head(look, &run.title, sub, Some(open));
@@ -1137,7 +1141,7 @@ fn agent_card(app: &App, main: &Main, dark: bool, beat: &Beat) -> El {
         .map(|thread| {
             let id = thread.thread.clone();
             let label = if under { "Watch live" } else { "Transcript" };
-            small_button(look, "workflow-open-thread", label, move |main| {
+            card_button(look, "workflow-open-thread", label, move |main| {
                 main.open_thread(&id);
             })
         });

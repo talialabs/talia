@@ -18,7 +18,7 @@ pub fn view(look: &Look, main: &Main) -> Option<El> {
     };
     let check = Button::new(words)
         .variant(Variant::Ghost)
-        .size(Size::Micro)
+        .size(Size::Compact)
         .busy(missing.checking)
         .build(look.paint())
         .on_press(move |app: &mut App| {
@@ -42,7 +42,7 @@ pub fn view(look: &Look, main: &Main) -> Option<El> {
                 let thread = row.id.clone();
                 Button::new(words)
                     .variant(variant)
-                    .size(Size::Micro)
+                    .size(Size::Compact)
                     .build(look.paint())
                     .on_press(move |app: &mut App, tx: &mut Tx| {
                         if let Some(main) = app.main_with_mut(pane) {

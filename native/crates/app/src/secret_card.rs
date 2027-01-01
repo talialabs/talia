@@ -241,7 +241,7 @@ fn field(
 
 fn actions(item: &str, asked: &Request, form: &Form, look: &Look, in_pill: bool) -> El {
     let button =
-        |words: &str, variant: Variant| Button::new(words).variant(variant).size(Size::Micro);
+        |words: &str, variant: Variant| Button::new(words).variant(variant).size(Size::Compact);
     let save = item.to_owned();
     let decline = item.to_owned();
     row()

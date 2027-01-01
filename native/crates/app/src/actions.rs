@@ -1126,9 +1126,8 @@ pub(crate) fn form(look: &Look, main: &Main, typed: &Form) -> El {
             .build(look.paint())
             .key(key.to_owned())
     };
-    // Small: the card is narrow, and three of them stand side by side.
     let button =
-        |words: &str, variant: Variant| Button::new(words).variant(variant).size(Size::Micro);
+        |words: &str, variant: Variant| Button::new(words).variant(variant).size(Size::Compact);
     let title = if typed.editing.is_some() {
         "Edit action"
     } else {

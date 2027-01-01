@@ -305,7 +305,7 @@ pub fn popover(look: &Look, main: &Main) -> Vec<El> {
     let button = |key: &str, words: &str, variant: Variant| {
         Button::new(words.to_owned())
             .variant(variant)
-            .size(Size::Micro)
+            .size(Size::Compact)
             .build(look.paint())
             .key(key.to_owned())
     };

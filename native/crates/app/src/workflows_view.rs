@@ -81,7 +81,7 @@ pub fn page(app: &App, main: &Main, dark: bool) -> El {
         header.children(files::header(look, main))
     } else {
         let definitions = main.workflows().map(|_| {
-            small_button(look, "workflows-definitions", "Definitions", |main| {
+            card_button(look, "workflows-definitions", "Definitions", |main| {
                 main.open_definitions();
             })
         });
@@ -281,7 +281,7 @@ fn content(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) -> El {
                     .color(look.muted)
                     .grow(1.0),
             )
-            .child(small_button(
+            .child(line_button(
                 look,
                 "workflows-open-definitions",
                 "Open the files",
@@ -396,7 +396,7 @@ fn list_column(
                         .color(look.muted)
                         .wrap(),
                 )
-                .child(small_button(
+                .child(card_button(
                     look,
                     "workflows-show-all",
                     "Show all",
@@ -489,7 +489,7 @@ fn list_column(
         } else {
             format!("Show {skipped} skipped")
         };
-        small_button(look, "workflows-skipped", &words, |main| {
+        line_button(look, "workflows-skipped", &words, |main| {
             main.toggle_skipped_runs();
         })
     });
@@ -520,7 +520,33 @@ fn list_column(
         )
 }
 
-pub(crate) fn small_button(
+pub(crate) fn card_button(
+    look: &Look,
+    key: &str,
+    label: &str,
+    press: impl Fn(&mut Main) + 'static,
+) -> El {
+    button_of(Size::Compact, look, key, label, press)
+}
+
+/// The same inside a line of small text, which it does not make higher.
+pub(crate) fn line_button(
+    look: &Look,
+    key: &str,
+    label: &str,
+    press: impl Fn(&mut Main) + 'static,
+) -> El {
+    button_of(Size::Micro, look, key, label, press)
+}
+
+/// A button at the end of a title. It reaches over the line above and below, so that the line is as
+/// high as without it: "Stop" and "Resume" go when the run does.
+pub(crate) fn beside_title(button: El) -> El {
+    button.my(-4.0)
+}
+
+fn button_of(
+    size: Size,
     look: &Look,
     key: &str,
     label: &str,
@@ -528,7 +554,7 @@ pub(crate) fn small_button(
 ) -> El {
     Button::new(label.to_owned())
         .variant(Variant::Secondary)
-        .size(Size::Micro)
+        .size(size)
         .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
@@ -771,7 +797,7 @@ fn detail(app: &App, main: &Main, dark: bool, snapshot: &Snapshot, none: bool) -
             match (nodes.iter().find_map(|node| node.find(&shown))).or(read.as_ref()) {
                 Some(node) => {
                     let back = ask.is_some().then(|| {
-                        row().child(small_button(
+                        row().child(card_button(
                             look,
                             "workflow-to-question",
                             "Back to the question",
@@ -810,7 +836,7 @@ fn back_to_list(look: &Look, main: &Main) -> Option<El> {
     main.workflows_narrow().then(|| {
         let button = Button::new("Back to the list")
             .variant(Variant::Secondary)
-            .size(Size::Micro)
+            .size(Size::Compact)
             .build(look.paint())
             .on_press(|app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
@@ -912,14 +938,14 @@ fn question_title(
                         .grow(1.0)
                         .min_w(0.0),
                 )
-                .child(small_button(
+                .child(beside_title(card_button(
                     look,
                     "workflow-open-run",
                     "Open run",
                     |main| {
                         main.show_workflow_run(true);
                     },
-                )),
+                ))),
         )
         .child(meta)
 }

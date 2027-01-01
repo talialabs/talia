@@ -47,7 +47,9 @@ pub(crate) fn action(
     }
     let state = |words: &str, ink| {
         let words = text(words).font(TINY).color(ink);
-        row().key("mcp-state").h(24.0).items_center().child(words)
+        // As high as the buttons it comes in the place of.
+        let high = Size::Compact.bounds().high;
+        row().key("mcp-state").h(high).items_center().child(words)
     };
     if told.signed_in {
         return Some(state("Signed in", look.done));
@@ -69,7 +71,7 @@ pub(crate) fn action(
     let small = |words: &str, variant| {
         Button::new(words)
             .variant(variant)
-            .size(Size::Micro)
+            .size(Size::Compact)
             .build(look.paint())
     };
     let begin = small("Sign in", Variant::Secondary)
@@ -138,7 +140,7 @@ fn card(item: &str, name: &str, told: Option<&Card>, look: &Look) -> El {
         .child(
             Button::new("Sign in")
                 .variant(Variant::Default)
-                .size(Size::Micro)
+                .size(Size::Compact)
                 .build(look.paint())
                 .key("begin")
                 .on_press(move |app: &mut App| {
@@ -206,7 +208,7 @@ fn page(look: &Look, open_dialog: &Dialog, link: &str) -> El {
                 .child(
                     Button::new("Open sign-in page")
                         .variant(Variant::Secondary)
-                        .size(Size::Micro)
+                        .size(Size::Compact)
                         .build(look.paint())
                         .key("open")
                         .on_press(move |app: &mut App, tx: &mut Tx| open(app, tx, &opened)),
@@ -214,7 +216,7 @@ fn page(look: &Look, open_dialog: &Dialog, link: &str) -> El {
                 .child(
                     Button::new("Copy link")
                         .variant(Variant::Ghost)
-                        .size(Size::Micro)
+                        .size(Size::Compact)
                         .icon(copy)
                         .build(look.paint())
                         .key("copy")

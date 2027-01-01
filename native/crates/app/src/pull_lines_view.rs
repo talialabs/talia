@@ -13,7 +13,7 @@ use crate::app::comment_help::Field;
 use crate::app::dictation::Press;
 use crate::app::pull_lines::{WRITING, Writing};
 use crate::app::{App, Main};
-use crate::diff_comments::send_keys;
+use crate::diff_comments::{answers, send_keys};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
 use crate::opened::opened_once_in_pane;
 use crate::{comment_help_view, icons};
@@ -196,7 +196,7 @@ pub fn stale(look: &Look, main: &Main) -> Option<El> {
 fn button(words: &str, variant: Variant, off: bool) -> Button {
     Button::new(words)
         .variant(variant)
-        .size(Size::Micro)
+        .size(Size::Compact)
         .disabled(off)
 }
 
@@ -273,9 +273,9 @@ fn field(look: &Look, main: &Main, writing: &Writing) -> El {
                     Field::Line,
                     FIELD,
                 ))
-                .child(cancel)
-                .children(agent)
-                .child(add),
+                .child(answers(
+                    [Some(cancel), agent, Some(add)].into_iter().flatten(),
+                )),
         )
 }
 

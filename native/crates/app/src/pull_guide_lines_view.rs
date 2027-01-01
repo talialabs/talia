@@ -14,7 +14,7 @@ use talia_native_parts::values;
 use crate::app::comment_help::Field;
 use crate::app::pull_guide_lines::{At, DRAFT, Draft, Drawn, file_name, name};
 use crate::app::{App, Main, PaneId};
-use crate::diff_comments::send_keys;
+use crate::diff_comments::{answers, send_keys};
 use crate::diff_stat;
 use crate::look::{Look, SMALL, TINY};
 use crate::prose::Prose as _;
@@ -406,7 +406,7 @@ fn field(look: &Look, main: &Main, at: &At, draft: &Draft) -> El {
         let of = at.clone();
         Button::new(words)
             .variant(variant)
-            .size(Size::Micro)
+            .size(Size::Compact)
             .disabled(off)
             .build(look.paint())
             .on_press(move |app: &mut App, tx: &mut Tx| {
@@ -462,15 +462,24 @@ fn field(look: &Look, main: &Main, at: &At, draft: &Draft) -> El {
         .flex_wrap()
         .items_center()
         .child(text(send_keys()).key("keys").font(TINY).color(look.muted))
-        .children(comments.then(|| {
-            let add = Main::hold_guide_comment;
-            button("Add to review", Variant::Default, empty, add).key("pull-guide-add")
-        }))
-        .child(button("Ask agent", ask, empty, Main::ask_guide_lines).key("pull-guide-ask-lines"))
-        .child(
-            button("Cancel", Variant::Ghost, false, Main::cancel_guide_comment)
-                .key("pull-guide-cancel"),
-        );
+        .child(answers(
+            [
+                comments.then(|| {
+                    let add = Main::hold_guide_comment;
+                    button("Add to review", Variant::Default, empty, add).key("pull-guide-add")
+                }),
+                Some(
+                    button("Ask agent", ask, empty, Main::ask_guide_lines)
+                        .key("pull-guide-ask-lines"),
+                ),
+                Some(
+                    button("Cancel", Variant::Ghost, false, Main::cancel_guide_comment)
+                        .key("pull-guide-cancel"),
+                ),
+            ]
+            .into_iter()
+            .flatten(),
+        ));
     col()
         .key("pull-guide-new")
         .max_w(CARD)

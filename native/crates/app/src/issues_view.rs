@@ -1912,7 +1912,7 @@ fn editor_buttons(look: &Look, id: &str, what: Wording, editor: &Rewriting, disa
     let of = id.to_owned();
     let cancel = Button::new("Cancel")
         .variant(Variant::Ghost)
-        .size(Size::Micro)
+        .size(Size::Compact)
         .disabled(editor.saving)
         .build(look.paint())
         .on_press(move |app: &mut App| act(app, |main| main.cancel_issue_text(&of, what)))
@@ -1921,7 +1921,7 @@ fn editor_buttons(look: &Look, id: &str, what: Wording, editor: &Rewriting, disa
     let words = if editor.saving { "Saving…" } else { "Save" };
     let save = Button::new(words)
         .variant(Variant::Secondary)
-        .size(Size::Micro)
+        .size(Size::Compact)
         .disabled(disabled)
         .busy(editor.saving)
         .build(look.paint())
@@ -2231,7 +2231,7 @@ fn activity(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
         row().child(
             Button::new(words)
                 .variant(Variant::Ghost)
-                .size(Size::Micro)
+                .size(Size::Compact)
                 .busy(opened.loading_older)
                 .build(look.paint())
                 .on_press(move |app: &mut App| act(app, |main| main.older_issue_comments(&of)))
@@ -2340,7 +2340,7 @@ fn composer(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
     });
     let send = Button::new("Comment")
         .variant(Variant::Default)
-        .size(Size::Micro)
+        .size(Size::Compact)
         .shortcut(SUBMIT_KEYS)
         .show_shortcut()
         .disabled(locked || empty)

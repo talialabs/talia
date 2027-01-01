@@ -6,7 +6,7 @@ use talia_native_client::time::duration;
 use talia_native_client::workflows::feed;
 use talia_native_client::workflows::tool::{Member, State, Workflow};
 
-use super::{WORKFLOW, prose, small_button};
+use super::{WORKFLOW, card_button, prose};
 use crate::app::App;
 use crate::app::workflows::Opening;
 use crate::look::{Look, SMALL_MEDIUM, TINY};
@@ -168,7 +168,7 @@ fn source(look: &Look, item: &str, script: &str, full: bool) -> El {
         } else {
             "Show full script"
         };
-        row().child(small_button(look, "opening-script", words, |main| {
+        row().child(card_button(look, "opening-script", words, |main| {
             main.toggle_opening_script();
         }))
     });
