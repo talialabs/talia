@@ -26,8 +26,8 @@ pub(crate) fn menu(look: &Look, app: &App, is_full: bool) -> Menu {
     let state = &app.browser_import;
     let trigger = Button::new("Add profile")
         .icon(&icons::PLUS)
-        .variant(Variant::Secondary)
-        .size(Size::Xs)
+        .variant(Variant::Outline)
+        .size(Size::Sm)
         .disabled(state.is_importing())
         .build(look.paint())
         .key("browser-profile-new-trigger");

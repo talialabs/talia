@@ -156,18 +156,12 @@ fn button(look: &Look, key: &str, words: &str, press: fn(&mut App, &mut Tx)) -> 
 
 /// A button of one server's row: its name says which.
 pub(crate) fn of_row(look: &Look, key: String, words: &str, named: String) -> El {
-    el().key(key)
-        .role("button")
+    Button::new(words)
+        .variant(Variant::Outline)
+        .build(look.paint())
+        .key(key)
         .label(named)
-        .focusable(true)
         .press_on_return()
-        .h(28.0)
-        .px(10.0)
-        .center()
-        .radius(7.0)
-        .border(1.0, look.line)
-        .hover_fill(look.hover)
-        .child(text(words.to_owned()).font(SMALL_MEDIUM).color(look.text))
 }
 
 /// How a saved server is. `connecting`: it is being reached over SSH.

@@ -13,6 +13,7 @@ use talia_native_client::devices::{Availability, LOCAL_HOST, Service, Status};
 use talia_native_client::preferences;
 use talia_native_parts::badge::{self, Badge};
 use talia_native_parts::group::Group;
+use talia_native_parts::link::{self, Link};
 use talia_native_parts::values;
 
 use crate::app::device_settings::{Editor, Tool, Working};
@@ -184,15 +185,13 @@ fn switched(look: &Look, main: &Main, tool: Tool) -> El {
         Tool::Agent => "agent-device",
     };
     let open = main.device_settings.details == Some(tool);
-    let toggle = row()
+    let toggle = Link::new(format!("{prefix}: {version}"))
+        .name(format!("{}: {version}. Show details", tool.name()))
+        .tone(link::Tone::Muted)
+        .font(TINY)
+        .build(look.paint())
         .key(format!("{id}-version"))
-        .role("button")
-        .focusable(true)
-        .label(format!("{}: {version}. Show details", tool.name()))
         .checked(open)
-        .radius(5.0)
-        .hover_fill(look.hover)
-        .child(small(look, format!("{prefix}: {version}")))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.show_tool_versions(tool);
@@ -743,14 +742,12 @@ fn editor_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
         !main.changes_devices() || pending || editor.saving || editor.host().is_none(),
         Main::check_device_form,
     );
-    let options = row()
+    let options = Link::new("SSH options")
+        .tone(link::Tone::Muted)
+        .font(SMALL)
+        .build(look.paint())
         .key("device-options")
-        .role("button")
-        .focusable(true)
         .checked(editor.options)
-        .radius(5.0)
-        .hover_fill(look.hover)
-        .child(text("SSH options").font(SMALL).color(look.muted))
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.show_ssh_options();

@@ -14,6 +14,7 @@ use crate::settings_page::card;
 use crate::sign_in_view::{alert, asks, button, over_window, takes_away, words};
 use crate::tools_view::{about, saying};
 use talia_native_parts::group::Group;
+use talia_native_parts::link::{Link, Tone};
 
 pub(crate) fn page(look: &Look, main: &Main) -> El {
     let section = col().key("secrets-page").gap(10.0);
@@ -150,21 +151,14 @@ fn hidden(look: &Look, main: &Main, id: &str, account: &str) -> El {
         "Click to reveal account"
     };
     let id = id.to_owned();
-    row()
-        .key(format!("secret-account-{id}"))
-        .role("button")
-        .focusable(true)
-        .label("Toggle account visibility")
+    Link::new(words)
+        .name("Toggle account visibility")
+        .tone(Tone::Muted)
+        .font(SMALL)
         .help(help)
+        .build(look.paint())
+        .key(format!("secret-account-{id}"))
         .checked(shown)
-        .radius(5.0)
-        .hover_fill(look.hover)
-        .child(
-            text(words.to_owned())
-                .font(SMALL)
-                .color(look.muted)
-                .truncate(),
-        )
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.show_secret_account(&id);

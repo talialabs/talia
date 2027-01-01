@@ -11,7 +11,7 @@ use talia_native_client::attached::bytes;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::dictation::Provider as Keyed;
 use talia_native_client::read_aloud::{Mark, Provider, SPEEDS};
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::group::Group;
 use talia_native_parts::{select as parts_select, values};
 
@@ -124,16 +124,13 @@ fn jump(look: &Look, above: bool) -> El {
 }
 
 fn small_button(look: &Look, key: &str, label: &str, sign: &'static Icon) -> El {
-    el().key(key)
-        .size(24.0, 24.0)
-        .radius(8.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label(label)
+    IconButton::new(sign, label)
+        .size(Square::Xs)
+        .icon_size(12.0)
+        .icon_color(look.text)
         .help(label)
-        .hover_fill(look.hover)
-        .child(icon(sign, 12.0).color(look.text))
+        .build(look.paint())
+        .key(key)
 }
 
 /// The speeds, side by side.
