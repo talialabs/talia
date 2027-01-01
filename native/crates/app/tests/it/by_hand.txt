@@ -474,8 +474,6 @@ usage_limits_view.rs
 usage_many_view.rs
 usage_rest_view.rs
 usage_sources_view.rs
-  corner 1
-  colour 1
 usage_view.rs
   corner 9
   words 3
