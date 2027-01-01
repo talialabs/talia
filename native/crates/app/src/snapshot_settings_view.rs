@@ -323,8 +323,10 @@ pub(crate) fn sound(look: &Look, choices: &Choices) -> El {
         one("snap-shot-click", "Click", Some(Sound::Click)),
         one("snap-shot-silent", "None", None),
     ]);
-    // Each can be heard before it is chosen.
+    // Each can be heard before it is chosen. In a narrow window they stand over two lines.
     let choices = row()
+        .min_w(0.0)
+        .shrink()
         .gap(4.0)
         .flex_wrap()
         .items_center()

@@ -173,6 +173,27 @@ fn a_machine_that_is_not_linked_is_linked_with_its_own_code_and_the_thread_moved
     assert_eq!(sent(&runtime, LINK).len(), 1);
 }
 
+#[test]
+fn what_limits_the_agents_there_can_be_read_to_its_end() {
+    for size in [(400.0, 860.0), (1100.0, 860.0)] {
+        let mut runtime = crate::scene_in("handoff-card-links", size, || scenes::NOW);
+        settle(&mut runtime);
+        let all = runtime.elements();
+        let card = all
+            .iter()
+            .find(|one| one.key.as_deref() == Some("link-first"));
+        let [left, _, wide, _] = card.expect("what is said before a link").rect;
+        let words: Vec<[f32; 4]> = { all.iter() }
+            .filter(|one| one.path.contains("access-meaning"))
+            .map(|one| one.rect)
+            .collect();
+        assert!(!words.is_empty(), "{size:?}");
+        for [x, _, long, _] in words {
+            assert!(x + long <= left + wide + 0.5, "{size:?}: {x} and {long}");
+        }
+    }
+}
+
 /// Neither the thread's repository nor a copy of it on "Far" is known to the servers.
 fn wants_a_project() -> Value {
     json!({"options": [{"environmentId": "env-far", "label": "Far", "projectId": null,

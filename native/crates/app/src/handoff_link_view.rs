@@ -40,8 +40,9 @@ pub(crate) fn about(item: &str, form: &Form, off: bool, look: &Look) -> Option<E
                         .build_trigger(&look.kit),
                 )),
             )
+            // No row: there the words would not wrap, and what limits the agents was cut off.
             .child(
-                row()
+                col()
                     .key("access-meaning")
                     .child(words(look, link_level_view::meaning(form.access()))),
             ),
