@@ -6,10 +6,10 @@ native app the quick tests and those that belong to the changed files. For every
 import json, os, re, subprocess, sys
 from pathlib import Path
 
-TEST_PARTS, WALKS, PARITY_PARTS, NATIVE_PARTS = 4, 4, 3, 6
-# Of a pull request, without the longest tests. More machines end hardly sooner, as all have to wait for the longest of those left, and there
-# are not enough of them when several pull requests come at once.
-QUICK_PARTS = 8
+TEST_PARTS, WALKS, PARITY_PARTS, NATIVE_PARTS = 4, 4, 3, 8
+# Of a pull request, without the longest tests. Somebody waits for it, and GitHub's machines differ by more than three times in speed: with
+# more of them a slow one has less to do. With 8 the last would end two minutes later.
+QUICK_PARTS = 12
 # More crates than this are built once and tested on several machines.
 FEW = 6
 
