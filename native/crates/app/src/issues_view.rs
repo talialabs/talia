@@ -965,7 +965,6 @@ fn trackers(look: &Look, main: &Main) -> [El; 2] {
     )
 }
 
-/// What stands where the rows would be: a title, more words and a button.
 /// What stands where there are no rows, or no issue.
 fn notice(
     look: &Look,
