@@ -136,7 +136,7 @@ impl Main {
         let side = self.side_asking(request);
         let last = self.approvals().count() + self.child_approvals().len() <= 1 && side.is_none();
         if let Some(thread) = side {
-            self.side_answered(&thread, request);
+            self.answered_beside(&thread, request);
         }
         self.compose_after = last.then(|| request.to_owned());
         self.decide(request, decision);

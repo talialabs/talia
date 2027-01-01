@@ -293,7 +293,7 @@ impl Main {
 
     /// A question or an approval of a side chat is answered here. Was the keyboard in that chat, it
     /// stays there ([`Self::compose_beside`]).
-    pub(in crate::app) fn side_answered(&mut self, thread: &str, request: &str) {
+    pub(in crate::app) fn answered_beside(&mut self, thread: &str, request: &str) {
         let here = self.side_has_keyboard() == Some(thread);
         self.forks.side.compose_after = here.then(|| (thread.to_owned(), request.to_owned()));
     }
@@ -444,7 +444,7 @@ impl Main {
                 (ask.responding, ask.sent) = (true, true);
                 ask.error = None;
                 let thread = thread.to_owned();
-                self.side_answered(&thread, &request);
+                self.answered_beside(&thread, &request);
                 self.act(Action::Answer {
                     thread,
                     request,
@@ -515,7 +515,7 @@ impl Main {
         ask.advance_at = None;
         let request = ask.request.clone();
         let thread = thread.to_owned();
-        self.side_answered(&thread, &request);
+        self.answered_beside(&thread, &request);
         self.act(Action::Dismiss { thread, request });
         self.refold_side();
     }
