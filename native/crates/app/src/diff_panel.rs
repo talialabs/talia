@@ -209,7 +209,8 @@ fn head(main: &Main, wide: f32) -> Head {
     let uncounted = stays + row_of(switches) + LAYOUT;
     let counts = if files {
         let (added, removed) = counted(main);
-        let words = diff_stat::signed(grouped(added), grouped(removed)).map(|words| wide_of(&words, TINY));
+        let words =
+            diff_stat::signed(grouped(added), grouped(removed)).map(|words| wide_of(&words, TINY));
         words[0] + words[1] + 3.0 * CLOSE
     } else {
         0.0

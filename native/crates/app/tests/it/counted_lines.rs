@@ -21,11 +21,11 @@ fn labelled(runtime: &Runtime<App>, label: &str) -> (ElementInfo, Vec<ElementInf
 #[test]
 fn a_turn_a_diff_and_a_pull_request_say_their_lines_alike() {
     for (name, label, words) in [
-        ("tools", "9 additions, 4 deletions", ["+9", "−4"]),
+        ("tools", "9 additions, 4 deletions", ["+9", "-4"]),
         (
             "pulls-ready",
             "118 additions, 30 deletions",
-            ["+118", "−30"],
+            ["+118", "-30"],
         ),
     ] {
         let (_, under) = labelled(&scene(name), label);
@@ -39,7 +39,7 @@ fn a_turn_a_diff_and_a_pull_request_say_their_lines_alike() {
     }
 }
 
-/// A count with a sign of its own would be another look again, and mostly with a hyphen.
+/// A count with a sign of its own would soon be another look again.
 #[test]
 fn only_one_place_writes_the_sign_of_removed_lines() {
     fn look(folder: &Path, found: &mut Vec<String>) {
@@ -94,5 +94,5 @@ fn the_order_of_a_list_is_turned_round_by_one_quiet_button() {
         (timeline.0, timeline.1, &timeline.2, timeline.3)
     );
     assert_eq!(talk.4.as_deref(), Some("Show oldest comments first"));
-    assert_eq!(timeline.4.as_deref(), Some("Show oldest events first"));
+    assert_eq!(timeline.4.as_deref(), Some("Show oldest activity first"));
 }
