@@ -23,6 +23,7 @@ mistake, unless a comment says why. Tests hold the count of what is still typed 
 | what is chosen, on a button that opens the list | `select::button` | `ui/select.tsx` |
 | a select on a page of the settings | `select::outlined`: always with a line | `ui/select.tsx`, `default` |
 | several settings, each a row with its own control, under a heading. Not pressed as a whole: that is a `ChoiceCard` | `group::Group`; in the app `settings_page::group` | `settings/settingsLayout.tsx`, `SettingsSection` |
+| a list or a page with nothing in it | `empty::Empty`: `notice` where it was narrowed to nothing or cannot be read, `page` with tiles where nothing is there yet. While it loads: the ghost of its rows, `pull_list_rest_view::loading` for issues and pull requests | `ui/empty.tsx`, `PageEmptyState.tsx` |
 | something that floats at what opened it | `popover::popover` | `ui/popover.tsx` |
 | a count, a state or a kind in one or two words, not pressed | `badge::Badge`. `Plain` for a count or a kind; `Outline` where the ground is grey or several stand together; `Of(colour)` for a state, with a colour of `Look`; `Label(colour)` for a label somebody made, with its colour or `None`, the only one that is cut. `.help(...)` where the words are short for more. 18 high; `Small` in a row of small words, `Large` beside a title | `ui/badge.tsx` |
 | the keys that do the same, in a line that says what they do | `keys::Keys`, `.alone()` for a list of keys on a page. Behind a button's words the button's `shortcut`, in a tooltip `help_keys` | `ui/kbd.tsx` |
@@ -48,7 +49,6 @@ Buttons that stand in one line have one size. The usual one is 28 high; 24 is fo
 | Part | What it is for | Copy | In the web app |
 | --- | --- | --- | --- |
 | field | a name, what is typed, a note or a fault | the kit's `TextInput` | `ui/input.tsx` |
-| empty page | nothing there yet, and what to do | `pulls_empty_view.rs` | `ui/empty.tsx` |
 | pressed row | a whole row or card that is pressed | | |
 
 ## The scales

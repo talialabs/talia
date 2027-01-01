@@ -426,7 +426,9 @@ impl App {
     pub(super) fn may_move(&self, server: &str, thread: &str) -> bool {
         self.can_drag()
             && self.server_screen(server).is_some_and(|main| {
-                main.can_arrange() && main.renaming().is_none_or(|it| it.thread != thread)
+                main.can_arrange()
+                    && main.starting_row(thread).is_none()
+                    && main.renaming().is_none_or(|it| it.thread != thread)
             })
     }
 

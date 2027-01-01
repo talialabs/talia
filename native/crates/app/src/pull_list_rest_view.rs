@@ -4,11 +4,14 @@
 use rune::{El, Tx, col, el, row, text};
 use rune_kit::{Menu, MenuItem};
 use talia_native_client::pull_list::Label;
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, Variant};
+use talia_native_parts::empty::GHOST;
+use talia_native_parts::values;
 
 use crate::app::notices::Notice;
 use crate::app::pages::Page;
 use crate::app::{App, Main, settings};
+use crate::icons;
 use crate::issues_view::dot;
 use crate::look::{Look, SMALL, TINY};
 
@@ -21,7 +24,6 @@ const TWO_LABELS: f32 = 768.0;
 fn press(look: &Look, key: &str, words: &str, run: fn(&mut Main)) -> El {
     Button::new(words)
         .variant(Variant::Secondary)
-        .size(Size::Micro)
         .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
@@ -38,7 +40,7 @@ fn ways(look: &Look, main: &Main) -> Vec<El> {
             main.open_settings(settings::Page::SourceControl);
         })
     });
-    let retry = press(look, "pulls-retry", "Retry", Main::refresh_pulls);
+    let retry = crate::pulls_empty_view::retry(look, main);
     settings.into_iter().chain([retry]).collect()
 }
 
@@ -46,8 +48,9 @@ fn ways(look: &Look, main: &Main) -> Vec<El> {
 pub(crate) fn failed(look: &Look, main: &Main, error: &str) -> El {
     crate::pulls_empty_view::notice(
         look,
+        &icons::WARNING,
         "Could not load pull requests",
-        Some(error),
+        error,
         ways(look, main),
     )
 }
@@ -117,32 +120,74 @@ pub(crate) fn labels(look: &Look, key: &str, labels: &[&Label], across: f32) -> 
     chips
 }
 
-/// The shape of the rows before the first of them is here (`PullRequestListGhost`).
-pub(crate) fn loading(look: &Look) -> El {
-    let bar = |wide: f32| el().w(wide).h(10.0).radius(3.0).fill(look.hover);
-    let widths = [330.0, 220.0, 280.0, 370.0, 220.0, 330.0, 280.0];
-    let ghosts = widths.into_iter().enumerate().map(|(at, wide)| {
+/// Of the row's width, the title and the line under it in each row of a ghost (`TITLE_WIDTHS` and
+/// `META_WIDTHS` in `PullRequestGhosts.tsx`).
+const WIDTHS: [[f32; 2]; 7] = [
+    [0.6, 0.4],
+    [0.4, 0.33],
+    [0.5, 0.4],
+    [0.67, 0.25],
+    [0.4, 0.33],
+    [0.6, 0.4],
+    [0.5, 0.33],
+];
+
+/// The shape of one row, of a pull request or of an issue: 61 high, as they are on the web.
+fn ghost(look: &Look, at: usize) -> El {
+    let ink = look.muted.alpha(0.15);
+    let bar = |high: f32| el().h(high).radius(values::EMPTY_GHOST_ROUND).fill(ink);
+    let line = |high: f32, share: f32, bar_high: f32, end: f32| {
         row()
-            .key(format!("pull-ghost:{at}"))
-            .h(56.0)
-            .px(10.0)
-            .py(10.0)
-            .gap(10.0)
-            .child(el().size(16.0, 16.0).radius(8.0).fill(look.hover))
-            .child(col().gap(8.0).child(bar(wide)).child(bar(wide * 0.6)))
-    });
-    col()
-        .key("pull-loading")
-        .role("status")
-        .label("Loading pull requests")
+            .h(high)
+            .gap(8.0)
+            .items_center()
+            .child(bar(bar_high).flex_basis(0.0).grow(share))
+            .child(el().flex_basis(0.0).grow(1.0 - share))
+            .child(bar(12.0).w(end))
+    };
+    let [title, under] = WIDTHS[at % WIDTHS.len()];
+    row()
+        .px(12.0)
+        .py(10.0)
+        .gap(12.0)
+        .child(el().size(16.0, 16.0).mt(2.0).radius(8.0).fill(ink))
         .child(
-            text("Loading pull requests…")
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(5.0)
+                .child(line(20.0, title, 16.0, 48.0))
+                .child(line(16.0, under, 14.0, 64.0)),
+        )
+}
+
+/// The shape of the rows of either list before the first of them is here (`PullRequestListGhost`),
+/// under what is on its way.
+pub(crate) fn loading(look: &Look, key: &str, words: &str, rows: usize) -> El {
+    let ghosts = (0..rows).map(|at| ghost(look, at).key(format!("pull-ghost:{at}")));
+    col()
+        .key(key.to_owned())
+        .role("status")
+        .label(words.trim_end_matches('…').to_owned())
+        .gap(1.0)
+        .child(
+            text(words.to_owned())
                 .font(TINY)
                 .color(look.muted)
-                .py(6.0)
-                .px(36.0),
+                .pl(40.0)
+                .pr(12.0)
+                .pb(4.0)
+                .wrap(),
         )
         .children(ghosts)
+}
+
+/// The same shape over the words of an empty page: still, and fading towards them.
+pub(crate) fn idle(look: &Look) -> El {
+    let rows = GHOST.into_iter().enumerate();
+    col()
+        .gap(1.0)
+        .children(rows.map(|(at, seen)| ghost(look, at).opacity(seen)))
 }
 
 /// What a host is called in "Open on …".

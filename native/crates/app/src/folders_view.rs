@@ -378,6 +378,7 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
         draft,
         swept,
         lit,
+        ..
     } = it;
     let whole = chosen || carried || title.is_some();
     let (font, ink) = if chosen {
@@ -405,10 +406,10 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
     // (A folder has no rows of those that rest: they are below the folders.)
     let actions = sidebar::slim_action(look, server, thread)
         .filter(|_| outline)
-        .unwrap_or_else(|| sidebar::actions(look, server, thread, snoozable, draft));
+        .or_else(|| sidebar::actions(look, &it, snoozable));
     // A title that is being written keeps its whole line.
     let offered = when != sidebar::DELETING && !carried && title.is_none();
-    let actions = offered.then_some(actions);
+    let actions = actions.filter(|_| offered);
     let one = second.is_none();
     let (beside, under) = second.unwrap_or_default();
     // One line has the terminals, the issues and the pull request, those the layout does not hide.

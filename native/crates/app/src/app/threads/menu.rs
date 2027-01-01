@@ -67,6 +67,10 @@ impl Main {
         self.threads.menu = None;
         self.close_menu();
         self.close_tab_menu();
+        // One that is still being started has no menu: nothing in it could be done yet.
+        if self.listed(thread).is_none() {
+            return;
+        }
         self.threads.row_menu = Some(RowMenu {
             thread: thread.to_owned(),
             at,

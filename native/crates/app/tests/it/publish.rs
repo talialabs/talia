@@ -403,7 +403,11 @@ fn a_server_that_could_not_check_the_hosts_is_asked_again_by_a_press() {
     type_in(&mut runtime, "lamp");
     let discoveries = |runtime: &Runtime<App>| sent(runtime, "server.discoverSourceControl");
     let number = discoveries(&runtime).last().expect("asked").0;
-    answer(&mut runtime, number, Err(refusal("The server is busy.")));
+    let refusal = Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: NOT_CONNECTED.to_owned(),
+    };
+    answer(&mut runtime, number, Err(refusal));
     for host in ["GitHub", "GitLab"] {
         let name = format!("{host}, Could not check. Try again");
         assert!(says(&runtime, &name), "{name}");
