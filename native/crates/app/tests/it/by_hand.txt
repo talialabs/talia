@@ -127,8 +127,7 @@ draw_view.rs
   colour 2
   choice 3
 environments.rs
-  corner 2
-  dialog 1
+  corner 1
 environments_page.rs
 events_view.rs
   corner 5
@@ -358,8 +357,6 @@ reply_view.rs
 report_box_view.rs
   corner 6
 routes_view.rs
-  corner 1
-  dialog 1
 row_layout_view.rs
   corner 4
 row_samples_view.rs

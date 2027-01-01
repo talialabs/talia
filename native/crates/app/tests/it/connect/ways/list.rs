@@ -85,7 +85,7 @@ pub(super) fn lists(runtime: &mut Runtime<App>) {
 
 pub(super) fn removes(runtime: &mut Runtime<App>, way: &str) {
     runtime.click(&format!("route-remove:{way}"));
-    crate::double_press::wait(runtime, 0.6);
+    crate::double_press::wait(runtime, 0.8);
     runtime.click("remove-route-confirm");
 }
 
