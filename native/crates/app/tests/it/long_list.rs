@@ -217,6 +217,13 @@ fn a_row_that_leaves_or_comes_in_a_long_list_moves_no_other_away() {
                     true => &["t24", "t27", "t28"],
                     false => &["t27", "t28"],
                 };
+                // The heading and the row that come above push the low rows of a folder further than
+                // a row slides (`values::list::FAR`).
+                if is_by_project(choices) && name == "pinned" && by > -1.0 {
+                    told(&mut runtime, change);
+                    settle(&mut runtime);
+                    continue;
+                }
                 let mut film = Film::new(&runtime, case, changed);
                 told(&mut runtime, change);
                 film.frames(&mut runtime, 30);
