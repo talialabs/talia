@@ -582,6 +582,36 @@ fn the_keyboard_goes_from_server_to_server_and_the_last_tab_takes_one_off() {
     two.end();
 }
 
+/// The time of a turn that is begun here counts from the key, in the pane it is begun in.
+#[test]
+fn a_turn_counts_from_the_key_on_the_server_of_its_pane() {
+    let mut two = Two::side_by_side();
+    let since = |two: &Two, at: usize| {
+        // Not `pill_face`: what the server says of its agent can stand before the turn.
+        let face = two.of(at).and_then(|main| main.work_face(now()))?;
+        face.since
+    };
+    two.click(A, "message");
+    assert_eq!([since(&two, A), since(&two, B)], [None, None]);
+    two.types("wait for me");
+    let before = now();
+    two.runtime.key(KeyEvent::from(Key::Enter));
+    two.runtime.frame(FRAME);
+    let began = since(&two, A).unwrap_or_else(|| panic!("rests from the key on: {}", two.said()));
+    assert!(began <= now() && began > before - 5_000);
+    assert_eq!(since(&two, B), None);
+    two.until("it works", |two| {
+        assert_eq!(since(two, A), Some(began));
+        two.of(A).is_some_and(Main::is_running) && two.find(A, "stop").is_some()
+    });
+    assert_eq!([since(&two, A), since(&two, B)], [Some(began), None]);
+    two.click(A, "stop");
+    two.until("it is stopped", |two| {
+        !two.of(A).is_some_and(Main::is_running)
+    });
+    two.end();
+}
+
 #[test]
 fn a_stop_is_for_the_server_of_its_pane() {
     let mut two = Two::side_by_side();

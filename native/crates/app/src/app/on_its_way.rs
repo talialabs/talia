@@ -8,6 +8,7 @@ use rune::{Tx, WakeKey};
 use serde_json::{Value, json};
 use talia_native_client::attached::words;
 use talia_native_client::devices;
+use talia_native_client::doing;
 use talia_native_client::events::Author;
 use talia_native_client::send::Outgoing;
 use talia_native_client::thread::{Item, Kind, RunStatus, Status, Steer, ThreadView};
@@ -55,6 +56,60 @@ pub struct State {
     sent: Vec<Sent>,
     /// Those that stand in the conversation as the server's own, whose turn it has not told of.
     begin: Vec<Begins>,
+    /// The turns that were begun here, one of a thread at most.
+    works: Vec<Works>,
+}
+
+/// A turn that was begun here. It is at work from the key on, as in the web app
+/// (`useLocalDispatchState`), and counts from there to its end: the server's clock can be another
+/// one, and by it the time would jump when the server tells of the turn.
+struct Works {
+    thread: String,
+    /// The message that begins it.
+    message: String,
+    since: Millis,
+    /// Where the server put the message in its log, once it has answered.
+    sequence: Option<i64>,
+    /// The turn, once the server has told of it.
+    run: Option<String>,
+}
+
+impl Works {
+    /// Whether it is still to begin, or at work, by what `view` shows.
+    fn goes_on(&mut self, view: &ThreadView) -> bool {
+        // Nothing of it is heard where the conversation cannot be read: the list says how it goes.
+        if !view.loaded && view.problem.is_some() {
+            return false;
+        }
+        let status = |run: &str| {
+            let run = view.runs.iter().find(|one| one.id == run)?;
+            Some((run.status, run.completed.is_some()))
+        };
+        if let Some(run) = &self.run {
+            return status(run).map_or(!view.loaded, |(status, _)| status == RunStatus::Running);
+        }
+        let mut items = view.items.iter();
+        let item = items.find(|item| item.message.as_deref() == Some(&*self.message));
+        let Some(item) = item else {
+            let queued = view.queued.iter().any(|one| *one.message == *self.message);
+            let starting = (view.rewind.starting_messages.iter()).any(|one| **one == *self.message);
+            let read = view.loaded && (self.sequence).is_some_and(|at| view.rewind.sequence >= at);
+            return starting || !queued && !read;
+        };
+        // It went into a turn that somebody else had begun meanwhile, which has its own time.
+        if matches!(item.kind, Kind::User { steer: Some(_), .. }) {
+            return false;
+        }
+        let run = item.run.as_deref();
+        match run.and_then(|run| Some((run, status(run)?))) {
+            Some((run, (RunStatus::Running, _))) => {
+                self.run = Some(run.to_owned());
+                true
+            }
+            None | Some((_, (RunStatus::Held, false))) => true,
+            Some(_) => false,
+        }
+    }
 }
 
 /// The server's row of a message can come before the turn that the message starts.
@@ -81,6 +136,8 @@ impl State {
     /// Takes out what `view` shows by now, with the server's pictures that stand for its own.
     fn settle(&mut self, view: &ThreadView) -> Vec<(String, Option<String>)> {
         let mut pictures = Vec::new();
+        self.works
+            .retain_mut(|one| one.thread != view.id || one.goes_on(view));
         self.begin
             .retain(|one| one.thread != view.id || one.waits(view));
         self.sent.retain_mut(|sent| {
@@ -148,9 +205,117 @@ impl Main {
     /// Whether a message was sent to `thread`, or a compaction with one, and the server has not
     /// told of the turn that it starts.
     pub(crate) fn is_starting_turn(&self, thread: &str) -> bool {
-        let State { sent, begin } = &self.on_its_way;
+        let State { sent, begin, .. } = &self.on_its_way;
         sent.iter().any(|sent| sent.thread == thread)
             || begin.iter().any(|one| one.thread == thread)
+    }
+
+    fn works_in(&self, thread: &str) -> Option<&Works> {
+        self.on_its_way
+            .works
+            .iter()
+            .find(|one| one.thread == thread)
+    }
+
+    /// Since when `thread` is at work by a key that was pressed here, while the server has not told
+    /// of the turn. There is nothing to stop yet.
+    pub(crate) fn begins_since(&self, thread: &str) -> Option<Millis> {
+        { self.works_in(thread) }
+            .filter(|one| one.run.is_none())
+            .map(|one| one.since)
+    }
+
+    /// The message that began the turn `thread` is at work on, where that was done here.
+    pub(super) fn begun_here(&self, thread: &str) -> Option<&str> {
+        self.works_in(thread).map(|one| one.message.as_str())
+    }
+
+    /// What `thread` runs now, where that was begun here. The run can come before the row of its
+    /// message, and the server names the message then.
+    fn work_of_here(&self, thread: &ThreadView) -> Option<&Works> {
+        let run = doing::running(thread)?;
+        self.works_in(&thread.id).filter(|own| match &own.run {
+            Some(own) => *own == run.id,
+            None => thread.rewind.starting_messages.contains(&own.message),
+        })
+    }
+
+    pub(super) fn is_run_of_here(&self, thread: &ThreadView) -> bool {
+        self.work_of_here(thread).is_some()
+    }
+
+    /// Whether the open thread is at work by a key that was pressed here, and has no run yet.
+    pub(crate) fn waits_for_run(&self) -> bool {
+        self.thread_id()
+            .is_some_and(|thread| self.begins_since(thread).is_some())
+            && self.thread().and_then(doing::running).is_none()
+    }
+
+    /// The line of a turn that was begun here counts from the key on. One that waits for the user
+    /// says at which of the server's times it stopped.
+    pub(super) fn count_from_key(&self, thread: &ThreadView, rows: &mut [Row]) {
+        let Some(own) = self.work_of_here(thread) else {
+            return;
+        };
+        for row in rows {
+            if let Row::Working {
+                since,
+                paused: None,
+                ..
+            } = row
+            {
+                *since = Some(own.since);
+            }
+        }
+    }
+
+    /// The message `message` begins a turn in `thread`, which does not work.
+    pub(super) fn work_begins(&mut self, thread: &str, message: &str) {
+        // A second one goes into the turn that the first begins, also where that runs already and
+        // the list does not say so yet.
+        if self.works_in(thread).is_none() {
+            let since = self.outbox_time();
+            self.work_begins_at(thread, message, since);
+        }
+    }
+
+    fn work_begins_at(&mut self, thread: &str, message: &str, since: Millis) {
+        let works = &mut self.on_its_way.works;
+        works.retain(|one| one.thread != thread);
+        works.push(Works {
+            thread: thread.to_owned(),
+            message: message.to_owned(),
+            since,
+            sequence: None,
+            run: None,
+        });
+    }
+
+    /// The server did not take it.
+    pub(super) fn work_gone(&mut self, thread: &str, message: &str) {
+        let works = &mut self.on_its_way.works;
+        let count = works.len();
+        works.retain(|one| one.message != message);
+        if works.len() == count {
+            return;
+        }
+        // The turn is now that of the next one on its way.
+        let next = self.on_its_way.sent.iter().find(|sent| {
+            let begins = matches!(sent.item.kind, Kind::User { steer: None, .. });
+            sent.thread == thread && sent.message != message && !sent.queued && begins
+        });
+        if let Some((next, at)) = next.map(|next| (next.message.clone(), next.item.started)) {
+            let since = at.unwrap_or_else(|| self.outbox_time());
+            self.work_begins_at(thread, &next, since);
+        }
+    }
+
+    /// The server has it, at this place of its log.
+    pub(super) fn work_taken(&mut self, message: &str, sequence: Option<i64>) {
+        let mut works = self.on_its_way.works.iter_mut();
+        if let Some(one) = works.find(|one| one.message == message) {
+            one.sequence = sequence;
+        }
     }
 
     /// Shows `message` in `thread` from now on. Its `id` is what the server's row is told by.
@@ -217,6 +382,11 @@ impl Main {
             answered: false,
             slow: false,
         });
+        // One that waits in the queue begins nothing yet: with a compaction ahead of it, that is
+        // what the pill tells of.
+        if !queued && !steers {
+            self.work_begins(thread, &message.id);
+        }
         self.refold_sent(thread);
     }
 
@@ -245,6 +415,7 @@ impl Main {
 
     /// The server has it. Its row may still be on the way.
     pub(super) fn sent_answered(&mut self, thread: &str, id: &str, sequence: Option<i64>) {
+        self.work_taken(id, sequence);
         let mut all = self.on_its_way.sent.iter_mut();
         if let Some(sent) = all.find(|sent| sent.message == id) {
             sent.sequence = sequence;
@@ -255,6 +426,7 @@ impl Main {
 
     /// The server did not take it: it goes, and the field has the words again.
     pub(super) fn sent_gone(&mut self, thread: &str, id: &str) {
+        self.work_gone(thread, id);
         let mut gone = Vec::new();
         self.on_its_way.sent.retain_mut(|sent| {
             let it = sent.message == id;

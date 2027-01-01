@@ -88,6 +88,10 @@ impl Main {
             Status::Failed(_) | Status::Unsure => Rank::Error,
         });
         let is = |there: bool, rank| there.then_some(rank);
+        // The turn that failed is the one before, once the next was begun here: also until the list
+        // has it, which can be later than the conversation.
+        let next = self.is_connected() && { self.thread_id() }
+            .is_some_and(|thread| self.begun_here(thread).is_some());
         let all = [
             (is(branch == Some(true), Rank::Asked), Over::Switch),
             (
@@ -97,7 +101,10 @@ impl Main {
             (is(self.limit_line(now).is_some(), Rank::Limit), Over::Limit),
             (away, Over::Away),
             (stop, Over::Stop),
-            (is(self.failure().is_some(), Rank::Error), Over::Failed),
+            (
+                is(!next && self.failure().is_some(), Rank::Error),
+                Over::Failed,
+            ),
             (clone, Over::Clone),
             (moves, Over::Move),
             (provider, Over::Provider),
