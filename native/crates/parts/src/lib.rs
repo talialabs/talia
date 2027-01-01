@@ -26,6 +26,7 @@ mod paint;
 pub mod popover;
 pub mod searched;
 pub mod select;
+pub mod steps;
 pub mod surface;
 pub mod switch;
 pub mod tooltip;

@@ -11,6 +11,7 @@ use rune_kit::{Kit, Markdown, MarkdownStyle, PaletteSeed, Spinner, TextAreaMetri
 use talia_native_client::appearance::{self, Style, Typography};
 use talia_native_client::preferences::Device;
 use talia_native_client::themes::{self, Colors, Mode, color as theme_color};
+use talia_native_parts::steps::{self, Inks, Step};
 use talia_native_parts::{Paint, values};
 
 use crate::app::theme_previews;
@@ -351,6 +352,15 @@ impl Look {
             red: self.red,
             styled: self.finishes.is_some(),
         }
+    }
+
+    /// The steps of a window that has several, of which `now` is the present one.
+    pub(crate) fn steps(&self, key: &str, now: usize, all: impl IntoIterator<Item = Step>) -> El {
+        let inks = Inks {
+            done: self.done,
+            now: self.working,
+        };
+        steps::steps(self.paint(), inks, key, now, all)
     }
 
     /// The sign that something is under way. Rune's own takes 30 steps a second.

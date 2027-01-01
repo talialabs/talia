@@ -301,7 +301,6 @@ project_setup_view/places.rs
   corner 2
 providers_view.rs
   corner 4
-  choice 1
 publish_view.rs
 pull_artifacts_view.rs
   corner 2
@@ -428,7 +427,6 @@ text_generators_view.rs
   corner 2
   colour 1
   dialog 2
-  choice 1
 theme_collections.rs
   corner 5
   colour 1

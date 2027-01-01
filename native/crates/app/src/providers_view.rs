@@ -12,6 +12,7 @@ use talia_native_client::time::Millis;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::choice_card::{ChoiceCard, one_of};
 use talia_native_parts::dialog::{Dialog, Question};
+use talia_native_parts::steps::Step;
 use talia_native_parts::values::{DIALOG_FADE, DIALOG_PAD};
 
 use crate::agent_sign;
@@ -1151,37 +1152,19 @@ fn steps(look: &Look, main: &Main) -> El {
     } else {
         &["Provider", "Identity", last]
     };
-    row()
-        .key("add-steps")
-        .gap(16.0)
-        .children(
-            names
-                .iter()
-                .zip(summaries)
-                .enumerate()
-                .map(|(at, (name, summary))| {
-                    let current = at == adding.step;
-                    let shown = summary.filter(|_| at < adding.step);
-                    col()
-                        .key(format!("add-step-{at}"))
-                        .role("button")
-                        .focusable(true)
-                        .label(*name)
-                        .checked(current)
-                        .gap(2.0)
-                        .child(
-                            text(format!("{} {name}", at + 1))
-                                .font(SMALL_MEDIUM)
-                                .color(if current { look.text } else { look.muted }),
-                        )
-                        .children(shown.map(|words| text(words).font(TINY).color(look.muted)))
-                        .on_press(move |app: &mut App| {
-                            if let Some(main) = app.main_mut() {
-                                main.go_to_step(at);
-                            }
-                        })
-                }),
-        )
+    let busy = adding.saving || adding.registry.preparing.is_some();
+    let all = names.iter().zip(summaries).enumerate();
+    let all = all.map(|(at, (name, summary))| {
+        Step::new(format!("add-step-{at}"), *name)
+            .chosen(summary)
+            .unavailable(busy)
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.go_to_step(at);
+                }
+            })
+    });
+    look.steps("add-steps", adding.step, all)
 }
 
 /// "Enter manually" and "Local ACP command": the agent's settings in the search's place.
