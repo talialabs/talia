@@ -470,6 +470,13 @@ message are told apart by their folders (`file_link::parent_suffixes`).
 - While a message waits in the queue the list's row names that message's run as the newest, which has
   not begun; the one at work is `activeRunId` (`Facts::runs`). The rows of the tests are upstream's own
   (`client/tests/upstream/queue_rows.mjs`). A held message does not begin, and is not waited for.
+- The answer goes up when its work closes (`app/fold_closes.rs`). A growth stack fades what leaves
+  first and closes after, so the answer would go down and then up; an offset over rows that are
+  already at their places goes one way. How far is read, not counted: Rune calls the view again
+  in the frame in which a place it read has changed, so the first call has the old place and the
+  next the new one. The place in the window is read in these two only, as each step of a scroll would
+  call the view for it: the scroll has then held the first row in sight, but is not yet pulled along
+  by an end that is over it (`Spot::most`).
 - What goes with a turn goes at once, also where a letter is typed in the same frame (`news::drawing`).
 - An answer that ends while one looks at it is not "Done" for the time the visit takes to the server
   and back, as it is in the web app: the list shows the visit at once (`Main::show_seen`), and what
