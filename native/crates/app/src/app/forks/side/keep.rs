@@ -70,11 +70,13 @@ mod tests {
     use std::path::Path;
     use std::sync::Arc;
 
+    use serde_json::{Value, json};
     use talia_native_client::send::Outgoing;
     use talia_native_client::shell::{ThreadRow, ThreadState};
     use talia_native_client::store::Store;
     use talia_native_client::thread::ThreadView;
     use talia_native_client::unsent::{Message, Shelf, Unsent};
+    use talia_native_client::{Action, Event};
 
     use super::*;
     use crate::app::Server;
@@ -239,6 +241,48 @@ mod tests {
 
     const SIDE_CHAT: Option<&str> = Some("side");
 
+    /// What the field of the side chat shows. `words_in` has its own message, which is kept aside
+    /// while a queued one is edited.
+    fn shown(main: &Main) -> String {
+        let chat = main.side_chat("side").expect("the side chat");
+        assert!(chat.ask.is_none(), "the field is an answer's");
+        written(&chat.field)
+    }
+
+    /// The last call of `method` that says `holds`: its number, and what it sends.
+    fn asked(main: &Main, method: &str, holds: &str) -> Option<(u64, Value)> {
+        let Server::Scripted(actions) = &main.server else {
+            return None;
+        };
+        actions.iter().rev().find_map(|action| match action {
+            Action::Call { number, call } if call.method == method => {
+                let said = call.payload.to_string().contains(holds);
+                said.then(|| (*number, call.payload.clone()))
+            }
+            _ => None,
+        })
+    }
+
+    fn answer(main: &mut Main, number: u64, answer: Value) {
+        let answer = Ok(answer);
+        main.heard(Event::Answered { number, answer });
+    }
+
+    /// What Return in the side chat's field saves as the words of the queued message.
+    fn saved(main: &mut Main) -> Value {
+        main.send_side("side");
+        // A picture goes ahead of the words.
+        if let Some((number, _)) = asked(main, "assets.persistChatAttachments", "") {
+            let stored = json!({"type": "image", "id": "stored", "name": "shot.png",
+                "mimeType": "image/png", "sizeBytes": 7});
+            answer(main, number, json!({"attachments": [stored]}));
+        }
+        let all = asked(main, "orchestration.dispatchCommand", "queued-run.edit");
+        let (_, edit) = all.expect("the edit is saved");
+        assert_eq!(edit["runId"], "run");
+        edit["text"].clone()
+    }
+
     /// A side chat can be opened in the main view too. What was written anew in its message goes
     /// along, and is there only: nothing in the other place can be saved over it.
     #[test]
@@ -288,7 +332,8 @@ mod tests {
         assert_eq!(main.editing_queued(), Some("run"));
         main.edit_queued_of(SIDE_CHAT, "run");
         assert_eq!(main.editing_queued_of(SIDE_CHAT), Some("run"));
-        assert_eq!(main.words_in(SIDE_CHAT), "Read it twice.");
+        assert_eq!(shown(&main), "Read it twice.");
+        assert_eq!(main.words_in(SIDE_CHAT), "");
         assert_eq!(pictures(&main, SIDE_CHAT), (1, 0));
         assert_eq!(main.editing_queued(), None);
         assert_eq!(main.draft_words(), "mine");
@@ -300,7 +345,7 @@ mod tests {
         main.switch("one");
         main.watch_queued_edit(SIDE_CHAT);
         assert_eq!(main.editing_queued_of(SIDE_CHAT), Some("run"));
-        assert_eq!(main.words_in(SIDE_CHAT), "Read it three times.");
+        assert_eq!(shown(&main), "Read it three times.");
         assert_eq!(pictures(&main, SIDE_CHAT), (1, 0));
 
         main.flush_unsent();
@@ -310,8 +355,9 @@ mod tests {
         side_pane(&mut main);
         main.hold_side_view("side", one_waits());
         main.watch_queued_edit(SIDE_CHAT);
-        assert_eq!(main.words_in(SIDE_CHAT), "Read it three times.");
+        assert_eq!(shown(&main), "Read it three times.");
         assert_eq!(pictures(&main, SIDE_CHAT), (1, 0));
+        assert_eq!(saved(&mut main), "Read it three times.");
     }
 
     fn key_at(main: &Main, place: &Place) -> u64 {
@@ -329,7 +375,7 @@ mod tests {
     fn an_edit_in_a_side_chat_stays_while_a_key_waits_with_it() {
         let folder = tempfile::tempdir().expect("a folder");
         let mut main = started(folder.path());
-        main.set_config(&serde_json::json!({"pastedSecretFiles": true}));
+        main.set_config(&json!({"pastedSecretFiles": true}));
         main.switch("one");
         side_pane(&mut main);
         main.hold_side_view("side", one_waits());
@@ -341,17 +387,23 @@ mod tests {
         assert!(main.edit_blocked(None).is_some());
         assert_eq!(main.editing_queued(), None);
         assert_eq!(main.editing_queued_of(SIDE_CHAT), Some("run"));
-        assert_eq!(main.words_in(SIDE_CHAT), "Read it twice.");
+        assert_eq!(shown(&main), "Read it twice.");
 
-        // Nor while one is being saved.
+        // Nor while it is being saved.
         let place = Place::side("side");
-        let key = key_at(&main, &place);
         main.secure_keys_at(&place);
-        main.remove_key(key);
         assert!(main.is_saving_at(&place));
         main.watch_queued_edit(None);
         assert_eq!(main.editing_queued(), None);
         assert_eq!(main.editing_queued_of(SIDE_CHAT), Some("run"));
+
+        // Then its place is in the words that are edited, and is saved with them.
+        let (number, _) = asked(&main, "secrets.storePasted", "").expect("the key is saved");
+        answer(&mut main, number, json!({"file": "/srv/secrets/files/1"}));
+        let words = shown(&main);
+        assert!(words.contains("Read it twice.") && words.contains("/srv/secrets/files/1"));
+        assert_eq!(main.words_in(SIDE_CHAT), "");
+        assert_eq!(saved(&mut main), words.trim());
     }
 
     #[test]
@@ -377,7 +429,8 @@ mod tests {
         main.remove_key(key);
         main.watch_queued_edit(SIDE_CHAT);
         assert_eq!(main.editing_queued_of(SIDE_CHAT), Some("run"));
-        assert_eq!(main.words_in(SIDE_CHAT), "Read it twice.");
+        assert_eq!(shown(&main), "Read it twice.");
+        assert_eq!(saved(&mut main), "Read it twice.");
     }
 
     /// What is added while a message is edited is the edit's, and goes with it.

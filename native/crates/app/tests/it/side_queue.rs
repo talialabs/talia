@@ -372,7 +372,7 @@ fn an_edit_that_is_refused_stays() {
             .collect();
         assert_eq!(numbers.len(), times);
         let refusal = Refusal {
-            tag: "OrchestrationV2DispatchError".to_owned(),
+            tag: "OrchestrationV2DispatchCommandError".to_owned(),
             text: "No.".to_owned(),
         };
         let last = numbers[times - 1];
