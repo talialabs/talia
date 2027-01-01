@@ -1,17 +1,17 @@
 //! "Text generators" of the providers page: what is drawn. Words and order are those of the web
 //! app's `TextGeneratorsSettings`.
 
-use rune::{El, Key, KeyEvent, ScrollFade, ScrollSpec, TextEdit, Tx, col, icon, row, text};
+use rune::{El, Key, KeyEvent, TextEdit, Tx, col, icon, row, text};
 use rune_kit::{Menu, MenuItem, TextInput};
 use talia_native_client::providers;
 use talia_native_client::text_generators::{self as rules, Generator, PRESETS, TASKS};
 use talia_native_client::wire::ModelSelection;
 use talia_native_parts::button::{IconButton, Square, Variant};
 use talia_native_parts::choice_card::{ChoiceCard, one_of};
-use talia_native_parts::dialog::{Dialog, Question};
+use talia_native_parts::dialog::{Dialog, Question, scrolls};
 use talia_native_parts::group::Group;
 use talia_native_parts::steps::Step;
-use talia_native_parts::values::{self, DIALOG_BARE_UNDER, DIALOG_FADE, DIALOG_PAD};
+use talia_native_parts::values::{self, DIALOG_BARE_UNDER, DIALOG_PAD};
 
 use crate::app::model_picker::{Job, Offer, Place};
 use crate::app::providers::SourceAt;
@@ -635,21 +635,14 @@ fn wizard(look: &Look, main: &Main) -> Option<El> {
     };
     // Each step has its own place to scroll, and begins at its top. The steps stay over it.
     let inside = format!("generator-body-{}", wizard.step);
-    let scrolls = col()
-        .key(format!("{inside}-scroll"))
-        .shrink()
-        .min_h(0.0)
-        .scroll(ScrollSpec {
-            stick_bottom: false,
-        })
-        .scroll_fade(ScrollFade::feather(DIALOG_FADE))
-        .scroll_margin(DIALOG_PAD)
-        .child(
-            col()
-                .px(DIALOG_PAD)
-                .pb(DIALOG_BARE_UNDER)
-                .child(fields.key(inside.clone())),
-        );
+    let scrolls = scrolls(
+        look.paint(),
+        format!("{inside}-scroll"),
+        col()
+            .px(DIALOG_PAD)
+            .pb(DIALOG_BARE_UNDER)
+            .child(fields.key(inside.clone())),
+    );
     let steps = col().px(DIALOG_PAD).child(steps(look, wizard.step));
     let over = dialog
         .plain(
@@ -760,21 +753,13 @@ fn models(look: &Look, main: &Main) -> Option<El> {
                     )
                     .children(other)
             });
+            let list = scrolls(look.paint(), "generator-models-list", col().children(rows));
             body.push(
-                col()
-                    .key("generator-models-list")
-                    .role("list")
+                list.role("list")
                     .label("Models")
                     .max_h(MODELS_HIGH)
-                    .shrink()
-                    .min_h(0.0)
                     .radius(values::ROW_CARD)
-                    .border(1.0, look.line)
-                    .scroll(ScrollSpec {
-                        stick_bottom: false,
-                    })
-                    .scroll_fade(ScrollFade::feather(DIALOG_FADE))
-                    .children(rows),
+                    .border(1.0, look.line),
             );
         }
     }

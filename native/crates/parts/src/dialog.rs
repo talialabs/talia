@@ -120,6 +120,31 @@ const PLAIN: ScrollSpec = ScrollSpec {
     stick_bottom: false,
 };
 
+/// What scrolls, and fades where it goes on.
+fn fades(key: String, all: El) -> El {
+    col()
+        .key(key)
+        .scroll(PLAIN)
+        .scroll_fade(ScrollFade::feather(DIALOG_FADE))
+        .scroll_margin(DIALOG_PAD)
+        .shrink()
+        .min_h(0.0)
+        .child(all)
+}
+
+/// A bar beside what scrolls, for as long as not all of it fits.
+fn barred(paint: Paint, scrolls: El) -> El {
+    let bar = ScrollBarStyle::native(paint.muted, paint.words);
+    scrolls.scroll_bar_styled(bar.inside().always_visible())
+}
+
+/// What scrolls in the body of a [`Dialog::plain`]: it fades where it goes on, and a bar stands
+/// beside it where not all of it fits.
+#[must_use]
+pub fn scrolls(paint: Paint, key: impl Into<String>, all: El) -> El {
+    barred(paint, fades(key.into(), all))
+}
+
 impl Card {
     fn asks(&self) -> bool {
         self.role == "alertdialog"
@@ -254,23 +279,17 @@ impl Card {
 
     /// What scrolls, at most so high.
     fn scroller(&self, paint: Paint, all: El, most: Option<f32>) -> El {
-        let scrolls = col()
-            .key(self.inside())
-            .scroll(PLAIN)
-            .scroll_fade(ScrollFade::feather(DIALOG_FADE))
-            .scroll_margin(DIALOG_PAD)
-            .shrink()
-            .min_h(0.0)
-            .child(all);
+        let scrolls = fades(self.inside(), all);
         let scrolls = match most {
             Some(most) => scrolls.max_h(most),
             None => scrolls,
         };
-        if !self.bar {
-            return scrolls;
+        // Without a line over the buttons, a body that ends between two of its pieces looks whole.
+        if self.bar || self.bare {
+            barred(paint, scrolls)
+        } else {
+            scrolls
         }
-        let bar = ScrollBarStyle::native(paint.muted, paint.words);
-        scrolls.scroll_bar_styled(bar.inside().always_visible())
     }
 
     fn foot(&mut self, paint: Paint) -> Option<El> {
@@ -638,7 +657,8 @@ impl Dialog {
     }
 
     /// No line over the buttons, as the web app's wizards and forms have it (`variant="bare"`). A
-    /// question has one.
+    /// question has one. A bar beside the body says instead that more is below, where not all of it
+    /// fits; a [`Self::plain`] body has it from [`scrolls`].
     #[must_use]
     pub fn bare(mut self) -> Self {
         self.0.bare = true;

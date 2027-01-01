@@ -250,8 +250,7 @@ fn a_closed_file_is_opened_again_and_a_closed_terminal_is_not() {
         main.close_surface(&format!("terminal:{id}"));
     });
     settle(&mut runtime);
-    runtime.click("close-confirm");
-    settle(&mut runtime);
+    crate::threads::say_to(&mut runtime, "close-confirm");
     reopen(&mut runtime);
     assert_eq!(held(&runtime), None);
 }
