@@ -17,7 +17,7 @@ use crate::icons;
 use crate::keys;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
 use crate::settings_page::{heading, switch};
-use crate::sign_in_view::{alert, asks_over_window, button, strong, words};
+use crate::sign_in_view::{alert, asks_over_window, strong, words};
 
 const ABOUT: &str = "A task runs a prompt on a schedule, in a project checkout or a new worktree, \
                      and shows up in the sidebar as a thread when it runs.";

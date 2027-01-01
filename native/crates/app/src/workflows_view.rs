@@ -28,7 +28,7 @@ use crate::app::{App, Main, Parting, Screen};
 use crate::icons;
 use crate::keys::act;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
-use crate::sign_in_view::{asks_over_window, button, words};
+use crate::sign_in_view::asks_over_window;
 use crate::tables;
 use crate::tabs_view;
 
