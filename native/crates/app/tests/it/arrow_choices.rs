@@ -499,7 +499,11 @@ fn the_arrows_stay_among_the_icons_of_a_project() {
     let [x, y, ..] = icon.expect("the icon").rect;
     // One in the row beside it, at the same place.
     let (next, down) = { all.iter() }
-        .filter(|one| one.key.as_deref().is_some_and(|key| key.starts_with("icon-")))
+        .filter(|one| {
+            one.key
+                .as_deref()
+                .is_some_and(|key| key.starts_with("icon-"))
+        })
         .filter(|one| (one.rect[0] - x).abs() < 1.0)
         .find(|one| (1.0..60.0).contains(&(one.rect[1] - y).abs()))
         .map(|one| (one.key.clone().expect("its key"), one.rect[1] < y))
