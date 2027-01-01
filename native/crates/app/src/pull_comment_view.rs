@@ -226,7 +226,9 @@ fn entry(look: &Look, main: &Main, detail: &Detail, one: &Remark, key: &str) -> 
         .child(
             text(name.clone())
                 .font(TINY_MEDIUM)
-                .color(verdict_color(look, one.review.as_deref())),
+                .color(verdict_color(look, one.review.as_deref()))
+                .truncate()
+                .min_w(0.0),
         )
         .child(
             text(if open {
@@ -256,7 +258,10 @@ fn entry(look: &Look, main: &Main, detail: &Detail, one: &Remark, key: &str) -> 
     let head = row()
         .gap(4.0)
         .items_center()
-        .child(line.grow(1.0).min_w(0.0))
+        // The button goes under who said what where it leaves that no room.
+        .flex_wrap()
+        .justify_end()
+        .child(line.grow(1.0).flex_basis(0.0).min_w(240.0))
         .children(fix);
     let below = open.then(|| {
         col()

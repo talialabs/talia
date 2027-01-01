@@ -359,9 +359,7 @@ fn entry(
     let has_routes = !app.is_this_computer(id);
     let routes = (has_routes && (details || app.lists_ways(id)))
         .then(|| routes_view::list(look, app, machine, label));
-    let asks = (app.machines.removing.as_deref() == Some(id))
-        .then(|| environments::confirm(app, look, machine))
-        .or_else(|| environments::confirm_off(app, look, machine));
+    let asks = environments::confirm_off(app, look, machine);
     let dim = if is_off { 0.7 } else { 1.0 };
     let sign = screen.map_or(&icons::SERVER, |one| {
         machine_sign(one.drawn_config().machine())

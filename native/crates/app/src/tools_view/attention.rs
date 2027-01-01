@@ -132,10 +132,14 @@ fn failure_row(look: &Look, main: &Main, failure: &Failure) -> El {
         .py(10.0)
         .gap(12.0)
         .items_center()
+        // The buttons go under what is said where it needs the line for itself.
+        .flex_wrap()
+        .justify_end()
         .child(
             col()
                 .grow(1.0)
-                .min_w(0.0)
+                .flex_basis(0.0)
+                .min_w(230.0)
                 .gap(2.0)
                 .child(title)
                 .child(status),
