@@ -346,7 +346,7 @@ fn counts_later(name: &'static str) -> Runtime<App> {
     runtime
 }
 
-fn follows(runtime: &Runtime<App>) -> Vec<(u64, Follow)> {
+pub(crate) fn follows(runtime: &Runtime<App>) -> Vec<(u64, Follow)> {
     let asked = actions(runtime).iter().filter_map(|action| match action {
         Action::Follow { number, follow } if follow.method == FIND_STREAM => {
             Some((*number, follow.clone()))
@@ -356,7 +356,7 @@ fn follows(runtime: &Runtime<App>) -> Vec<(u64, Follow)> {
     asked.collect()
 }
 
-fn given_up(runtime: &Runtime<App>, number: u64) -> bool {
+pub(crate) fn given_up(runtime: &Runtime<App>, number: u64) -> bool {
     (actions(runtime).iter())
         .any(|action| matches!(action, Action::Unfollow { number: one } if *one == number))
 }

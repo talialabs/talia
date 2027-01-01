@@ -86,6 +86,13 @@ pub fn show(main: &mut Main, tx: &mut Tx) {
 /// The same in the side chat of this pane, if it shows one: when its find is due again.
 pub(crate) fn tick_side(main: &mut Main, now: Millis, tx: &mut Tx) -> Option<Millis> {
     let side = main.side_shown().map(str::to_owned)?;
+    // Shown in two panes it has one find, which goes on in the one with the keyboard.
+    let front = main.keyboard_pane();
+    if main.pane() != front
+        && main.with_pane(front, |main| main.side_shown() == Some(&*side)) == Some(true)
+    {
+        return None;
+    }
     let due = main.find_tick_of(Some(&side), now);
     show_in(main, Some(&side), tx);
     due

@@ -162,10 +162,14 @@ impl Main {
         copy::reference(Shown::Nothing, linked, self.link_of(side).as_deref())
     }
 
-    /// The thread's own link, where the first row copies something else (`Copy link` of the menu).
+    /// The own link of the thread, or of the side chat with the keyboard, where the first row copies
+    /// something else (`Copy link` of the menu).
     #[must_use]
     pub(super) fn own_link(&self, reference: Option<&Target>) -> Option<Target> {
-        let own = copy::thread(&self.link_of(self.thread_in_front()?)?);
+        let here = self
+            .side_has_keyboard()
+            .or_else(|| self.thread_in_front())?;
+        let own = copy::thread(&self.link_of(here)?);
         Some(own).filter(|own| reference.is_none_or(|one| one.value != own.value))
     }
 

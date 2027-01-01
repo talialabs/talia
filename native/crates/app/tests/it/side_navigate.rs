@@ -18,8 +18,8 @@ use talia_native_client::{Action, Call, Event};
 use crate::forks::side_faults::{
     ASIDE, asked, hear_snapshot, item, open_aside, request, side_choice,
 };
-use crate::navigate::{command, press};
-use crate::palette_rest::open_and_pick;
+use crate::navigate::{command, follows, given_up, press};
+use crate::palette_rest::{open_and_pick, rows};
 use crate::window::{actions, main_of};
 use crate::{beside, runs_under, scene, scene_in, settle};
 
@@ -144,9 +144,17 @@ fn finds(runtime: &Runtime<App>) -> Vec<(u64, Call)> {
 /// The field rests, the server is asked, and it answers with these hits, at the first of them.
 fn found(runtime: &mut Runtime<App>, side: Option<&str>, hits: &[&str]) {
     let before = finds(runtime).len();
+    // In the pane that shows it, as the clock does.
+    let shown = Surface::Side(ASIDE.to_owned());
+    let panes = beside::of_panes(runtime, |main| {
+        (main.surface() == Some(&shown)).then(|| main.pane())
+    });
+    let own = beside::talk(runtime, Main::pane);
+    let pane = side.and_then(|_| panes.into_iter().flatten().next());
+    let pane = pane.unwrap_or(own);
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
-        main.in_pane(main.talk_pane(), |main| main.find_tick_of(side, NOW + 500));
+        main.in_pane(pane, |main| main.find_tick_of(side, NOW + 500));
     });
     settle(runtime);
     let asked = finds(runtime);
@@ -353,6 +361,24 @@ fn the_link_of_the_conversation_with_the_keyboard_is_copied() {
     }
 }
 
+/// What the palette's rows for copying a link copy, by their names.
+fn copies(runtime: &mut Runtime<App>, side: &str) -> Vec<(String, String)> {
+    stroke(runtime, command('k'));
+    let names = rows(runtime).into_iter().map(|row| row.0);
+    let names: Vec<String> = names
+        .filter(|name| ["Copy PR link", "Copy thread"].contains(&&**name))
+        .collect();
+    stroke(runtime, KeyEvent::from(Key::Escape));
+    let field = format!("side-field-{side}");
+    let copy = |name: String| {
+        press(runtime, &field);
+        open_and_pick(runtime, &name);
+        let value = copied(runtime).expect("something copied");
+        (name, value)
+    };
+    names.into_iter().map(copy).collect()
+}
+
 /// The side chat works in the folder of its thread: the pull request of that branch is not its own.
 #[test]
 fn a_side_chat_copies_a_pull_request_only_when_it_is_linked_to_it() {
@@ -384,6 +410,13 @@ fn a_side_chat_copies_a_pull_request_only_when_it_is_linked_to_it() {
         stroke(&mut runtime, event);
         let value = copied(&mut runtime).expect("something copied");
         assert_eq!(value == url, linked, "{value}");
+        // The palette has both, each once, and nothing of the thread behind.
+        let mut copies = copies(&mut runtime, ASIDE);
+        let (title, link) = copies.pop().expect("a row");
+        assert_eq!(title, "Copy thread");
+        assert!(link.ends_with(&format!("/{ASIDE}")), "{link}");
+        let request = ("Copy PR link".to_owned(), url.to_owned());
+        assert_eq!(copies, Vec::from_iter(linked.then_some(request)));
     }
 }
 
@@ -458,6 +491,13 @@ fn the_palette_finds_where_the_keyboard_was() {
         open_and_pick(&mut runtime, "Find in current thread");
         let open = words(&runtime).map(|words| words.is_some());
         assert_eq!(open, [side.is_some(), side.is_none()]);
+        // The keyboard is in that bar, and not in the message field the palette gives it back to.
+        typed(&mut runtime, "lamp");
+        let expected = match side {
+            Some(_) => [some("lamp"), None],
+            None => [None, some("lamp")],
+        };
+        assert_eq!(words(&runtime), expected);
     }
 }
 
@@ -521,6 +561,16 @@ fn the_keys_work_in_a_thread_beside_a_run() {
     stroke(&mut runtime, event);
     let link = copied(&mut runtime).expect("something copied");
     assert!(link.ends_with("/thread-notes"), "{link}");
+    // The palette lists the same two.
+    let copies = copies(&mut runtime, NOTES);
+    assert_eq!(copies, [("Copy thread".to_owned(), link)]);
+    press(&mut runtime, "side-field-thread-notes");
+    open_and_pick(&mut runtime, "Find in current thread");
+    typed(&mut runtime, "lamp");
+    let find = main_of(&runtime).find_of(side).expect("find is open");
+    assert_eq!(find.query.text, "lamp");
+    stroke(&mut runtime, KeyEvent::from(Key::Escape));
+    assert!(main_of(&runtime).find_of(side).is_none());
     stroke(&mut runtime, command('f'));
     assert!(main_of(&runtime).find_of(side).is_some());
     assert!(runtime.find("thread-find").is_some());
@@ -543,4 +593,108 @@ fn the_bar_is_whole_in_a_narrow_window() {
         assert!(x >= 0.0 && x + wide <= 400.0, "{key}: {x} {wide}");
         assert!(y >= 0.0 && y + high <= 800.0, "{key}: {y} {high}");
     }
+}
+
+/// A side chat whose one turn is over: a long message, then work with a word of the agent in it,
+/// and the answer.
+fn folded() -> Value {
+    let done = |mut item: Value| {
+        item["status"] = json!("completed");
+        item
+    };
+    let long = format!("{}The lantern is last.", "Look at the stairs.\n".repeat(40));
+    let agent = |id: &str, text: &str| {
+        let more = json!({"messageId": id, "text": text, "streaming": false});
+        done(item(id, "assistant_message", more))
+    };
+    let command = |id: &str| {
+        let more = json!({"input": "ls", "output": "", "exitCode": 0});
+        done(item(id, "command_execution", more))
+    };
+    let items = [
+        done(item(
+            "long",
+            "user_message",
+            json!({"messageId": "long", "text": long, "attachments": []}),
+        )),
+        command("step-1"),
+        agent("between", "The lantern is in the shed."),
+        command("step-2"),
+        agent("last", "It is found."),
+    ];
+    let mut said = said(0, &items, &json!([]));
+    said["projection"]["runs"][0]["status"] = json!("completed");
+    said["projection"]["runs"][0]["completedAt"] = json!("2026-12-21T10:01:00.000Z");
+    said
+}
+
+/// What a hit is folded in opens for it, in the side chat as in the thread, and closes again by
+/// its own button.
+#[test]
+fn a_hit_in_what_is_folded_is_opened_and_can_be_folded_again() {
+    let mut runtime = both();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.keep_preference("oneFoldPerTurn", json!(true));
+    });
+    hear_snapshot(&mut runtime, ASIDE, folded());
+    let labelled = |runtime: &Runtime<App>, label: &str| {
+        let mut all = runtime.elements().into_iter();
+        all.any(|one| one.path.contains(PANE) && one.label.as_deref() == Some(label))
+    };
+    assert!(labelled(&runtime, "Show full message"));
+    assert_eq!(drawn(&runtime, "between"), [0, 0]);
+    focus(&mut runtime, SIDE);
+    stroke(&mut runtime, command('f'));
+    typed(&mut runtime, "lantern");
+    found(&mut runtime, SIDE, &["long", "between"]);
+    assert!(labelled(&runtime, "Show less"), "the message is whole");
+    assert_eq!(drawn(&runtime, "thread-find-hit"), [1, 0]);
+    stroke(&mut runtime, KeyEvent::from(Key::Enter));
+    assert_eq!(drawn(&runtime, "between"), [1, 0]);
+    assert_eq!(drawn(&runtime, "thread-find-hit"), [1, 0]);
+    // It stays open without the find, as in the thread, until it is folded.
+    stroke(&mut runtime, KeyEvent::from(Key::Escape));
+    assert_eq!(drawn(&runtime, "between"), [1, 0]);
+    assert_eq!(drawn(&runtime, "fold"), [1, 0]);
+    press(&mut runtime, "fold");
+    assert_eq!(drawn(&runtime, "between"), [0, 0]);
+}
+
+/// The server stops counting for a side chat that is deleted.
+#[test]
+fn deleting_a_side_chat_gives_up_what_its_find_asked_for() {
+    let mut runtime = both();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut config = main.server_config().value().clone();
+        config["threadFindProgressive"] = json!(true);
+        main.set_config(&config);
+    });
+    focus(&mut runtime, SIDE);
+    stroke(&mut runtime, command('f'));
+    typed(&mut runtime, "lamp");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.find_tick_of(SIDE, NOW + 500);
+    });
+    settle(&mut runtime);
+    let number = follows(&runtime).last().expect("a stream").0;
+    assert!(!given_up(&runtime, number));
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.ask_delete_side(ASIDE);
+        main.delete_side();
+    });
+    let call = { actions(&runtime).iter() }
+        .find_map(|action| match action {
+            Action::Call { number, call } if call.payload["type"] == "thread.delete" => {
+                Some(*number)
+            }
+            _ => None,
+        })
+        .expect("the delete");
+    crate::many::answer(&mut runtime, call, Ok(json!({"sequence": 101})));
+    assert!(main_of(&runtime).side_chat(ASIDE).is_none());
+    assert!(given_up(&runtime, number));
 }
