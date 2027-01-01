@@ -420,7 +420,10 @@ impl Main {
     }
 
     pub(crate) fn picture_area(&mut self, path: &str, width: f32, height: f32) {
-        if let Some(shown) = self.shown_picture(path) {
+        // Hidden by the tree of a narrow pane it has no room, and keeps its size.
+        if width > 0.0
+            && let Some(shown) = self.shown_picture(path)
+        {
             shown.area = (width, height);
         }
     }

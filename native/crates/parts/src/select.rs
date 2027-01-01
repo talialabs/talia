@@ -44,6 +44,16 @@ pub fn button(paint: Paint, words: impl Into<String>, open: bool, disabled: bool
         .focus_ring(RING, -RING, paint.ring())
 }
 
+/// Puts something before its words and something after them, as the sign of a branch and what is said
+/// of it.
+#[must_use]
+pub fn holds(mut button: El, before: Option<El>, after: Option<El>) -> El {
+    let mut words: Vec<El> = std::mem::take(&mut button.children).into_iter().collect();
+    let arrow = words.pop();
+    let all = before.into_iter().chain(words).chain(after).chain(arrow);
+    button.children(all)
+}
+
 /// The same with a line around it and no ground: the one of the settings, as on the web, where every
 /// select of a page has a line.
 #[must_use]

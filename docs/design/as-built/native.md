@@ -4240,9 +4240,14 @@ and what a pick does; `model_place_view::controls` draws its two buttons.
   files, the entry menu. ⌘P goes to a file, ⌘⇧F searches in all files and opens at the line.
   A folder is listed when it is opened; only the rows in sight are made, and the rows are worked
   out when the tree changes (5,100 of them took 8 ms in a release build).
-- The tree stands beside the file from 360 points on (`browse_view::SIDE`), under one head for both; its
+- The tree stands beside the file where both have their least, 160 and 256 points
+  (`browse_view::SIDE`), under one head for both; on purpose not as the web app, which has them side by
+  side from 360 points on and leaves the file a strip. Its
   edge is dragged or moved with the arrow keys, and its width is kept on this device
-  (`t3code.fileExplorerWidth`). In a narrower pane it covers the file.
+  (`t3code.fileExplorerWidth`). In a narrower pane the same button opens it in the place of the
+  file, which does not change what is kept for a wide one (`Pane::browsing`). The file is only hidden
+  then (`El::hidden`), so it is at the same lines afterwards; what a viewer is told of its size is
+  0 meanwhile, and not taken. Another file begins at its top (`Main::file_turn`).
 - Over a file: ⌘F with Match Case, Whole Word and Regexp, word wrap, copy, download, "Open in".
 - Comments on lines: "+" beside the line under the pointer, or a press or a drag over the
   editor's line numbers. The record is the diff
