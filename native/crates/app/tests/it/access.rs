@@ -2,7 +2,7 @@
 
 use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 
-use rune::{ElementInfo, Env, Runtime};
+use rune::{ElementInfo, Env, Key, KeyEvent, Runtime};
 use talia_native::app::access::Confirm;
 use talia_native::app::settings::Page;
 use talia_native::app::{App, Main, poll};
@@ -575,6 +575,35 @@ fn the_talia_connect_address_is_in_a_link_only_when_chosen_and_open() {
     link_stands(&mut runtime, &connect_switch_scenes::linked());
     assert!(runtime.find("address-1").is_none());
     assert_eq!((scanned(&runtime), warned(&runtime)), (near, false));
+}
+
+/// The arrows pass over the address that is reached from anywhere, and the link stays as it was.
+#[test]
+fn an_arrow_over_the_talia_connect_address_does_not_put_it_in_the_link() {
+    let near = format!("http://192.0.2.10:4773/pair#token={CODE}");
+    let far = format!("https://{ANYWHERE}/pair#token={CODE}");
+    let mut runtime = scene("access-anywhere-offered");
+    runtime.update(|_, tx| tx.focus("address-0", true));
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Down));
+    settle(&mut runtime);
+    assert!(element(&runtime, "address-1").focused);
+    assert!(!main_of(&runtime).link_from_anywhere("made"));
+    assert_eq!(scanned(&runtime), near);
+    runtime.key(KeyEvent::from(Key::Text(" ".into())));
+    settle(&mut runtime);
+    assert!(main_of(&runtime).link_from_anywhere("made"));
+    assert_eq!(scanned(&runtime), far);
+    // As the web app's: one of them is on, under the name of the whole.
+    let all = element(&runtime, "addresses");
+    let name = "Endpoint the pairing QR code and URL use";
+    assert_eq!(
+        (all.role, all.accessible_name.as_deref()),
+        ("radiogroup", Some(name))
+    );
+    let far = element(&runtime, "address-1");
+    let name = format!("Talia Connect: https://{ANYWHERE}");
+    assert_eq!((far.role, far.accessible_name), ("radio", Some(name)));
 }
 
 #[test]

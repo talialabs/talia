@@ -175,7 +175,7 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
   few answers that need a picture or a sentence takes choice cards, in a dialog mostly, or on a page with a large
   picture each; several settings on a page take a group, and a choice among them is a select or `Segmented` in its
   row.
-- The kit's `SegmentedControl` is left in a few files, and radios by hand in more: the numbers of
+- The kit's `SegmentedControl` is used nowhere any more. Radios by hand are left in some files: the numbers of
   `choice` in `crates/app/tests/it/by_hand.txt`.
 
 ## Menus and selects

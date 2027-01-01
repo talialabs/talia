@@ -3,8 +3,7 @@ about_view.rs
 access_extras_view.rs
   dialog 1
 access_view.rs
-  corner 4
-  choice 2
+  corner 3
 action_view.rs
   corner 2
 actions.rs
@@ -345,8 +344,7 @@ quotes_view.rs
   corner 4
   dialog 1
 read_aloud_view.rs
-  corner 2
-  choice 2
+  corner 1
 readable_error_view.rs
   corner 1
 recent_view.rs
