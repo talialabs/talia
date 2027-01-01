@@ -850,8 +850,14 @@ mod tests {
         let installer = held.shared().unwrap();
         drop(held);
         assert!(lock().is_err());
+        // This one is let go by closing: a program that another test starts just now
+        // can have a copy for a moment.
         drop(installer);
-        lock().unwrap();
+        let begun = std::time::Instant::now();
+        while let Err(why) = lock() {
+            assert!(begun.elapsed() < Duration::from_secs(60), "{}", why.0);
+            std::thread::yield_now();
+        }
         drop(copy);
     }
 
