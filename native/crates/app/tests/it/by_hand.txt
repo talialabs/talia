@@ -103,12 +103,11 @@ devices_view.rs
 dictation_view.rs
   corner 9
 diff_base.rs
-  corner 2
 diff_comments.rs
   corner 2
   dialog 1 it opens at the chip that was pressed, and a press beside it closes it
 diff_panel.rs
-  corner 5
+  corner 4
 diff_stat.rs
   corner 1
 draft_heading_view.rs

@@ -202,7 +202,7 @@ fn no_surface_lets_a_press_through_to_what_is_under_it() {
 fn a_press_beside_an_open_list_closes_it() {
     let size = (1280.0, 800.0);
     for (screen, list, scrim) in [
-        ("diff-base", "diff-menu", "diff-scrim"),
+        ("diff-base", "diff-against-content", "diff-against-scrim"),
         ("issues-views", "views-menu", "views-scrim"),
         ("pulls-filter-labels", "pull-menu", "pull-scrim"),
     ] {

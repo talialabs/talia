@@ -3,7 +3,7 @@
 use std::ops::Range;
 use std::rc::Rc;
 
-use rune::{El, Icon, PointerPress, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{El, Icon, PointerPress, Tx, col, el, icon, row, text};
 use rune_kit::diff::{DiffState, DiffView};
 use talia_native_client::changes::{Changed, Turn, commits};
 use talia_native_client::time;
@@ -21,7 +21,6 @@ use crate::diff_base;
 use crate::diff_comments;
 use crate::diff_stat::grouped;
 use crate::diff_tree;
-use crate::floats::Floats as _;
 use crate::icons;
 use crate::left::{Left as _, Opener, and_back};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
@@ -44,6 +43,9 @@ const READS: f32 = 104.0;
 /// The least of a name that gives way, with its button; and of the base, where nothing else is left.
 const LEAST: f32 = 56.0;
 const LEAST_BASE: f32 = 36.0;
+
+/// How much is seen of changes that others will take the place of.
+const ELSEWHERE: f32 = 0.5;
 
 /// The lists over the tab, of which one is open, and the most one takes of the window.
 const LIST: &str = "diff-menu";
@@ -508,10 +510,10 @@ fn header(look: &Look, main: &Main, wide: f32) -> El {
         .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted));
     let base = main.diff_base().map(|base| {
         row()
-            .key("diff-base")
-            // As in the web app, so that a digit pressed here answers no question.
-            .role("combobox")
+            .key(diff_base::BUTTON)
             .focusable(true)
+            .press_on_return()
+            .on_key_preview(diff_base::opens)
             .label(format!("Change comparison target. Currently {base}"))
             .expanded(main.diff().menu == Some(Menu::Base))
             .h(28.0)
@@ -522,14 +524,14 @@ fn header(look: &Look, main: &Main, wide: f32) -> El {
             .radius(8.0)
             .items_center()
             .hover_fill(look.hover)
-            .on_press(|app: &mut App, tx: &mut Tx| {
+            .on_press(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.diff_mut().by_keys = tx.by_keys();
                     main.open_diff_menu(Menu::Base);
-                    // The press has left the focus on the button.
-                    pane_view::focus(main, tx, "base-search");
                 }
             })
+            // As in the web app, so that a digit pressed here answers no question. After the press:
+            // what takes one is a button by itself.
+            .role("combobox")
             .child(
                 text(base_words(base))
                     .font(SMALL)
@@ -553,7 +555,7 @@ fn header(look: &Look, main: &Main, wide: f32) -> El {
         .child(scope.min_w(head.scope).shrink())
         .children(repository_crumbs(look, main))
         .children(main.diff_commit().map(|sha| shown_commit(look, main, sha)))
-        .children(base.map(|base| at(main, "diff-base", base).min_w(head.base).shrink()));
+        .children(base.map(|base| at(main, diff_base::BUTTON, base).min_w(head.base).shrink()));
     row()
         .h(40.0)
         .px(SIDE)
@@ -946,7 +948,23 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         .min_w(0.0)
         .min_h(0.0)
         .on_secondary_press(selection_menu)
-        .child(list);
+        .child(list)
+        .children(main.diff().from_start.then(|| {
+            let starts = el().key("starts").absolute(0.0, 0.0).a11y_hidden();
+            starts.on_mount(move |app: &mut App, tx: &mut Tx| {
+                pane_view::act_in(app, pane, |app| {
+                    if let Some(main) = app.main_mut() {
+                        main.start_diff(tx);
+                    }
+                });
+            })
+        }));
+    // Still against the base before the one that was chosen.
+    let diff = if main.diff_goes_elsewhere() {
+        diff.opacity(ELSEWHERE)
+    } else {
+        diff
+    };
     let tree = main
         .changes
         .tree
@@ -1284,7 +1302,7 @@ pub fn menu(app: &App, main: &Main, dark: bool, wide: f32) -> Vec<El> {
             }
             (OPTIONS, "Diff options", 230.0, options(look, main, room))
         }
-        Menu::Base => return bases(look, main, close),
+        Menu::Base => return diff_base::list(look, main),
     };
     let scrim = crate::floats::scrim("diff-scrim", pane_view::way_back(main, button), close);
     let at = At {
@@ -1301,44 +1319,5 @@ pub fn menu(app: &App, main: &Main, dark: bool, wide: f32) -> Vec<El> {
         .label(label)
         .w(wide)
         .closes_to(close, Opener::pane(button));
-    vec![scrim, list]
-}
-
-/// The list of what the branch's changes are counted against. Its search field has the keyboard, so
-/// it is no menu of the shared parts yet.
-fn bases(look: &Look, main: &Main, close: fn(&mut App)) -> Vec<El> {
-    let button = "diff-base";
-    let back = { main.diff().by_keys }.then(|| pane_view::way_back(main, button));
-    let scrim = crate::floats::scrim("diff-scrim", pane_view::way_back(main, button), close);
-    let list = col()
-        .key(LIST)
-        // It reaches over the thread beside the tab.
-        .surface("menu")
-        .label("Comparison target")
-        // Arrows, Home and End go from row to row; Return presses one.
-        .focus_group()
-        .anchored(
-            pane_view::way_back(main, button),
-            rune::Side::Bottom,
-            rune::Align::Start,
-            4.0,
-        )
-        .w(290.0)
-        .max_h(HIGH)
-        .scroll(ScrollSpec {
-            stick_bottom: false,
-        })
-        .px(4.0)
-        .py(4.0)
-        .radius(10.0)
-        .fill(look.raised)
-        .border(1.0, look.edge)
-        .box_shadow(look.raised_shadow)
-        .closes(close)
-        .children(diff_base::rows(look, main));
-    let list = match back {
-        Some(button) => list.focus_return(button),
-        None => list,
-    };
     vec![scrim, list]
 }

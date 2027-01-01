@@ -1118,6 +1118,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("diff-tree", |app| diff(app, false, diff_scenes::tree)),
     ("diff-base", |app| diff(app, false, diff_scenes::base)),
     ("diff-base-dark", |app| diff(app, true, diff_scenes::base)),
+    ("diff-base-many", |app| {
+        diff(app, false, diff_scenes::many_bases)
+    }),
+    ("diff-base-many-dark", |app| {
+        diff(app, true, diff_scenes::many_bases)
+    }),
     ("diff-tree-dark", |app| diff(app, true, diff_scenes::tree)),
     ("diff-base-long", |app| {
         diff(app, false, diff_scenes::long_base)

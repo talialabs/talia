@@ -964,7 +964,7 @@ fn the_list_beside_the_diff_opens_files_and_folders() {
 /// The line of the list of bases that has the look of the one Return takes.
 fn lit_base(runtime: &Runtime<App>) -> Vec<String> {
     { runtime.elements().into_iter() }
-        .filter(|one| one.role == "menuitemradio" && one.fill.a > 0.0)
+        .filter(|one| one.role == "option" && one.fill.a > 0.0)
         .filter_map(|one| one.accessible_name)
         .collect()
 }
@@ -1001,7 +1001,7 @@ fn the_base_of_the_branch_is_chosen_with_the_keys() {
     enter_text(&mut runtime, "fog");
     assert_eq!(lit_base(&runtime), ["fog-signal"]);
     stroke(&mut runtime, Key::Enter);
-    assert!(runtime.find("diff-menu").is_none());
+    assert!(runtime.find("diff-against-content").is_none());
     assert_eq!(asked(&runtime, PREVIEW)["baseRef"], "fog-signal");
     let elements = runtime.elements();
     let focused = elements.iter().find(|one| one.focused).expect("a focus");
@@ -1013,7 +1013,7 @@ fn the_base_of_the_branch_is_chosen_with_the_keys() {
     // Nothing fits: Return takes nothing and the list stays.
     enter_text(&mut runtime, "no such ref");
     stroke(&mut runtime, Key::Enter);
-    assert!(runtime.find("diff-menu").is_some());
+    assert!(runtime.find("diff-against-content").is_some());
     assert_eq!(asked(&runtime, PREVIEW)["baseRef"], "fog-signal");
 }
 
@@ -1075,6 +1075,15 @@ fn in_head(runtime: &Runtime<App>, key: &str) -> Option<[f32; 4]> {
     one.map(|one| one.rect)
 }
 
+/// The files of the branch, against this base.
+fn listed_against(base: &str) -> Value {
+    let mut listed = diff_scenes::listed();
+    for source in listed["sources"].as_array_mut().expect("the sources") {
+        source["baseRef"] = json!(base);
+    }
+    listed
+}
+
 fn diff_against(base: &str, size: (f32, f32)) -> Runtime<App> {
     crate::still::forget();
     let mut runtime = crate::scene_in("panel", size, || talia_native::scenes::NOW);
@@ -1082,11 +1091,7 @@ fn diff_against(base: &str, size: (f32, f32)) -> Runtime<App> {
     runtime.update(|app, _| {
         app.main_mut().expect("the main screen").refresh_diff();
     });
-    let mut listed = diff_scenes::listed();
-    for source in listed["sources"].as_array_mut().expect("the sources") {
-        source["baseRef"] = json!(base);
-    }
-    answer(&mut runtime, PREVIEW, listed);
+    answer(&mut runtime, PREVIEW, listed_against(base));
     let shown = main_of(&runtime).diff_base().map(str::to_owned);
     assert_eq!(shown.as_deref(), Some(base));
     runtime
@@ -1256,12 +1261,14 @@ fn a_narrow_diff_against_a_long_name_has_all_its_files_in_the_menu() {
 
 #[test]
 fn the_base_of_the_branch_is_chosen_from_its_refs() {
+    // Only the remote has it, which its row says at the end.
+    const TIDES: &str = "origin/tide-tables, Remote only";
     let mut runtime = scene("panel");
     press(&mut runtime, "Change comparison target. Currently main");
     assert_eq!(asked(&runtime, "vcs.listRefs")["limit"], 100);
     runtime.update(|app, _| diff_scenes::answer_refs(app.main_mut().expect("the main screen")));
     settle(&mut runtime);
-    for name in ["Automatic", "main", "fog-signal", "origin/tide-tables"] {
+    for name in ["Automatic", "main", "fog-signal", TIDES] {
         assert!(says(&runtime, name), "{name}");
     }
 
@@ -1269,9 +1276,9 @@ fn the_base_of_the_branch_is_chosen_from_its_refs() {
     assert!(!says(&runtime, "origin/main"));
     press(&mut runtime, "Use remote version of main");
     assert_eq!(asked(&runtime, PREVIEW)["baseRef"], "origin/main");
-    assert!(runtime.find("diff-menu").is_some());
+    assert!(runtime.find("diff-against-content").is_some());
     press(&mut runtime, "fog-signal");
-    assert!(runtime.find("diff-menu").is_none());
+    assert!(runtime.find("diff-against-content").is_none());
     assert_eq!(asked(&runtime, PREVIEW)["baseRef"], "fog-signal");
 
     // What is typed is asked for, and what has it stays.
@@ -1283,17 +1290,146 @@ fn the_base_of_the_branch_is_chosen_from_its_refs() {
     settle(&mut runtime);
     enter_text(&mut runtime, "tide");
     assert_eq!(asked(&runtime, "vcs.listRefs")["query"], "tide");
-    assert!(says(&runtime, "origin/tide-tables") && !says(&runtime, "fog-signal"));
+    assert!(says(&runtime, TIDES) && !says(&runtime, "fog-signal"));
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
-    assert!(runtime.find("diff-menu").is_none());
+    assert!(runtime.find("diff-against-content").is_none());
 
+    answer(&mut runtime, PREVIEW, listed_against("fog-signal"));
     press(
         &mut runtime,
         "Change comparison target. Currently fog-signal",
     );
     press(&mut runtime, "Automatic");
     assert!(asked(&runtime, PREVIEW).get("baseRef").is_none());
+}
+
+/// So many files that the list of them scrolls, against this base.
+fn many_against(base: &str) -> Value {
+    let files = (0..60).map(|at| {
+        json!({"path": format!("src/part-{at:02}.rs"), "previousPath": null,
+               "changeType": "change", "additions": 1, "deletions": 1})
+    });
+    json!({"sources": [{"kind": "branch-range", "baseRef": base, "truncated": false, "diff": "",
+           "files": files.collect::<Vec<_>>()}]})
+}
+
+/// The files in sight, each with how far down it is.
+fn in_sight(runtime: &Runtime<App>) -> Vec<(String, f32)> {
+    let all = runtime.elements().into_iter();
+    all.filter_map(|one| {
+        let name = one.label.as_deref()?.strip_prefix("Expand src/")?;
+        Some((name.to_owned(), one.rect[1]))
+    })
+    .collect()
+}
+
+/// Opens the list of bases and takes one.
+fn compare_with(runtime: &mut Runtime<App>, now: &str, base: &str) {
+    let button = format!("Change comparison target. Currently {now}");
+    press(runtime, &button);
+    runtime.update(|app, _| diff_scenes::answer_refs(app.main_mut().expect("the main screen")));
+    settle(runtime);
+    press(runtime, base);
+}
+
+/// The branch against "main", scrolled down.
+fn scrolled_down() -> (Runtime<App>, Vec<(String, f32)>) {
+    let mut runtime = scene("panel");
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").refresh_diff();
+    });
+    answer(&mut runtime, PREVIEW, many_against("main"));
+    let first = in_sight(&runtime);
+    assert!(
+        first.iter().any(|(name, _)| name == "part-00.rs"),
+        "{first:?}"
+    );
+    let (x, y) = runtime.find("diff-files").expect("the files");
+    runtime.wheel(x, y, -600.0);
+    settle(&mut runtime);
+    let down = in_sight(&runtime);
+    assert!(
+        !down.is_empty() && down.iter().all(|(name, _)| name != "part-00.rs"),
+        "{down:?}"
+    );
+    (runtime, down)
+}
+
+#[test]
+fn a_base_that_is_refused_leaves_the_diff_where_it_was() {
+    let (mut runtime, down) = scrolled_down();
+    compare_with(&mut runtime, "main", "fog-signal");
+    assert_eq!(asked(&runtime, PREVIEW)["baseRef"], "fog-signal");
+    // The button says the new one at once, and the files stay until theirs are there.
+    assert!(says(
+        &runtime,
+        "Change comparison target. Currently fog-signal"
+    ));
+    assert!(main_of(&runtime).diff_goes_elsewhere());
+    assert_eq!(in_sight(&runtime), down);
+
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let refusal = Refusal {
+            tag: "GitCommandError".to_owned(),
+            text: json!({"_tag": "GitCommandError", "detail": "No such branch."}).to_string(),
+        };
+        issues_scenes::answer(main, PREVIEW, Err(refusal));
+    });
+    settle(&mut runtime);
+    let main = main_of(&runtime);
+    assert!(!main.diff_goes_elsewhere());
+    assert_eq!(main.diff_phase(), Some(&Phase::Ready));
+    assert_eq!(main.chosen_diff_base(), None);
+    let (_, title, why) = main.notices_said().into_iter().next().expect("a notice");
+    assert_eq!(title, "Couldn't compare with fog-signal");
+    assert_eq!(why.as_deref(), Some("No such branch."));
+    assert!(says(&runtime, "Change comparison target. Currently main"));
+    assert_eq!(in_sight(&runtime), down);
+}
+
+#[test]
+fn the_changes_against_another_base_are_read_from_their_start() {
+    let (mut runtime, down) = scrolled_down();
+    compare_with(&mut runtime, "main", "fog-signal");
+    answer(&mut runtime, PREVIEW, many_against("fog-signal"));
+    let now = in_sight(&runtime);
+    assert!(now.iter().any(|(name, _)| name == "part-00.rs"), "{now:?}");
+    assert_ne!(now, down);
+
+    // The one before, chosen again while another is asked for, asks for nothing and stays.
+    compare_with(&mut runtime, "fog-signal", "Automatic");
+    assert!(asked(&runtime, PREVIEW).get("baseRef").is_none());
+    assert!(main_of(&runtime).diff_goes_elsewhere());
+    runtime.click("diff-base");
+    settle(&mut runtime);
+    runtime.update(|app, _| diff_scenes::answer_refs(app.main_mut().expect("the main screen")));
+    settle(&mut runtime);
+    press(&mut runtime, "fog-signal");
+    assert!(!main_of(&runtime).diff_goes_elsewhere());
+    // Its answer comes too late.
+    answer(&mut runtime, PREVIEW, many_against("main"));
+    assert_eq!(main_of(&runtime).diff_base(), Some("fog-signal"));
+    assert_eq!(in_sight(&runtime), now);
+}
+
+#[test]
+fn down_and_up_open_the_list_of_bases_and_escape_goes_back_to_its_button() {
+    for key in [Key::Down, Key::Up] {
+        let mut runtime = scene("panel");
+        runtime.update(|_, tx| tx.focus("diff-base", true));
+        settle(&mut runtime);
+        runtime.key(KeyEvent::from(key));
+        settle(&mut runtime);
+        assert!(runtime.find("diff-against-content").is_some());
+        runtime.key(KeyEvent::from(Key::Escape));
+        settle(&mut runtime);
+        assert!(runtime.find("diff-against-content").is_none());
+        let all = runtime.elements();
+        let focused = all.iter().find(|one| one.focused).expect("a focus");
+        assert_eq!(focused.key.as_deref(), Some("diff-base"));
+    }
 }
 
 /// The errors of git come as the JSON of their fields.
