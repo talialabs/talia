@@ -244,7 +244,11 @@ impl App {
             move |app, removed, _| {
                 app.read_machines();
                 match removed {
-                    Ok(true) => app.goes_without(&id, &way),
+                    Ok(true) => {
+                        // "Save again" is not to bring it back.
+                        app.let_go_unkept(|held| held.environment_id == id && held.origin == way);
+                        app.goes_without(&id, &way);
+                    }
                     // It is gone already, or the only one by now: the list says so.
                     Ok(false) => {}
                     Err(error) => app.say(format!("Could not remove the route: {error}")),

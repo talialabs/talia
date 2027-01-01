@@ -17,6 +17,8 @@ use super::{App, Screen};
 
 /// The ways whose place a new one takes: the one that was meant, and where that one may never have
 /// come into the file, those whose place it was to have itself. The first that is there goes.
+/// The address of the new one ends the list ([`App::gone_for`]): where none of the others is there,
+/// none goes that nobody named. With an empty list the store would choose.
 pub(super) type Gone = Vec<String>;
 
 /// Which one that is. None of them: it is one more, and none goes that nobody named.
@@ -72,8 +74,16 @@ impl Change {
             if environment_id == id && (origin == way || gone.iter().any(|gone| gone == way)))
     }
 
-    pub(super) fn removes(&self, id: &str) -> bool {
-        matches!(self, Self::Remove(removed) if removed == id)
+    /// Whether the server is taken away, or this way to it.
+    pub(super) fn removes(&self, id: &str, way: &str) -> bool {
+        match self {
+            Self::Remove(removed) => removed == id,
+            Self::RemoveWay {
+                environment_id,
+                origin,
+            } => environment_id == id && origin == way,
+            _ => false,
+        }
     }
 }
 
@@ -279,7 +289,8 @@ impl App {
         let same = way.as_ref().unwrap_or(&session.origin);
         let before = self.saves_of(id).rfind(|(way, _)| *way == same);
         let before = before.map(|(_, gone)| gone.clone()).unwrap_or_default();
-        way.into_iter().chain(before).collect()
+        let own = session.origin.clone();
+        way.into_iter().chain(before).chain([own]).collect()
     }
 
     /// [`App::gives_way`] for what was asked on the pairing screen, where "Pair again" of one way may

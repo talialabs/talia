@@ -225,15 +225,15 @@ impl State {
     }
 
     /// The sessions that are held to be saved again, each with the ways that it takes the place of.
-    /// One whose server is being removed goes with it, and is there again if that fails.
+    /// One whose server or way is being removed goes with it, and is there again if that fails.
     pub(super) fn held(&self) -> impl DoubleEndedIterator<Item = (&Session, &Gone)> {
         self.still_held().map(|held| (&held.session, &held.gone))
     }
 
     fn still_held(&self) -> impl DoubleEndedIterator<Item = &Unkept> {
         self.unkept.iter().filter(|held| {
-            let mut waits = self.unwritten.iter();
-            !waits.any(|change| change.removes(&held.session.environment_id))
+            let (session, mut waits) = (&held.session, self.unwritten.iter());
+            !waits.any(|change| change.removes(&session.environment_id, &session.origin))
         })
     }
 

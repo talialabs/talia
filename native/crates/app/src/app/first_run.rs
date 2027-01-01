@@ -1844,6 +1844,49 @@ mod review {
         assert_eq!(ways(&store), [three, two]);
     }
 
+    /// The way at this address was to come first, so nothing was asked, and nobody named another.
+    #[test]
+    fn a_pairing_behind_a_route_that_could_not_be_added_takes_no_other_ways_place() {
+        let home = tempfile::tempdir().unwrap();
+        let [one, two] = ONE_TWO;
+        let keychain = Arc::new(Keychain::default());
+        keychain.open.store(true, Ordering::SeqCst);
+        let store = Store::new(home.path()).kept_in(keychain.clone());
+        store.save(&elsewhere("elsewhere", two)).unwrap();
+        let mut app = App::new(store.clone(), || 0);
+        keychain.open.store(false, Ordering::SeqCst);
+        app.take_way(elsewhere("elsewhere", one), None, (true, 0));
+        // It was refused, and the app has not heard of it.
+        app.store_is_through();
+        keychain.open.store(true, Ordering::SeqCst);
+        let session = elsewhere("elsewhere", one);
+        assert_eq!(app.gives_way(&session, None), None);
+        app.take_session(session);
+        app.hear_all_kept();
+        assert_eq!(ways(&store), [one, two]);
+        assert_eq!(keychain.entries.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn save_again_brings_back_no_way_that_was_removed() {
+        for heard in [false, true] {
+            let home = tempfile::tempdir().unwrap();
+            let [one, two] = ONE_TWO;
+            let (keychain, store, mut app) = two_ways_and_locked(home.path(), "elsewhere", ONE_TWO);
+            assert_eq!(paired_again(&mut app, "elsewhere", one, one), None);
+            app.hear_all_kept();
+            assert!(app.machines.unsaved());
+            app.remove_way("elsewhere", one, &mut Tx::default());
+            if heard {
+                app.hear_all_kept();
+            }
+            assert!(!app.machines.unsaved(), "heard: {heard}");
+            saved_again(&mut app, &keychain);
+            assert_eq!(ways(&store), [two], "heard: {heard}");
+            assert_eq!(keychain.entries.lock().unwrap().len(), 1);
+        }
+    }
+
     #[test]
     fn of_two_ways_that_were_not_saved_both_are_held() {
         for heard in [false, true] {
