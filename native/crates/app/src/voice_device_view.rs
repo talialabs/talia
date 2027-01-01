@@ -72,7 +72,7 @@ pub(crate) fn select(
     off: bool,
 ) -> El {
     let open = main.voice_picking() == Some(pick) && !off;
-    let button = select::button(look.paint(), now, open, off)
+    let button = select::outlined(look.paint(), now, open, off)
         .key(key)
         .label(format!("{name}: {now}"));
     if off {

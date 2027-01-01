@@ -14,7 +14,7 @@ use crate::look::{Look, SMALL, TINY};
 use crate::model_editor_view;
 use crate::opened::opened;
 use crate::providers_view::lens;
-use crate::settings_page::{card, heading, switch};
+use crate::settings_page::{group, switch};
 use crate::sign_in_view::button;
 
 const ABOUT: &str = "Model preferences and custom models are saved on the selected environment and shared across connected devices.";
@@ -418,11 +418,9 @@ pub(crate) fn section(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Provi
     .flatten()
     .collect();
     Some(
-        col()
-            .key("provider-models")
-            .gap(6.0)
-            .child(heading(look, "Models"))
-            .child(text(ABOUT).font(TINY).color(look.muted).wrap())
-            .child(card(look, rows)),
+        group(look, "Models", rows)
+            .words(look.paint(), ABOUT)
+            .build(look.paint())
+            .key("provider-models"),
     )
 }

@@ -17,6 +17,7 @@ use crate::glance_view::machine_sign;
 use crate::handoff_view::said;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::opened::opened;
+use crate::settings_page::outlined;
 
 const ADDRESS: &str = "link-address";
 const CODE: &str = "link-code";
@@ -253,7 +254,12 @@ pub(crate) fn machines(look: &Look, all: &Machines, over: &mut Vec<El>) -> El {
             act(app, |main| to_pick(main, pick));
         })
         .build(&look.kit, over);
-    labelled(look, "link-machine-row", "Machine", row().child(list))
+    labelled(
+        look,
+        "link-machine-row",
+        "Machine",
+        row().child(outlined(look, list)),
+    )
 }
 
 /// Why this app cannot make the code there now (`LinkPairingWait`).

@@ -200,6 +200,8 @@ fn a_session_that_may_not_change_providers_is_offered_nothing() {
         assert!(!there(&runtime, key), "{key}");
     }
     assert!(main_of(&runtime).secret_removal().is_none());
+    // The search finds "Add secret provider" for this session too, and has a place to lead to.
+    assert!(there(&runtime, "setting-secret-providers-add"));
 }
 
 #[test]

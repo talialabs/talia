@@ -8,6 +8,7 @@ use talia_native_client::about_licenses::{self as licenses, Entry};
 use talia_native_client::command_link::{PathLine, State as Command, Status};
 use talia_native_client::preferences;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::group::Group;
 use talia_native_parts::values;
 
 use crate::app::notices::Notice;
@@ -15,7 +16,7 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::preferences_view;
-use crate::settings_page::{card, heading, setting, setting_noted};
+use crate::settings_page::{card, group, setting, setting_noted};
 
 const SEARCH: &str = "licenses-search";
 const REPOSITORY: &str = "https://github.com/talialabs/talia";
@@ -190,11 +191,9 @@ pub(crate) fn legal(look: &Look) -> El {
         None,
         vec![view],
     );
-    col()
+    group(look, "Legal", vec![row])
+        .build(look.paint())
         .key("legal")
-        .gap(10.0)
-        .child(heading(look, "Legal"))
-        .child(card(look, vec![row]))
 }
 
 pub(crate) fn open_link(app: &mut App, address: &str, tx: &mut Tx) {
@@ -354,12 +353,10 @@ pub(crate) fn licenses_page(look: &Look, app: &App, main: &Main) -> El {
     };
     col()
         .key("licenses-page")
-        .gap(10.0)
+        .gap(values::GROUP_APART)
         .child(row().child(back))
         .child(search)
-        .child(heading(look, "Project source"))
-        .child(card(look, vec![own]))
-        .child(heading(look, "Third-party notices"))
-        .child(list.key("licenses-list"))
+        .child(group(look, "Project source", vec![own]).build(look.paint()))
+        .child(Group::new("Third-party notices", list.key("licenses-list")).build(look.paint()))
         .child(el().h(TITLE.size))
 }
