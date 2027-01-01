@@ -43,6 +43,8 @@ pub struct Pane {
     pub rows: Vec<Entry>,
     /// Made with `rows`, by [`Main::refold`] alone; read by [`Main::whole`].
     pub(super) whole: fold::Whole,
+    /// How the rows under it go up, where a turn's work has closed.
+    pub(super) work_closes: Option<super::fold_closes::Closing>,
     /// Another one whenever `rows` is.
     pub revision: u64,
     /// Folds and tool calls the user has opened, by the key of the row.
@@ -160,6 +162,7 @@ impl Pane {
             browsing: None,
             rows: Vec::new(),
             whole: Default::default(),
+            work_closes: None,
             // Rows are keyed by this count: two panes, or two servers, must not share one.
             revision: id << 32,
             open: HashSet::new(),

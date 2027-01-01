@@ -1,9 +1,11 @@
 //! What of the window moves although nobody pressed anything, decided in one place: the list of
 //! threads ([`list_motion`]), the messages over the window, and the offer to undo.
 //! Everything else that a server says or a timer brings lands at once, and so does all that a
-//! message changes when it is sent, and all that goes with a turn when it ends.
+//! message changes when it is sent, and all that goes with a turn when it ends. Only its answer goes up
+//! to its place ([`fold_closes`]).
 //!
 //! [`list_motion`]: super::list_motion
+//! [`fold_closes`]: super::fold_closes
 
 use std::cell::RefCell;
 
@@ -25,6 +27,8 @@ pub(crate) enum Place {
 #[derive(Default)]
 pub(crate) struct News {
     pub places: talia_native_parts::news::News<Place>,
+    /// How often the window has heard what there is: the number of the drawing that follows.
+    pub heard: u64,
     drawn: RefCell<Drawn>,
     /// The messages that were on their way when it was drawn last.
     sent: RefCell<Vec<String>>,

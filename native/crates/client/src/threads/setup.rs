@@ -3,6 +3,7 @@
 
 use serde_json::Value;
 
+use crate::own_words;
 use crate::time::{Millis, millis};
 
 /// The whole setup.
@@ -97,7 +98,7 @@ impl Setup {
             started: time(&stage["startedAt"]),
             ended: time(&stage["endedAt"]),
             percent: stage["percent"].as_u64(),
-            detail: text(&stage["detail"]),
+            detail: text(&stage["detail"]).map(|text| own_words::said(&text).into_owned()),
             tail: { stage["tail"].as_array().into_iter().flatten() }
                 .filter_map(text)
                 .collect(),
@@ -112,7 +113,7 @@ impl Setup {
             base: text(&value["baseRef"]),
             script: text(&script["name"]).zip(text(&script["command"])),
             stages: stages.collect(),
-            error: text(&value["error"]),
+            error: text(&value["error"]).map(|text| own_words::said(&text).into_owned()),
         })
     }
 
