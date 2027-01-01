@@ -1,12 +1,12 @@
 //! The groups on the pages of the settings: their headings look the same and begin where their cards
 //! do, and every select has a line around it.
 
-use rune::{ElementInfo, Runtime};
+use rune::{Color, ElementInfo, Runtime};
 use talia_native::app::App;
 use talia_native::{SIZE, scenes};
 use talia_native_parts::values;
 
-use crate::{scene, scene_in};
+use crate::{scene, scene_in, still};
 
 const PAGES: [&str; 6] = [
     "voice-settings",
@@ -216,4 +216,34 @@ fn the_page_of_the_projects_looks_empty_only_when_it_is() {
     let add = at("projects-add");
     let middle = add[1] + add[3] / 2.0;
     assert!(top <= middle && middle <= top + high, "beside the heading");
+}
+
+/// Words without a colour are white, and cannot be read on a light card. The scenes are of a session
+/// that may not change the settings, so that whatever is switched off is among them.
+#[test]
+fn no_words_of_the_settings_have_the_colour_of_their_ground() {
+    let pages = { scenes::ALL.iter() }
+        .map(|(name, _)| *name)
+        .filter(|name| name.starts_with("settings-") && !name.ends_with("-dark"));
+    let mut lost = Vec::new();
+    for name in pages {
+        still::forget();
+        let all = scene(name).elements();
+        let white = { all.iter() }.filter(|one| one.text_color == Some(Color::WHITE));
+        for one in white {
+            let Some(words) = one.text.as_deref().filter(|words| !words.trim().is_empty()) else {
+                continue;
+            };
+            let ground = { all.iter() }
+                .filter(|under| one.path.starts_with(&format!("{}/", under.path)))
+                .filter_map(|under| Some((under.path.len(), under.effective_fill?)))
+                .filter(|(_, fill)| fill.a > 0.5)
+                .max_by_key(|(deep, _)| *deep);
+            if ground.is_some_and(|(_, fill)| fill.luminance() > 0.8) {
+                lost.push(format!("{name}: {words}"));
+            }
+        }
+    }
+    still::forget();
+    assert!(lost.is_empty(), "{lost:#?}");
 }
