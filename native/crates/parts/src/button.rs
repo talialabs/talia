@@ -346,7 +346,7 @@ macro_rules! shared {
 
         /// The colour of its icon, where that says something: the red of a stop, or a warning. It
         /// stays so under the pointer, and is that of what turns in its place. An icon behind the
-        /// words keeps its own.
+        /// words has it only where none stands before them.
         #[must_use]
         pub fn icon_color(mut self, color: Color) -> Self {
             self.look.inked = Some(color);
@@ -515,8 +515,11 @@ impl Button {
             let sign = if look.works() && before.is_none() {
                 spinner()
             } else {
-                let size = look.drawn.unwrap_or(bounds.icon);
-                look.tinted(icon(glyph, size).color(dress.skin.icon), &dress)
+                let sign = icon(glyph, look.drawn.unwrap_or(bounds.icon));
+                match look.inked.filter(|_| before.is_none()) {
+                    Some(color) => sign.color(color),
+                    None => look.tinted(sign.color(dress.skin.icon), &dress),
+                }
             };
             button = button.trailing(pulled(sign));
         } else if instead {

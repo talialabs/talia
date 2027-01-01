@@ -1632,6 +1632,34 @@ fn a_second_claude_account_is_added_used_and_removed_on_a_real_server() {
 }
 
 #[test]
+fn while_a_secret_is_checked_its_button_turns_and_keeps_the_keyboard() {
+    let mut runtime = tall("providers-sources");
+    let id = row_id(&runtime, "GITHUB_TOKEN");
+    let check = format!("provider-var-{id}-check");
+    let state = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        let one = all.find(|one| one.key.as_deref() == Some(check.as_str()));
+        let one = one.expect("the button");
+        (one.busy, one.disabled, one.focusable)
+    };
+    press(&mut runtime, &check);
+    assert_eq!(state(&runtime), (true, true, true));
+    let asked = actions(&runtime).len();
+    let Some(&Action::Call { number, .. }) = actions(&runtime).last() else {
+        panic!("nothing was checked");
+    };
+    press(&mut runtime, &check);
+    assert_eq!(
+        actions(&runtime).len(),
+        asked,
+        "a second press asks nothing"
+    );
+    let failed = json!({"_tag": "Failed", "detail": "No such item."});
+    answer(&mut runtime, number, Ok(failed));
+    assert_eq!(state(&runtime), (false, false, true));
+}
+
+#[test]
 fn a_session_without_the_right_is_told_it_cannot_check_a_secret() {
     let mut runtime = tall("providers-sources");
     let id = row_id(&runtime, "GITHUB_TOKEN");

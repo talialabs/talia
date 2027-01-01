@@ -190,6 +190,18 @@ fn a_session_that_may_not_and_a_managed_setting_send_nothing() {
 }
 
 #[test]
+fn the_ssh_options_fold_out_behind_a_button_with_their_name() {
+    let mut runtime = scene("settings-devices");
+    click(&mut runtime, "device-add");
+    let options = { runtime.elements().into_iter() }
+        .find(|one| one.key.as_deref() == Some("device-options"))
+        .expect("the button");
+    assert_eq!(options.role, "button");
+    assert!(options.focusable);
+    assert_eq!(options.accessible_name.as_deref(), Some("SSH options"));
+}
+
+#[test]
 fn a_host_is_checked_as_written_saved_and_removed() {
     let mut runtime = scene("settings-devices");
     click(&mut runtime, "device-add");

@@ -1,6 +1,6 @@
 //! The usage of several machines side by side.
 
-use rune::{Key, KeyEvent, Mods, Runtime};
+use rune::{Color, ElementInfo, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::usage_many_scenes::{tower_settings, tower_summary};
@@ -8,7 +8,7 @@ use talia_native::{usage_rest_scenes, usage_scenes};
 use talia_native_client::usage::SUMMARY;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
-use crate::{scene, settle};
+use crate::{scene, scene_in, settle};
 
 fn asked_tower(runtime: &mut Runtime<App>) -> usize {
     let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
@@ -74,6 +74,53 @@ fn the_header_chooses_which_machines_are_added_up() {
     runtime.click("usage-machines-all");
     settle(&mut runtime);
     assert_eq!(sessions(&runtime), 110.0);
+}
+
+/// The button itself: what holds its menu has the same key.
+fn button(runtime: &Runtime<App>, key: &str) -> ElementInfo {
+    let mut all = runtime.elements().into_iter();
+    let found =
+        all.find(|one| !one.exiting && one.role == "button" && one.key.as_deref() == Some(key));
+    found.unwrap_or_else(|| panic!("no {key}"))
+}
+
+/// The colour of the sign on a button.
+fn sign_of(runtime: &Runtime<App>, key: &str) -> Color {
+    let path = button(runtime, key).path;
+    let mut all = runtime.elements().into_iter();
+    let sign = all
+        .find(|one| one.path.starts_with(&path) && one.text.is_none() && one.text_color.is_some());
+    sign.and_then(|one| one.text_color).expect("its sign")
+}
+
+#[test]
+fn a_machine_that_cannot_report_is_a_red_warning_in_the_header() {
+    let mut runtime = scene("usage-many");
+    let red = runtime.state.look(false).failed;
+    let machines = "usage-machines-trigger";
+    assert_ne!(sign_of(&runtime, machines), red);
+    runtime.click("usage-days-7");
+    settle(&mut runtime);
+    // What it saved, and then the files themselves.
+    for _ in 0..2 {
+        let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
+        usage_scenes::refuse(tower, "UsageReadError", "The disk is full.");
+        settle(&mut runtime);
+    }
+    assert_eq!(sign_of(&runtime, machines), red);
+    let name = button(&runtime, machines).accessible_name;
+    assert_eq!(
+        name.as_deref(),
+        Some("All environments, some environments could not report usage")
+    );
+}
+
+#[test]
+fn in_a_narrow_window_the_period_is_a_button_that_says_what_it_chooses() {
+    let runtime = scene_in("usage-many", (400.0, 860.0), || talia_native::scenes::NOW);
+    let period = button(&runtime, "usage-period-trigger");
+    let name = period.accessible_name.unwrap_or_default();
+    assert!(name.starts_with("Usage period: "), "{name}");
 }
 
 #[test]

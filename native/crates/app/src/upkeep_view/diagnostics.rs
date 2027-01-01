@@ -12,6 +12,7 @@ use talia_native_client::upkeep::telemetry::{
 use talia_native_client::usage;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::choices::{Choice, Segmented};
+use talia_native_parts::link::Link;
 use talia_native_parts::values;
 
 use super::note;
@@ -243,12 +244,11 @@ fn long(look: &Look, main: &Main, key: String, value: &str, more: &'static str) 
                 .wrap(),
         )
         .child(
-            el().key(format!("more-{key}"))
-                .role("button")
-                .focusable(true)
+            Link::new(toggle)
+                .font(TINY)
+                .build(look.paint())
+                .key(format!("more-{key}"))
                 .expanded(whole)
-                .label(toggle)
-                .child(text(toggle).font(TINY).color(look.text))
                 .on_press(move |app: &mut App| {
                     if let Some(main) = app.main_mut() {
                         main.show_text_whole(&at);
