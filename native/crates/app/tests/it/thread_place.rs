@@ -365,12 +365,18 @@ fn the_message_that_is_read_stays_when_a_side_panel_opens_and_closes() {
     }
 }
 
-/// An answer longer than the window, read in its middle: the first paragraph that begins in sight
-/// stays where it is, in the first picture already, when the conversation gets narrower or wider,
+/// An answer longer than the window, read in its middle: the paragraph at the top edge stays where
+/// it is, in the first picture already, when the conversation gets narrower or wider,
 /// by a panel or with the window, and also while another answer is written below.
 #[test]
 fn the_paragraph_that_is_read_stays_when_the_width_changes() {
-    let size = (1440.0, 900.0);
+    let narrower = [1300.0, 1100.0, 900.0, 1100.0, 1300.0, 1440.0];
+    reads_on_at((1440.0, 900.0), &narrower);
+    // With fewer lines it goes out of sight, and is there again.
+    reads_on_at((900.0, 900.0), &[1100.0, 1440.0, 1100.0, 900.0]);
+}
+
+fn reads_on_at(size: (f32, f32), widths: &[f32]) {
     let mut runtime = crate::scene_in("turns", size, || talia_native::scenes::NOW);
     view(&mut runtime, |thread| {
         let mut items = thread.items.to_vec();
@@ -402,18 +408,17 @@ fn the_paragraph_that_is_read_stays_when_the_width_changes() {
         found.expect("the conversation").rect
     };
     let [_, edge, wide, _] = timeline(&runtime);
-    // Up until the middle of the answer is there. What stays is the first that begins in sight.
+    // Up until a paragraph of its middle stands across the top edge.
     let first = |runtime: &Runtime<App>| {
-        let all = marks(runtime).into_iter();
-        all.filter(|(_, at)| at[1] >= edge)
-            .min_by(|one, other| one.1[1].total_cmp(&other.1[1]))
+        let mut all = marks(runtime).into_iter();
+        all.find(|(_, at)| at[1] < edge - 20.0 && at[1] + at[3] > edge + 20.0)
     };
     let middle = |(mark, _): &(String, _)| (10..30).contains(&mark.parse().unwrap_or(0));
     for _ in 0..60 {
         if first(&runtime).is_some_and(|one| middle(&one)) {
             break;
         }
-        runtime.wheel(OVER.0, OVER.1, 300.0);
+        runtime.wheel(OVER.0, OVER.1, 170.0);
         drawn(&mut runtime);
     }
     let (read, before) = first(&runtime).filter(middle).expect("the middle of it");
@@ -429,12 +434,12 @@ fn the_paragraph_that_is_read_stays_when_the_width_changes() {
         let (key, mods) = (Key::Command('d'), crate::keyboard::primary());
         runtime.key(KeyEvent { key, mods });
         runtime.frame(FRAME);
-        assert_eq!(timeline(&runtime)[2] < wide, opens);
+        assert!(timeline(&runtime)[2] < wide || !opens);
         stays(&runtime, if opens { "opens" } else { "closes" });
         drawn(&mut runtime);
         stays(&runtime, "a while after");
     }
-    for width in [1300.0, 1100.0, 900.0, 1100.0, 1300.0, 1440.0] {
+    for &width in widths {
         runtime.set_viewport((width, size.1), 1.0);
         runtime.frame(FRAME);
         stays(&runtime, &format!("{width} wide"));

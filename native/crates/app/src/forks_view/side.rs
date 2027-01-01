@@ -524,7 +524,7 @@ fn conversation(
         })
         .on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
             if let Some(main) = app.main_with_mut(pane) {
-                main.lines.moved(tx, &seen, !near_end(&at));
+                main.lines.moved(tx, &seen, &at, !near_end(&at));
             }
             tx.live_only();
         })

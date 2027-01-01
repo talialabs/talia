@@ -11,13 +11,13 @@
 
 use std::collections::HashMap;
 
-use rune::{El, TextHit, Transition, Tx, el};
+use rune::{El, ScrollPos, ScrollSource, TextHit, Transition, Tx, el};
 
 use crate::app::{App, PaneId};
 
-/// How far under the top edge it looks for the first words that begin in sight. They stand still;
-/// one paragraph higher than this is kept by its own top, however far above the edge.
-const LOOKS: [f32; 5] = [1.0, 45.0, 90.0, 150.0, 220.0];
+/// So far under the top edge it looks for the words that stand there. The second is for a top edge
+/// between two paragraphs: what is out of sight above it does not count.
+const LOOKS: [f32; 2] = [1.0, 30.0];
 
 /// A conversation in a pane.
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -42,12 +42,27 @@ struct Line {
     /// It stands somewhere above its end.
     rests: bool,
     held: Option<Held>,
+    put: Put,
 }
 
+/// The words at the top edge. Their top is what stays.
 struct Held {
     path: String,
     /// From the top edge of what scrolls.
     top: f32,
+    bottom: f32,
+}
+
+/// Whether what is read has been put back. Until the reader goes on, it is the same that stays at the
+/// next width: with fewer lines it may have gone out of sight meanwhile, and a panel that opens
+/// again would find other words.
+#[derive(Default)]
+enum Put {
+    #[default]
+    No,
+    Now,
+    /// How far down that was, and how far down one can go.
+    At([f32; 2]),
 }
 
 impl Lines {
@@ -64,6 +79,7 @@ impl Lines {
                     wide: None,
                     rests: false,
                     held: None,
+                    put: Put::No,
                 });
                 lines.len() - 1
             });
@@ -86,8 +102,23 @@ impl Lines {
 
     /// The conversation has moved or has another length. `rests`: it is not at its end, and not on
     /// the way to a place.
-    pub(crate) fn moved(&mut self, tx: &mut Tx, spot: &Spot, rests: bool) {
-        self.of(spot).rests = rests;
+    pub(crate) fn moved(&mut self, tx: &mut Tx, spot: &Spot, at: &ScrollPos, rests: bool) {
+        let by_hand = matches!(at.source, ScrollSource::Direct | ScrollSource::Momentum);
+        let now = [at.offset[1], at.max[1]];
+        let line = self.of(spot);
+        line.rests = rests;
+        if rests && !by_hand {
+            let same = |put: [f32; 2]| { put.iter().zip(now) }.all(|(a, b)| (a - b).abs() < 0.5);
+            match line.put {
+                Put::Now => {
+                    line.put = Put::At(now);
+                    return;
+                }
+                Put::At(put) if same(put) => return,
+                _ => {}
+            }
+        }
+        line.put = Put::No;
         self.look(tx, spot);
     }
 
@@ -96,7 +127,9 @@ impl Lines {
         let line = self.of(spot);
         if line.rect != rect {
             line.rect = rect;
-            self.look(tx, spot);
+            if matches!(line.put, Put::No) {
+                self.look(tx, spot);
+            }
         }
     }
 
@@ -122,17 +155,18 @@ impl Lines {
 
     fn found(&mut self, spot: &Spot, hit: &TextHit) {
         let line = self.of(spot);
-        if line.held.as_ref().is_some_and(|held| held.top >= 0.0) {
+        if line.held.as_ref().is_some_and(|held| held.bottom > 0.0) {
             return;
         }
         let first = spot.timeline.split('/').next().unwrap_or_default();
         // The same thread can be read in two panes, and only the first is found by its keys.
-        let ([x, top, ..], [left, edge, wide, _]) = (hit.rect(), line.rect);
+        let ([x, top, _, high], [left, edge, wide, _]) = (hit.rect(), line.rect);
         let here = (left..left + wide).contains(&x);
         let from = hit.path().find(&format!("{first}/")).filter(|_| here);
         line.held = from.map(|from| Held {
             path: hit.path()[from..].to_owned(),
             top: top - edge,
+            bottom: top + high - edge,
         });
     }
 
@@ -141,7 +175,10 @@ impl Lines {
         let line = self.of(spot);
         let other = line.wide.replace(wide).is_some_and(|before| before != wide);
         match line.held.as_ref().filter(|_| other) {
-            Some(held) => tx.scroll_key_to(held.path.clone(), held.top),
+            Some(held) => {
+                tx.scroll_key_to(held.path.clone(), held.top);
+                line.put = Put::Now;
+            }
             None => tx.live_only(),
         }
     }

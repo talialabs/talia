@@ -355,7 +355,8 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
             let reads = { app.main_with_mut(pane) }
                 .and_then(|main| main.in_pane(pane, |main| main.reads_on(&at, by_hand)));
             if let Some(main) = app.main_with_mut(pane) {
-                main.lines.moved(tx, &read, matches!(reads, Some(Some(_))));
+                main.lines
+                    .moved(tx, &read, &at, matches!(reads, Some(Some(_))));
             }
             if let Some((rows, thread)) = reads.flatten() {
                 tx.read_anchors(rows, reading_place::ROWS, move |app: &mut App, rows, tx| {
