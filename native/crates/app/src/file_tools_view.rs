@@ -26,10 +26,10 @@ use crate::app::{App, Main, Parting};
 use crate::broadcast_view;
 use crate::diff_stat::grouped;
 use crate::look::{Look, SMALL, TINY};
-use crate::pressed_words;
 use crate::tables;
 use crate::{
-    browse_view, code_blocks_view, diff_comments, icons, keys, pane_view, tab_player_view,
+    browse_view, code_blocks_view, diff_comments, icons, keys, pane_view, pressed_words,
+    tab_player_view,
 };
 
 mod archive;
