@@ -300,6 +300,18 @@ fn ssh_is_told_to_do_nothing_but_what_is_asked_of_it() {
     ));
 }
 
+/// A Mac's `sh` is bash, which tells of a program that was killed unless it is waited for.
+#[test]
+fn the_question_s_script_adds_no_words_to_those_of_ssh() {
+    let scripted = Scripted::new(json!({ "asks": [[PASSWORD, "right"]], "shell": ["bash"] }));
+    let target = Target::typed("devbox", "", "").expect("a target");
+    let wrong = connect(&scripted.options(), &target, |_, _| "wrong".to_owned());
+    let Err(SshError::SignIn(said)) = wrong else {
+        panic!("not refused");
+    };
+    assert_eq!(said, "devbox: Permission denied (publickey,password).");
+}
+
 /// Ended from outside, as `ssh` ends what it asked: the script takes its pipe with it.
 #[test]
 fn a_question_s_script_that_is_ended_leaves_nothing() {
@@ -325,6 +337,33 @@ fn a_question_s_script_that_is_ended_leaves_nothing() {
     while asking() {
         assert!(started.elapsed() < PATIENCE, "the question stayed");
         std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// ssh asks for the touch of a security key by the script, ends it by a signal, waits for it and
+/// goes on. Often, as a signal that comes just before the script waits is the one that got lost.
+#[test]
+fn a_touch_of_a_key_ends_its_question_at_once_and_without_a_word() {
+    let target = Target::typed("devbox", "", "").expect("a target");
+    for shell in ["sh", "bash"] {
+        let scripted = Scripted::new(json!({
+            "touches": 150, "says": "Permission denied (publickey).\n", "shell": [shell],
+        }));
+        let mut opening = Opening::start(&scripted.options(), &target).expect("started");
+        let mut notices = 0;
+        let said = loop {
+            match opening.step() {
+                Step::Asks(question) => {
+                    assert_eq!(question.kind, Kind::Notice);
+                    notices += 1;
+                }
+                Step::Failed(error) => break error.to_string(),
+                Step::Ready(_) => panic!("connected"),
+                Step::Waiting => std::thread::sleep(Duration::from_millis(5)),
+            }
+        };
+        assert_eq!(said, "Permission denied (publickey).", "{shell}");
+        assert!(notices > 0, "{shell}");
     }
 }
 

@@ -164,6 +164,16 @@ impl Glance {
         self.unseen
     }
 
+    /// The user has seen the thread as of `at`; `facts` are those from before that.
+    pub(crate) fn visit(&mut self, facts: &Facts, at: Millis) {
+        let since = |then: Option<Millis>| then.is_some_and(|then| then > at);
+        let ended = facts.completed_at();
+        self.unseen &= since(ended);
+        self.failure_seen = facts.run().1 == Some("failed") && !since(ended);
+        self.raise_unseen &= since(facts.raised_at());
+        self.woke &= self.raise_unseen;
+    }
+
     /// A task of it is at work on another server, which its own run, a wait or a failure outranks.
     /// Whether that says something new of it.
     pub(crate) fn works_elsewhere(&mut self) -> bool {

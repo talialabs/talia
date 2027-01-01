@@ -9,7 +9,7 @@ use talia_app::{
     RpcRequest, RpcSink, Streaming, Want,
 };
 use talia_auth::SessionCheck;
-use talia_kernel::{Cause, Env, EventSink, ThreadShells, cause};
+use talia_kernel::{Cause, Env, EventSink, LogRuns, ThreadShells, cause};
 use talia_model::{ThreadId, ThreadShell};
 use talia_store::Store;
 
@@ -24,15 +24,17 @@ pub(crate) struct Services {
     pub env: Need<Env>,
     pub auth: Need<dyn SessionCheck>,
     pub projects: Want<dyn ProjectShells>,
+    pub runs: Want<LogRuns>,
 }
 
 impl Services {
     pub(crate) fn reader(&self) -> ShellReader {
-        ShellReader::new(
+        let reader = ShellReader::new(
             self.store.get().as_ref().clone(),
             self.projects.get().cloned(),
             self.env.get().clock.clone(),
-        )
+        );
+        reader.with_runs(self.runs.get().cloned())
     }
 }
 
@@ -80,6 +82,7 @@ impl Feature for ShellFeature {
             env: app.needs::<Env>(),
             auth: app.needs::<dyn SessionCheck>(),
             projects: app.wants::<dyn ProjectShells>(),
+            runs: app.wants::<LogRuns>(),
         };
         app.provides::<dyn ThreadShells>(Arc::new(services.clone()));
         app.stream("orchestration.subscribeShell", Subscribe(services.clone()));

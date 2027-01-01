@@ -10,7 +10,10 @@ One thread for a client. Upstream: `ws.ts` (the subscription and
 - `orchestration.subscribeThread`: a snapshot (bounded or whole) or a replay
   after `afterSequence`, with `synchronized` in the first chunk, then the
   thread's events from the `EventSink`, coalesced over 50 ms. Text deltas,
-  body dedupe and body compaction per subscription.
+  body dedupe and body compaction per subscription. A replay only where the log has the
+  place that the client names (`eventLogId`, `talia-log`); `synchronized` and the bounded
+  HTTP answer say the name, the latter outside of its ETag. Another machine that reads a
+  thread (`talia-peers`) and a guest always get a snapshot first.
 - What a slow client was not sent yet is held at most to 1,000 events and 8 MiB,
   counted at the size that is sent, with the chunk on its way. Updates go on
   replacing each other while it waits (`backlog.rs`). Beyond that the stream fails

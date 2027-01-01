@@ -7,6 +7,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::thread_pulls::identity::Identity;
 use talia_native_client::{Machine, trackers};
 
+use crate::app::second_machine::Then;
 use crate::app::settings::Page;
 use crate::app::{App, Main, Server};
 use crate::folders_scenes::{fill, project as listed};
@@ -170,7 +171,35 @@ fn copies(app: &mut App, dark: bool) {
     }
 }
 
+/// The question that brings the harbour to Tower, where a thread is to go on.
+fn elsewhere(app: &mut App, dark: bool) {
+    machines(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let mut config = main.server_config().value().clone();
+    config["environment"]["capabilities"]["ignoredFileListing"] = json!(true);
+    main.set_config(&config);
+    let project = "desk-harbour";
+    let shell = Arc::make_mut(&mut main.view.shell);
+    for one in { shell.projects.iter_mut() }.filter(|one| one.id == project) {
+        if let Some(identity) = &mut Arc::make_mut(one).repository_identity {
+            identity.locator.remote_url = "git@example.test:keeper/harbour.git".to_owned();
+        }
+    }
+    let thread = "horn".to_owned();
+    app.ask_add_project(project, Some("env-tower"), Some(Then::Move { thread }));
+    let files = json!({"files": [
+        {"path": ".env", "byteLength": 312},
+        {"path": "charts/soundings.db", "byteLength": 4_194_304},
+        {"path": "notes/local.md", "byteLength": 2_048},
+    ], "truncated": false});
+    if let Some(main) = app.main_mut() {
+        trackers_scenes::answer(main, "projects.listIgnoredFiles", Ok(files));
+    }
+}
+
 pub(crate) const ALL: &[(&str, Scene)] = &[
+    ("add-elsewhere", |app| elsewhere(app, false)),
+    ("add-elsewhere-dark", |app| elsewhere(app, true)),
     ("projects", |app| chooser(app, false)),
     ("projects-dark", |app| chooser(app, true)),
     ("projects-machines", |app| machines(app, false)),

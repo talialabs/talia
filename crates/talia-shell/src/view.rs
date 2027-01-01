@@ -24,7 +24,11 @@ pub(crate) enum Item {
         snapshot: Map<String, Value>,
         roots: Vec<String>,
     },
-    Synchronized(Option<i64>),
+    Synchronized {
+        through: Option<i64>,
+        /// The run of the server, for a client that does not have its name.
+        run: Option<String>,
+    },
     SnapshotRequired,
     ProjectUpdated {
         sequence: i64,
@@ -51,7 +55,7 @@ impl Item {
         match self {
             Self::Snapshot(_)
             | Self::Identities { .. }
-            | Self::Synchronized(_)
+            | Self::Synchronized { .. }
             | Self::SnapshotRequired => None,
             Self::ProjectUpdated { sequence, .. }
             | Self::ProjectRemoved { sequence, .. }
@@ -284,7 +288,7 @@ impl View {
                 self.covered = sequence.unwrap_or(0);
                 sequence
             }
-            Item::Synchronized(through) => *through,
+            Item::Synchronized { through, .. } => *through,
             other => other.sequence(),
         };
         let written = self.shape(item, now)?;
@@ -321,10 +325,13 @@ impl View {
                 ]))
             }
             Item::Identities { snapshot, roots } => return self.identities(snapshot, roots),
-            Item::Synchronized(through) => {
+            Item::Synchronized { through, run } => {
                 let mut item = object([("kind", "synchronized".into())]);
                 if let Some(through) = through {
                     item.insert("throughSequence".to_owned(), through.into());
+                }
+                if let Some(run) = run {
+                    item.insert("eventLogId".to_owned(), run.into());
                 }
                 Value::Object(item)
             }

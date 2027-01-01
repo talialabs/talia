@@ -22,6 +22,10 @@ pub struct Visits {
     sent_at: Millis,
     /// When the last answer had ended as the last visit was sent.
     completed: Option<Millis>,
+    /// When the last answer had ended as the user last looked. None after they looked away.
+    looked: Option<Option<Millis>>,
+    /// The same as the user marked the thread unread: that answer stays unread.
+    unread: Option<Option<Millis>>,
     failures: usize,
     retry: Retry,
 }
@@ -39,7 +43,12 @@ enum Retry {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Due {
     Nothing,
-    Send { visited_at: String, opened: bool },
+    Send {
+        visited_at: String,
+        opened: bool,
+        /// The answer ended while the user looked at it.
+        watched: bool,
+    },
     At(Millis),
 }
 
@@ -47,6 +56,19 @@ impl Visits {
     /// No thread is on the screen: the next one counts as opened.
     pub fn leave(&mut self) {
         self.thread.clear();
+    }
+
+    /// The user looks at something else: what ends meanwhile they have not watched.
+    pub fn look_away(&mut self) {
+        self.looked = None;
+    }
+
+    /// The user marked the thread unread. It stays so while it is open, also where the server still
+    /// writes something about the answer, as its title: the web app takes that for a new visit.
+    pub fn mark_unread(&mut self, thread: &str) {
+        if self.thread == thread {
+            self.unread = Some(self.looked.unwrap_or(self.completed));
+        }
     }
 
     /// The visit was not taken.
@@ -90,14 +112,19 @@ impl Visits {
         let Some(updated) = millis(&marks.updated) else {
             return Due::Nothing;
         };
+        let completed = marks.completed.as_deref().and_then(millis);
+        let looked = self.looked.replace(completed);
+        let opened = self.thread != thread;
+        let watched = !opened && looked.is_some_and(|before| completed > before);
         let send = |opened| Due::Send {
             visited_at: marks.updated.clone(),
             opened,
+            watched,
         };
-        let completed = marks.completed.as_deref().and_then(millis);
-        if self.thread != thread {
+        if opened {
             thread.clone_into(&mut self.thread);
             self.forget_failures();
+            self.unread = None;
             (self.told, self.sent_at, self.completed) = (updated, now, completed);
             return send(true);
         }
@@ -109,6 +136,10 @@ impl Visits {
         if self.told >= updated {
             return Due::Nothing;
         }
+        if self.unread.is_some_and(|before| completed <= before) {
+            return Due::Nothing;
+        }
+        self.unread = None;
         if completed > self.completed {
             self.forget_failures();
         }
@@ -153,7 +184,9 @@ mod tests {
     fn a_thread_is_told_when_it_opens_when_an_answer_ends_and_else_once_a_minute() {
         let mut visits = Visits::default();
         let sent = |due: Due| match due {
-            Due::Send { visited_at, opened } => (visited_at[17..19].to_owned(), opened),
+            Due::Send {
+                visited_at, opened, ..
+            } => (visited_at[17..19].to_owned(), opened),
             other => panic!("{other:?}"),
         };
         let first = visits.due("one", &marks("01", Some("01"), None), 1_000);
@@ -190,5 +223,42 @@ mod tests {
         visits.leave();
         let back = visits.due("one", &marks("20", Some("20"), Some("09")), 161_000);
         assert_eq!(sent(back), ("20".into(), true));
+    }
+
+    #[test]
+    fn what_is_marked_unread_stays_so_until_the_next_answer() {
+        let mut visits = Visits::default();
+        let sends = |visits: &mut Visits, updated: &str, completed: &str| {
+            let marks = marks(updated, Some("01"), Some(completed));
+            matches!(visits.due("one", &marks, 1_000), Due::Send { .. })
+        };
+        assert!(sends(&mut visits, "05", "05"));
+        assert!(sends(&mut visits, "09", "09"));
+        visits.mark_unread("one");
+        assert!(!sends(&mut visits, "12", "09"), "its title came");
+        assert!(!sends(&mut visits, "40", "09"));
+        assert!(sends(&mut visits, "50", "50"), "the next answer");
+        visits.mark_unread("one");
+        visits.leave();
+        assert!(sends(&mut visits, "51", "50"), "opened again");
+    }
+
+    #[test]
+    fn an_answer_is_watched_when_it_ends_before_the_eyes() {
+        let mut visits = Visits::default();
+        let mut look = |away: bool, updated: &str, completed: Option<&str>| {
+            if away {
+                visits.look_away();
+            }
+            match visits.due("one", &marks(updated, Some("01"), completed), 1_000) {
+                Due::Send { watched, .. } => Some(watched),
+                Due::Nothing | Due::At(_) => None,
+            }
+        };
+        assert_eq!(look(false, "05", Some("05")), Some(false), "it is opened");
+        assert_eq!(look(false, "06", None), None, "the next turn runs");
+        assert_eq!(look(false, "09", Some("09")), Some(true), "and ends");
+        assert_eq!(look(true, "12", Some("12")), Some(false), "while away");
+        assert_eq!(look(false, "15", Some("15")), Some(true), "back again");
     }
 }

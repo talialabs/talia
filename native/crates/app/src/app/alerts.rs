@@ -203,7 +203,7 @@ impl Main {
     }
 
     /// Whether a pane shows this thread with nothing over it.
-    fn shows_thread(&self, thread: &str) -> bool {
+    pub(super) fn shows_thread(&self, thread: &str) -> bool {
         // A new tab is drawn in its own pane: the others stay in sight.
         self.settings_page().is_none()
             && self.pages.open.is_none()
