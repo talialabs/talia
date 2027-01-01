@@ -406,8 +406,6 @@ impl Drop for Running {
 
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
-    use std::os::unix::process::ExitStatusExt as _;
-
     use super::*;
 
     /// One that is making way for another program at that moment is found too.
