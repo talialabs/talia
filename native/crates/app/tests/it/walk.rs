@@ -283,6 +283,19 @@ fn start_is_open(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
         })
 }
 
+/// Whether it goes from a project to the list of projects while the server has not answered: until then
+/// both pages only say "Loading…". Many screens have a way to a project's settings.
+fn both_are_loading(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
+    element.key.as_deref() == Some("settings-back") && { runtime.state.main() }.is_some_and(
+        |main| {
+            main.settings_page() == Some(Page::Projects)
+                && main.settings_about().is_none()
+                && main.project_page().is_some()
+                && !main.server_config().loaded()
+        },
+    )
+}
+
 /// Whether it scrolls to an approval that is in sight already and stands open in the pill.
 fn approval_is_in_sight(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
     let scrolls = { element.accessible_name.as_deref() }
@@ -518,6 +531,7 @@ fn walk(
             || pins_a_card(&runtime, &here)
             || list_is_beside(&runtime, &here)
             || start_is_open(&runtime, &here)
+            || both_are_loading(&runtime, &here)
             || approval_is_in_sight(&runtime, &here)
             || says_again(&runtime, parent, &here);
         let did = press(&mut runtime, &here)? || expected;
@@ -710,11 +724,6 @@ const EXPECTED_ON: &[(&str, &str, &str)] = &[
         "button \"All\"",
         "every session of it is from the last days, so all are ticked already",
     ),
-    (
-        "project-filter",
-        "button \"Back to Settings\"",
-        "it goes from the project to the list of them, and without a server both say \"Loading…\"",
-    ),
 ];
 
 /// The message about a device that asks another server lies over the machine of the new thread in
@@ -878,6 +887,31 @@ fn the_button_of_the_settings_leads_to_their_start() {
         assert_eq!(start_is_open(&runtime, &button), is_there, "{screen}");
         assert_eq!(press(&mut runtime, &button), Some(!is_there), "{screen}");
         assert!(start_is_open(&runtime, &button), "{screen}");
+    }
+}
+
+/// The walk takes the way back from a project for right as it is only while nothing is loaded. Once it
+/// is, the press has to show the list.
+#[test]
+fn the_way_back_from_a_project_shows_the_list_once_it_is_loaded() {
+    for (screen, leads_there, loading) in [
+        ("project-filter", Some("manage:p1"), true),
+        ("project-settings", None, false),
+    ] {
+        let mut runtime = Screens { screen }.open();
+        if let Some(key) = leads_there {
+            runtime.click(key);
+            settle(&mut runtime);
+            stand(&mut runtime);
+        }
+        let mut all = controls(&runtime).into_iter();
+        let back = all.find(|one| one.key.as_deref() == Some("settings-back"));
+        let back = back.expect("the way back");
+        assert_eq!(both_are_loading(&runtime, &back), loading, "{screen}");
+        assert_eq!(press(&mut runtime, &back), Some(!loading), "{screen}");
+        let main = runtime.state.main().expect("the page");
+        assert!(main.project_page().is_none(), "{screen}");
+        assert_eq!(main.settings_page(), Some(Page::Projects), "{screen}");
     }
 }
 
