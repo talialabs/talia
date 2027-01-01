@@ -50,6 +50,7 @@ const FRAME: &str = "<!doctype html><title>inner</title>\
       addEventListener('load', () =>\
         say('ready ' + location.hostname[0] + location.pathname + location.search));\
       onblur = () => say('left');\
+      onmousemove = () => say('under the pointer');\
     </script>";
 
 /// Three sites on one port: `a.localhost` has the page, `b.localhost` the frame
@@ -145,7 +146,35 @@ async fn key(viewer: &mut Viewer, key: &str, code: &str, modifiers: u32) -> anyh
     Ok(())
 }
 
-async fn offer(viewer: &mut Viewer, y: u32, seen: &mut Vec<Value>) -> anyhow::Result<Value> {
+/// Moves the pointer over the frame until the frame says so. A frame that was just
+/// loaded is not drawn yet: what points at it meets the page below, and no person
+/// sees anything to click there.
+async fn over_the_frame(server: &Server, viewer: &mut Viewer, y: u32) -> anyhow::Result<()> {
+    let moving = async {
+        for step in 0.. {
+            viewer
+                .send(json!({
+                    "type": "mouse", "action": "move", "x": 100 + step % 2, "y": y,
+                    "button": "none", "buttons": 0, "clickCount": 0, "modifiers": 0,
+                }))
+                .await?;
+            caught_up(viewer).await?;
+            if server.tab().await?["navStatus"]["title"] == "under the pointer" {
+                break;
+            }
+        }
+        anyhow::Ok(())
+    };
+    tokio::time::timeout(PATIENCE, moving).await?
+}
+
+async fn offer(
+    server: &Server,
+    viewer: &mut Viewer,
+    y: u32,
+    seen: &mut Vec<Value>,
+) -> anyhow::Result<Value> {
+    over_the_frame(server, viewer, y).await?;
     click(viewer, y).await?;
     let offered = viewer
         .until_said(|said| said["type"] == "fileChooser" && !seen.contains(&said["id"]))
@@ -239,7 +268,7 @@ async fn the_person_gives_a_frame_of_another_site_its_files() -> anyhow::Result<
     let mut watcher = server.watch(&tab, "reader").await?;
     let mut seen = Vec::new();
 
-    let asked = offer(&mut viewer, 20, &mut seen).await?;
+    let asked = offer(&server, &mut viewer, 20, &mut seen).await?;
     assert_eq!(
         asked,
         json!({
@@ -267,7 +296,7 @@ async fn the_person_gives_a_frame_of_another_site_its_files() -> anyhow::Result<
         watcher.said
     );
 
-    let asked = offer(&mut viewer, 70, &mut seen).await?;
+    let asked = offer(&server, &mut viewer, 70, &mut seen).await?;
     assert_eq!(asked["multiple"], true);
     assert_eq!(give(&server, &tab, &asked, "operator", &two).await?, 204);
     titled(
@@ -279,18 +308,18 @@ async fn the_person_gives_a_frame_of_another_site_its_files() -> anyhow::Result<
     // Another document in the frame takes its picker with it: of the same
     // site, back in the page's process, and out of it again.
     for loaded in ["ready b/frame?again", "ready a/plain", "ready b/frame"] {
-        let asked = offer(&mut viewer, 20, &mut seen).await?;
+        let asked = offer(&server, &mut viewer, 20, &mut seen).await?;
         click(&mut viewer, 120).await?;
         closed(&mut viewer, &asked).await?;
         assert_eq!(give(&server, &tab, &asked, "operator", &two).await?, 409);
         titled(&server, loaded).await?;
-        let asked = offer(&mut viewer, 20, &mut seen).await?;
+        let asked = offer(&server, &mut viewer, 20, &mut seen).await?;
         assert_eq!(give(&server, &tab, &asked, "operator", &two).await?, 204);
         titled(&server, "one a.txt:text/plain:first").await?;
     }
 
     // And so does the frame's removal.
-    let asked = offer(&mut viewer, 20, &mut seen).await?;
+    let asked = offer(&server, &mut viewer, 20, &mut seen).await?;
     remove_frame(&server, &mut viewer).await?;
     closed(&mut viewer, &asked).await?;
     assert_eq!(give(&server, &tab, &asked, "operator", &two).await?, 409);
@@ -306,13 +335,13 @@ async fn a_frame_in_a_frame_of_other_sites_is_asked_for_files_too() -> anyhow::R
     let sites = sites().await?;
     let server = Server::start(Some(&browser)).await?;
     let (tab, mut viewer) = held(&server, &sites.nested).await?;
-    let asked = offer(&mut viewer, 20, &mut Vec::new()).await?;
+    let asked = offer(&server, &mut viewer, 20, &mut Vec::new()).await?;
     let one = [("c.txt", "text/plain", "third")];
     assert_eq!(give(&server, &tab, &asked, "operator", &one).await?, 204);
     titled(&server, "one c.txt:text/plain:third").await?;
     // The removal of the frame above takes the inner frame's picker with it.
     let mut seen = vec![asked["id"].clone()];
-    let asked = offer(&mut viewer, 20, &mut seen).await?;
+    let asked = offer(&server, &mut viewer, 20, &mut seen).await?;
     remove_frame(&server, &mut viewer).await?;
     closed(&mut viewer, &asked).await?;
     server.stop().await
