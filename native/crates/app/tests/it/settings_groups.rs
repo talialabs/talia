@@ -91,9 +91,10 @@ fn every_select_has_a_line_around_it() {
         "settings-general",
         "settings-threads",
         "settings-browser",
-        "settings-provider",
+        "providers-model-edit",
         "source-control",
         "settings-reports",
+        "read-aloud-settings",
     ] {
         let runtime = scene(name);
         let page = on_the_page(&runtime);
@@ -106,12 +107,57 @@ fn every_select_has_a_line_around_it() {
         assert!(!selects.is_empty(), "{name} has no select");
         for one in selects {
             let what = format!("{name}: {:?}", one.key);
-            assert!(one.border_color.is_some(), "{what} has no line");
+            // Some have the key on what lies around their button: the last one drawn at its place counts.
+            let same = |other: &&ElementInfo| {
+                { 0..3 }.all(|at| (other.rect[at] - one.rect[at]).abs() < 0.51)
+            };
+            let button = { page.iter() }.rfind(same).expect("itself");
+            assert!(button.border_color.is_some(), "{what} has no line");
             assert!(
-                (one.rect[3] - values::CONTROL_HIGH).abs() < 0.51,
+                (button.rect[3] - values::CONTROL_HIGH).abs() < 0.51,
                 "{what} is {} high",
-                one.rect[3]
+                button.rect[3]
             );
         }
     }
+}
+
+/// The place of the first element for which `is` holds.
+fn place(page: &[ElementInfo], is: impl Fn(&ElementInfo) -> bool) -> [f32; 4] {
+    page.iter().find(|one| is(one)).expect("on the page").rect
+}
+
+#[test]
+fn in_a_narrow_window_a_long_name_goes_to_a_next_line() {
+    let narrow = |name| on_the_page(&scene_in(name, (400.0, SIZE.1), || scenes::NOW));
+    let page = narrow("voice-settings");
+    let name = place(&page, |one| {
+        one.text.as_deref() == Some("Grok Voice Transcribe")
+    });
+    let button = place(&page, |one| {
+        one.accessible_name.as_deref() == Some("Change the Grok Voice Transcribe key")
+    });
+    assert!(name[0] + name[2] <= button[0], "{name:?} {button:?}");
+    let page = narrow("settings-diffs");
+    let body = place(&page, |one| one.role == "heading");
+    let long = "Open subagents, pull requests, and changes panels proactively";
+    let title = place(&page, |one| one.text.as_deref() == Some(long));
+    assert!(title[0] + title[2] <= 400.0 - body[0], "{title:?} {body:?}");
+}
+
+#[test]
+fn the_arrow_of_a_select_that_is_wider_than_its_words_stands_at_its_end() {
+    let runtime = scene("providers-model-edit");
+    let page = on_the_page(&runtime);
+    let select = place(&page, |one| {
+        let key = one.key.as_deref().unwrap_or_default();
+        key.starts_with("provider-config-") && key.ends_with("-trigger")
+    });
+    let arrow = { page.iter() }
+        .filter(|one| one.key.as_deref() == Some("chevron"))
+        .map(|one| one.rect)
+        .find(|one| one[1] >= select[1] && one[1] < select[1] + select[3])
+        .expect("its arrow");
+    let after = select[0] + select[2] - arrow[0] - arrow[2];
+    assert!((0.0..16.0).contains(&after), "{select:?} {arrow:?}");
 }

@@ -105,9 +105,10 @@ fn provider_row(
         .child(
             col()
                 .grow(1.0)
+                .shrink()
                 .min_w(0.0)
                 .gap(2.0)
-                .child(text(name).font(TITLE).color(look.text))
+                .child(text(name).font(TITLE).color(look.text).wrap())
                 .child(text(state).font(TINY).color(look.muted)),
         )
         .child(change)

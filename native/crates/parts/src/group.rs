@@ -90,6 +90,7 @@ impl Group {
         let kit = paint.kit;
         let font = TextStyle {
             size: kit.text_size(TEXT_META),
+            line_height: 0.0,
             ..kit.ty.ui
         };
         let words = text(words.into()).font(font).color(paint.muted).wrap();

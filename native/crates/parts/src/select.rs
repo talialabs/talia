@@ -65,6 +65,8 @@ pub fn outlined(paint: Paint, words: impl Into<String>, open: bool, disabled: bo
 pub fn line(paint: Paint, button: El) -> El {
     button
         .h(paint.kit.text_size(CONTROL_HIGH))
+        // Wider than its words, the arrow stands at the end.
+        .justify_between()
         .radius(CONTROL)
         .border(1.0, paint.line)
 }

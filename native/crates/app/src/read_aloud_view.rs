@@ -13,7 +13,7 @@ use talia_native_client::dictation::Provider as Keyed;
 use talia_native_client::read_aloud::{Mark, Provider, SPEEDS};
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::group::Group;
-use talia_native_parts::values;
+use talia_native_parts::{select as parts_select, values};
 
 use crate::app::read_aloud::{BARS, Status, WORD};
 use crate::app::{App, Main};
@@ -311,6 +311,21 @@ fn name_or_id(option: &ComboboxOption, query: &str) -> bool {
         .any(|words| words.to_lowercase().contains(&query))
 }
 
+/// The button of one of those lists: rune-kit's own has a ground and no line.
+fn searched(
+    look: &Look,
+    name: &str,
+    options: &[ComboboxOption],
+    current: Option<&str>,
+    open: bool,
+) -> El {
+    let chosen = options.iter().find(|one| Some(one.id.as_str()) == current);
+    let words = chosen.map_or("", |one| one.label.as_str());
+    parts_select::outlined(look.paint(), words, open, false)
+        .w(LIST)
+        .label(format!("{name}: {words}"))
+}
+
 /// The state of one of those lists on the page of `server`.
 fn reader_search(
     server: Arc<str>,
@@ -429,6 +444,13 @@ fn choices(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> Vec<El>
             reader_search(Arc::clone(&server), false),
         )
         .label("Read-aloud model")
+        .trigger(searched(
+            look,
+            "Read-aloud model",
+            &options,
+            model.map(|model| model.id.as_str()),
+            main.reader_model_search().is_open(),
+        ))
         .filter(name_or_id)
         .current(model.map(|model| model.id.as_str()))
         .search_placeholder("Search speech models")
@@ -440,10 +462,7 @@ fn choices(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> Vec<El>
         .build(&look.kit, layers);
         let company = keyed(current.provider).map_or("", Keyed::name);
         let about = format!("The {company} model that reads replies aloud.");
-        rows.push(
-            setting(look, "Model", &about, None, vec![outlined(look, select)])
-                .key("reader-model-row"),
-        );
+        rows.push(setting(look, "Model", &about, None, vec![select]).key("reader-model-row"));
         model.map_or_else(Vec::new, |model| {
             { model.voices.iter() }
                 .map(|voice| (voice.clone(), model.voice_name(voice).to_owned()))
@@ -466,6 +485,13 @@ fn choices(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> Vec<El>
         reader_search(server, true),
     )
     .label("Read-aloud voice")
+    .trigger(searched(
+        look,
+        "Read-aloud voice",
+        &options,
+        Some(current.voice.as_str()),
+        main.reader_voice_search().is_open(),
+    ))
     .current(Some(current.voice.as_str()))
     .filter(name_or_id)
     .search_placeholder("Search voices")
@@ -476,9 +502,7 @@ fn choices(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> Vec<El>
     .on_choose(|app: &mut App, id, _| app.choose_read_voice(id))
     .build(&look.kit, layers);
     let about = "An empty value uses the provider’s default voice.";
-    rows.push(
-        setting(look, "Voice", about, None, vec![outlined(look, select)]).key("reader-voice-row"),
-    );
+    rows.push(setting(look, "Voice", about, None, vec![select]).key("reader-voice-row"));
     rows
 }
 

@@ -850,10 +850,17 @@ pub(crate) fn setting_noted(
                 .gap(3.0)
                 .child(
                     row()
-                        .h(20.0)
+                        .min_h(20.0)
                         .gap(4.0)
                         .items_center()
-                        .child(text(title.to_owned()).font(TITLE).color(look.text))
+                        .child(
+                            text(title.to_owned())
+                                .font(TITLE)
+                                .color(look.text)
+                                .min_w(0.0)
+                                .shrink()
+                                .wrap(),
+                        )
                         .children(reset),
                 )
                 .child(

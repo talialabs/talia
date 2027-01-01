@@ -15,6 +15,7 @@ use talia_native_client::scheduled;
 use talia_native_client::time::Millis;
 use talia_native_client::webhook::WITHOUT_CONNECT;
 use talia_native_parts::choices::{Chips, Choice, Segmented};
+use talia_native_parts::select;
 
 use crate::app::model_picker::{Offer, Place as ModelPlace};
 use crate::app::schedule_form::{Editor, Field, List};
@@ -431,6 +432,14 @@ fn destination(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut
             (others.into_iter()).map(|row| ComboboxOption::new(row.id.clone(), title(&row.title)));
         let options: Vec<ComboboxOption> = current.into_iter().chain(others).collect();
         let server: Arc<str> = app.shown_server().into();
+        // Its first option is the thread that is chosen.
+        let chosen = form.thread.is_some().then(|| options[0].label.as_str());
+        let chosen = chosen.unwrap_or("Started by the first run");
+        let off = !form.offers_runs || editor.saving();
+        // rune-kit's own has a ground and no line.
+        let button = select::outlined(look.paint(), chosen, editor.thread_search.is_open(), off)
+            .w_full()
+            .label(format!("Destination thread: {chosen}"));
         let list = Combobox::new(
             "task-form-thread",
             &editor.thread_search,
@@ -438,6 +447,7 @@ fn destination(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut
             thread_search(Arc::clone(&server)),
         )
         .label("Destination thread")
+        .trigger(button)
         .current(form.thread.as_deref())
         .placeholder("Started by the first run")
         .search_placeholder("Search all threads...")
@@ -446,16 +456,14 @@ fn destination(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut
         .fill()
         .match_trigger_width()
         .max_height(288.0)
-        .disabled(!form.offers_runs || editor.saving())
+        .disabled(off)
         .on_choose(move |app: &mut App, id, _| {
             if let Some(main) = app.server_mut(&server) {
                 main.choose_task_thread(id);
             }
         })
         .build(&look.kit, layer);
-        col()
-            .key("task-form-thread-list")
-            .child(outlined(look, list))
+        col().key("task-form-thread-list").child(list)
     });
     let says = match (form.runs, form.thread.is_some()) {
         (Runs::NewThread, _) => "Each run starts a new thread with the workspace and model below.",
