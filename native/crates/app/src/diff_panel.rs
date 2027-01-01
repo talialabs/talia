@@ -740,12 +740,7 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         .changes
         .tree
         .then(|| diff_tree::view(app, main, dark, wide));
-    let body = row()
-        .key("diff-body")
-        .grow(1.0)
-        .min_h(0.0)
-        .child(diff)
-        .children(tree.into_iter().flatten());
+    let body = diff_tree::beside("diff-body", diff, tree, wide);
     col().grow(1.0).min_h(0.0).children(cut).child(body)
 }
 

@@ -284,8 +284,9 @@ fn footer(look: &Look, read: &Read, via: &str, working: bool) -> El {
                 .color(look.muted)
                 .truncate()
                 .grow(1.0)
-                .flex_basis(0.0)
-                .min_w(90.0),
+                .shrink()
+                .flex_basis(90.0)
+                .min_w(0.0),
         )
         .children(working.then(|| text("Working").font(SMALL).color(look.muted)))
         .child(connect);

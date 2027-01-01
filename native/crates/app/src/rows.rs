@@ -872,7 +872,9 @@ pub fn said(
                 rune::text(words)
                     .font(TINY)
                     .color(look.muted)
+                    .wrap()
                     .grow(1.0)
+                    .shrink()
                     .min_w(0.0)
             });
             // The button stands a little past the table's edge.

@@ -51,7 +51,7 @@ pub fn field(main: &Main, surface: &Surface) -> String {
 pub fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) -> El {
     let look = app.look(dark);
     match surface {
-        Surface::Side(thread) => crate::forks_view::side_pane(app, main, dark, thread),
+        Surface::Side(thread) => crate::forks_view::side_pane(app, main, dark, thread, wide),
         Surface::Linked {
             machine, thread, ..
         } => crate::linked_view::pane(app, main, dark, machine, thread),
