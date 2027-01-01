@@ -81,7 +81,7 @@ pub fn view(look: &Look, app: &App, main: &Main, path: &str, dark: bool) -> El {
                 col()
                     .px(12.0)
                     .pb(4.0)
-                    .child(text(words).font(TINY).color(look.muted))
+                    .child(text(words).font(TINY).color(look.muted).wrap())
             });
             col()
                 .grow(1.0)

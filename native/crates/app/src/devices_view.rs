@@ -1104,23 +1104,29 @@ fn stage(look: &Look, main: &Main, device: &Device, host: &str, live: Option<&Li
     let lost = live.lost.as_ref().filter(|_| !live.input);
     let lost = lost.map(|detail| format!("Input disconnected ({detail}), reconnecting…"));
     let over = |words: String, extra: Option<El>| {
-        row()
+        // From the lower edge up: in a narrow panel the words take more than a line.
+        col()
+            .key("device-says")
             .role("status")
             .label(words.clone())
-            .absolute(0.0, (main.device.room.1 - 40.0).max(0.0))
+            .absolute(0.0, 0.0)
             .w_full()
-            .justify_center()
-            .gap(8.0)
+            .h_full()
+            .px(8.0)
+            .pb(8.0)
+            .justify_end()
+            .items_center()
             .child(
                 row()
+                    .max_w_full()
                     .px(8.0)
                     .py(4.0)
                     .gap(8.0)
                     .items_center()
                     .radius(8.0)
                     .fill(look.raised)
-                    .child(small(look, words))
-                    .children(extra),
+                    .child(small(look, words).min_w(0.0).shrink())
+                    .children(extra.map(|extra| extra.shrink_by(0.0))),
             )
     };
     let composing = main.device.composing.as_deref();
