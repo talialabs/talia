@@ -11,7 +11,7 @@ use talia_native_client::composer_tokens::{self, Kind as TokenKind};
 use talia_native_client::file_link::Target;
 use talia_native_client::retry::{self, Failed};
 use talia_native_client::shell::ThreadRow;
-use talia_native_client::thread::{Item, Kind, ThreadView};
+use talia_native_client::thread::{Item, Kind, RunStatus, ThreadView};
 use talia_native_client::timeline::{Row, turn_fold};
 use talia_native_client::{
     Call, NOT_REACHED, Refusal, attached, commands, commits, file_link, readable_error,
@@ -140,13 +140,47 @@ fn still_pictures() -> ImageCache {
     ImageCache::new(Arc::new(|| {})).with_default_limits(moving::first_frame())
 }
 
+/// A failed run that was sent again.
+struct Again {
+    run: String,
+    thread: String,
+    /// The message that begins the new one.
+    message: String,
+    /// Where the server put the message in its log, once it has answered.
+    sequence: Option<i64>,
+}
+
+impl Again {
+    /// Whether no turn of it is still to come, by what `view` shows: the new one is over, was
+    /// cancelled before it began, or is gone.
+    fn is_over(&self, view: &ThreadView) -> bool {
+        let read = view.loaded && { self.sequence }.is_some_and(|at| view.rewind.sequence >= at);
+        let waits = view.queued.iter().any(|one| one.message == self.message)
+            || view.rewind.starting_messages.contains(&self.message);
+        if self.thread != view.id || !read || waits {
+            return false;
+        }
+        let mut items = view.items.iter();
+        let item = items.find(|item| item.message.as_deref() == Some(&*self.message));
+        item.is_none_or(|item| {
+            let mut runs = view.runs.iter();
+            let run = runs.find(|run| item.run.as_deref() == Some(&*run.id));
+            run.is_some_and(|run| match run.status {
+                RunStatus::Running => false,
+                RunStatus::Held => run.completed.is_some(),
+                _ => true,
+            })
+        })
+    }
+}
+
 #[derive(Default)]
 pub struct State {
     /// Failures put away, by thread and words.
     dismissed: HashSet<(String, String)>,
     /// The run that was sent again. It stays so until the server says how it goes on, so that a
     /// slow one gives no second press.
-    retrying: Option<String>,
+    retrying: Option<Again>,
     /// When the Retry of a run came up, or was last pressed.
     retry_since: HashMap<String, f64>,
     /// The errors a screen reader has heard of from their rows, by thread and words.
@@ -280,9 +314,15 @@ impl Main {
             return None;
         }
         let failed = retry::failed(thread)?;
-        let asked = self.conversation.retrying.as_ref() == Some(&failed.run)
+        let asked = { self.conversation.retrying.as_ref() }
+            .is_some_and(|again| again.run == failed.run)
             || self.is_preparing_again(&failed.run);
         Some((failed, asked))
+    }
+
+    /// The failed run was sent again, and the server has not told of the new one.
+    pub(super) fn is_retrying(&self) -> bool {
+        matches!(self.retryable(), Some((_, true)))
     }
 
     /// What the row of this key has to do with the failed run.
@@ -374,8 +414,13 @@ impl Main {
         let id = self.new_id("command");
         let message = retry::payload(&id, &row.id, &failed, model.as_ref());
         self.notice = None;
-        self.conversation.retrying = Some(failed.run);
         let thread = row.id.clone();
+        self.conversation.retrying = Some(Again {
+            run: failed.run,
+            thread: thread.clone(),
+            message: id.clone(),
+            sequence: None,
+        });
         self.work_begins(&thread, &id);
         // On its way from here on, so that nobody goes back in the thread between the two calls.
         self.message_sent_off(&thread);
@@ -387,10 +432,18 @@ impl Main {
         // The message goes only once the thread has the access: never with more than was chosen.
         let id = self.new_id("command");
         let set = commands::access(&id, &row.id, access);
+        // A second message would be there before it, also from a pane that did not ask.
+        self.retry_sets_access(&thread, true);
         self.call(Call::command(set), |main, answer| match answer {
-            Ok(_) => main.send_again(thread, again, message),
+            Ok(_) => {
+                main.retry_sets_access(&thread, false);
+                main.send_again(thread, again, message);
+            }
             Err(refusal) => {
+                main.retry_sets_access(&thread, false);
                 main.conversation.retrying = None;
+                // What waited behind it was written for the access that was chosen.
+                main.cancel_held(&thread);
                 main.work_gone(&thread, &again);
                 main.message_answered(&thread, None);
                 main.say_not_sent(&thread, &refusal.text, false);
@@ -398,12 +451,25 @@ impl Main {
         });
     }
 
+    /// The Retry can be pressed again once nothing more comes of the last one.
+    pub(super) fn settle_retry(&mut self, view: &ThreadView) {
+        self.conversation
+            .retrying
+            .take_if(|again| again.is_over(view));
+    }
+
     fn send_again(&mut self, thread: String, id: String, message: Value) {
         self.call(Call::command(message), move |main, answer| {
             let taken = answer.as_ref().ok();
             let sequence = taken.and_then(|answer| answer["sequence"].as_i64());
             match answer {
-                Ok(_) => main.work_taken(&id, sequence),
+                Ok(_) => {
+                    main.work_taken(&id, sequence);
+                    let again = main.conversation.retrying.as_mut();
+                    if let Some(again) = again.filter(|again| again.message == id) {
+                        again.sequence = sequence;
+                    }
+                }
                 Err(_) => main.work_gone(&thread, &id),
             }
             main.message_answered(&thread, sequence);

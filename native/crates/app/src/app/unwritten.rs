@@ -38,17 +38,47 @@ impl Taken {
     }
 }
 
-/// Which one that is. None of them: it is one more, and none goes that nobody named.
-fn first_there<'a>(gone: &'a Gone, ways: &[String]) -> Option<&'a str> {
-    let there = gone.iter().find(|way| ways.contains(way));
-    there.or(gone.first()).map(String::as_str)
+/// Whether a server has only one of the two ways: both lead to one address, or both over SSH, where
+/// this app keeps how to get there once for each server.
+pub(super) fn same_place(one: &str, other: &str) -> bool {
+    one == other || (over_ssh(one) && over_ssh(other))
+}
+
+/// Which one that is. None of them: it is one more, and none goes that nobody named. Only a new way
+/// over SSH always takes the place of one over SSH, where there is one: a server has one of those.
+fn first_there<'a>(gone: &'a [String], ways: &'a [String], origin: &str) -> Option<&'a str> {
+    let there = |way: &&String| ways.contains(way);
+    if over_ssh(origin) && !ways.iter().any(|way| way == origin) {
+        let named = gone.iter().filter(there).find(|way| over_ssh(way));
+        if let Some(way) = named.or_else(|| ways.iter().find(|way| over_ssh(way))) {
+            return Some(way);
+        }
+    }
+    gone.iter().find(there).or(gone.first()).map(String::as_str)
+}
+
+/// The way that gave its place was there only after the question: nobody named it.
+#[derive(Debug)]
+pub(super) struct Unnamed {
+    /// What was named in its stead, and is still there.
+    pub(super) stays: Option<String>,
 }
 
 /// Saves a session in the place of the way that goes.
-pub(super) fn save_in(store: &Store, session: &Session, gone: &Gone) -> std::io::Result<()> {
+pub(super) fn save_in(
+    store: &Store,
+    session: &Session,
+    gone: &Gone,
+) -> std::io::Result<Option<Unnamed>> {
     let (_, mut ways) = store.machines_by_way();
     let ways = ways.remove(&session.environment_id).unwrap_or_default();
-    store.save_for(session, first_there(gone, &ways))
+    let goes = first_there(gone, &ways, &session.origin);
+    store.save_for(session, goes)?;
+    let is = |one: &String| goes == Some(one.as_str());
+    let unnamed = ways.iter().any(is) && !gone.iter().any(is);
+    Ok(unnamed.then(|| Unnamed {
+        stays: gone.iter().find(|way| ways.contains(way)).cloned(),
+    }))
 }
 
 /// What was asked of the store and is not answered yet.
@@ -99,9 +129,16 @@ impl Change {
             if environment_id == id && (origin == way || gone.iter().any(|gone| gone == way)))
     }
 
-    /// Where the way at this address gets a newer token by it: whether the store took that. Every
-    /// change that writes a token is here, and its answer goes to [`App::newer_one_has`].
+    /// Where the way at this address gets a newer token by it, or another over SSH comes instead of
+    /// one: whether the store took that.
     pub(super) fn newer_at(&self, id: &str, way: &str) -> Option<&Taken> {
+        let (origin, taken) = self.writes(id)?;
+        same_place(origin, way).then_some(taken)
+    }
+
+    /// The way to this server that gets a token by it, and whether the store took that. Every change
+    /// that writes a token is here, and its answer goes to [`App::newer_one_has`].
+    pub(super) fn writes(&self, id: &str) -> Option<(&str, &Taken)> {
         match self {
             Self::Save {
                 environment_id,
@@ -118,7 +155,7 @@ impl Change {
                 environment_id,
                 origin,
                 taken,
-            } if environment_id == id && origin == way => Some(taken),
+            } if environment_id == id => Some((origin.as_str(), taken)),
             Self::Save { .. }
             | Self::AddWay { .. }
             | Self::Renew { .. }
@@ -169,7 +206,8 @@ impl Soon {
         if ways.iter().any(|way| way == origin) {
             return;
         }
-        let gone = routes::gives_way(ways, origin, first_there(gone, ways)).map(str::to_owned);
+        let gone =
+            routes::gives_way(ways, origin, first_there(gone, ways, origin)).map(str::to_owned);
         ways.retain(|way| Some(way) != gone.as_ref());
         add(ways, origin);
     }
@@ -279,6 +317,15 @@ impl App {
         soon.current = current;
         for (session, gone) in self.machines.held() {
             let (id, own) = (&session.environment_id, &session.origin);
+            // Where another way over SSH was asked for since, and comes, that one stays.
+            let comes = |way: &String| {
+                let mut all = self.machines.unwritten.iter();
+                all.any(|change| change.writes(id).is_some_and(|(of, _)| of == way))
+            };
+            let mut ways = soon.ways(id).unwrap_or_default().iter();
+            if ways.any(|way| way != own && same_place(way, own) && comes(way)) {
+                continue;
+            }
             let gone = self.machines.without_newer(id, own, gone, 0);
             soon.pair(id, own, &gone);
         }
@@ -310,6 +357,13 @@ impl App {
             true => meant,
             false => taken(meant).unwrap_or(meant),
         });
+        // A way over SSH takes the place of one over SSH, whatever was meant: a file from before may
+        // have more than one.
+        let mut over_ssh = { ways.iter() }.filter(|way| same_place(way, &session.origin));
+        let first = over_ssh.clone().next();
+        if let Some(way) = over_ssh.find(|way| meant == Some(way.as_str())).or(first) {
+            return Some(way.clone());
+        }
         let gone = |meant| routes::gives_way(ways, &session.origin, meant);
         { meant.and_then(|meant| gone(Some(meant))) }
             .or_else(|| gone(None))

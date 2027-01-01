@@ -588,6 +588,8 @@ pub struct Pairing {
     pub expected: Option<(String, String)>,
     /// "Pair again" was pressed at this way to this machine: another address takes its place.
     pub(crate) again: Option<(String, String)>,
+    /// Where a route over SSH takes the place of another: where the new one and the old one lead.
+    pub(crate) hosts: Option<[String; 2]>,
     /// "Add route" of the machine that is `expected`: what is paired is one more way to it, and takes
     /// the place of none.
     pub(crate) adds_route: bool,

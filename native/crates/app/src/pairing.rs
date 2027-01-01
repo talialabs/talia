@@ -168,7 +168,10 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool, high: f32) -> El {
     // A server that cannot be opened is not gone back to.
     let cancel = more && !matches!(pairing.phase, Phase::Unopened { .. });
     let question = match &pairing.phase {
-        Phase::Replace { was, session, .. } => Some(replace(app, dark, was, &session.origin)),
+        Phase::Replace { was, session, .. } => {
+            let words = replace_words(pairing, was, &session.origin);
+            Some(replace(app, dark, words))
+        }
         _ => None,
     };
     let connect = question.is_none().then(|| {
@@ -385,14 +388,17 @@ fn switch_on(look: &Look, id: &str, label: &str) -> El {
         .key(format!("switch-on:{id}"))
 }
 
-/// Asked before the address of a saved server is replaced.
-fn replace(app: &App, dark: bool, was: &str, now: &str) -> El {
-    let look = app.look(dark);
+/// What is asked before the address of a saved server is replaced, and the words of no and yes.
+pub(crate) fn replace_words(
+    pairing: &Pairing,
+    was: &str,
+    now: &str,
+) -> (String, &'static str, String) {
     let says = format!("{} says it is the one {}.", server_at(now), saved_at(was));
     let (over, added) = (name_of_way(was), name_of_way(now).unwrap_or("this address"));
     // A machine of the account gets a way of its own beside that one (`Store::elsewhere`).
     let adds = talia_native_client::connect::over_connect(was);
-    let (words, keep, yes) = if adds {
+    if adds {
         (
             format!(
                 "{says} Add {added} only if you know that it is your server. Talia Connect stays."
@@ -401,13 +407,34 @@ fn replace(app: &App, dark: bool, was: &str, now: &str) -> El {
             format!("Add {added}"),
         )
     } else {
+        if let Some([new, old]) = &pairing.hosts {
+            let mut words = format!(
+                "The server at {new} says it is the one that you reach over SSH at {old}. Replace \
+                 that route only if you know that your server moved."
+            );
+            // "Pair again" was pressed at another route.
+            if let Some((_, way)) = pairing.again.as_ref().filter(|(_, way)| way != was) {
+                words = match name_of_way(way) {
+                    Some(way) => format!("{words} {way} stays as it is."),
+                    None => format!(
+                        "{words} {way} stays as it is: to pair it again, use its own address."
+                    ),
+                };
+            }
+            return (words, "Keep the old one", "Replace SSH".to_owned());
+        }
         let that = over.unwrap_or("that address");
         (
             format!("{says} Replace {that} only if you know that your server moved."),
             "Keep the old one",
             format!("Replace {}", over.unwrap_or("the address")),
         )
-    };
+    }
+}
+
+/// Asked before the address of a saved server is replaced.
+fn replace(app: &App, dark: bool, (words, keep, yes): (String, &'static str, String)) -> El {
+    let look = app.look(dark);
     col()
         .key("replace")
         .gap(8.0)

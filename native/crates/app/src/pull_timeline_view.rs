@@ -39,11 +39,6 @@ pub fn tab(app: &App, main: &Main, dark: bool, detail: &Detail) -> El {
         let old = main.pull_timeline_rows().is_some();
         page.said_error.as_deref().filter(|_| old)
     });
-    let words = if main.pull_timeline.oldest_first {
-        "Oldest first"
-    } else {
-        "Newest first"
-    };
     col()
         .key("pull-timeline")
         .grow(1.0)
@@ -61,10 +56,7 @@ pub fn tab(app: &App, main: &Main, dark: bool, detail: &Detail) -> El {
                 )
                 .child(el().key("pull-timeline-room").grow(1.0))
                 .child(
-                    Button::new(words)
-                        .size(Size::Xs)
-                        .variant(Variant::GhostMuted)
-                        .build(look.paint())
+                    order(look, !main.pull_timeline.oldest_first, "activity")
                         .key("pull-timeline-order")
                         .on_press(|app: &mut App, tx: &mut Tx| {
                             let Some(main) = app.main_mut() else { return };
@@ -76,6 +68,21 @@ pub fn tab(app: &App, main: &Main, dark: bool, detail: &Detail) -> El {
         )
         .children(failed.map(|error| failure(look, error)))
         .child(kept(main, body))
+}
+
+/// The button that turns a list round. It says how the list stands now, and to a screen reader what a
+/// press does. One for the timeline and the conversation.
+pub(crate) fn order(look: &Look, newest: bool, what: &str) -> El {
+    let (now, then) = match newest {
+        true => ("Newest first", "oldest"),
+        false => ("Oldest first", "newest"),
+    };
+    Button::new(now)
+        .icon(&icons::SORT)
+        .size(Size::Xs)
+        .variant(Variant::GhostMuted)
+        .build(look.paint())
+        .label(format!("Show {then} {what} first"))
 }
 
 fn many(count: u64, one: &str) -> String {
