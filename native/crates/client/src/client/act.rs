@@ -160,6 +160,10 @@ impl Worker {
                 self.look_anew();
                 Ok(())
             }
+            Action::Reach => {
+                self.look_anew();
+                Ok(())
+            }
             Action::NewOrder(order) => {
                 let changed = self.put_in_order(order);
                 self.go_by_new_ways(changed)

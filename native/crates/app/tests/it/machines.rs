@@ -1186,6 +1186,19 @@ fn going_back_to_a_server_keeps_its_project_filter() {
     tokio.block_on(two.kill());
 }
 
+/// Only a press on something that means "try again" lets the Keychain ask once more.
+#[test]
+fn a_switch_to_a_machine_wakes_it_and_is_no_press_on_retry_now() {
+    let mut runtime = scene("environments");
+    runtime.update(|app, _| app.put_aside_scripted("laptop"));
+    switch_to(&mut runtime, "laptop");
+    let Shown::Scripted(asked) = &main_of(&runtime).server else {
+        panic!("a scene has no server");
+    };
+    assert!(asked.iter().any(|one| matches!(one, Action::Reach)));
+    assert!(!asked.iter().any(|one| matches!(one, Action::RetryNow)));
+}
+
 /// A short break is not told, a second failed attempt is, and until it is connected nothing takes
 /// that away: each look at the window begins the attempts anew.
 #[test]

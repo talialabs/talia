@@ -1262,7 +1262,7 @@ impl App {
             && (!matches!(main.view.connection, Connection::Connected { .. })
                 || main.is_on_another_way())
         {
-            main.act(Action::RetryNow);
+            main.act(Action::Reach);
         }
     }
 
@@ -2757,7 +2757,7 @@ mod review {
         };
         let retries = actions.iter();
         retries
-            .filter(|action| matches!(action, Action::RetryNow))
+            .filter(|action| matches!(action, Action::Reach))
             .count()
     }
 

@@ -673,6 +673,12 @@ impl Worker {
         }
     }
 
+    /// Whether the Keychain would be asked again, whichever way is tried.
+    pub(super) fn waits_for_a_press(&self) -> bool {
+        let mut all = self.gate.routes().iter().map(Route::over_account);
+        all.all(|machine| machine.is_some_and(Machine::waits_for_a_press))
+    }
+
     /// Looks whether a better way works, now that something says that it may.
     pub(super) fn look_anew(&mut self) {
         self.doubt_name();

@@ -1120,7 +1120,7 @@ impl Main {
             }
         }
         if retry {
-            self.act(Action::RetryNow);
+            self.act(Action::Reach);
         }
         if follow && let Some(number) = self.updates.run.as_ref().map(|run| run.number) {
             self.follow_again(number);

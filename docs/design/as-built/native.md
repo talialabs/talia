@@ -6611,7 +6611,10 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   that is seen again hurries the others and not this one.
   - The Keychain may ask the person each time. Once it refused something for the account or this device's key, no look
     goes where it would be asked again (`Machine::waits_for_a_press`; the addresses the machine told too, where the
-    account opens them), until "Retry now", a new order of the routes or a new sign-in. That is noted where the read is
+    account opens them), until "Retry now", a new order of the routes or a new sign-in. To show the machine again, or
+    that it can be reached again, is no such press (`Action::Reach`): it wakes the connection, but not where every way
+    would ask the Keychain again. Of the sessions for an outage only an error of the Keychain itself counts, not one of
+    the file. That is noted where the read is
     made (`connect/reads.rs`), as the dialog can stand there for longer than a try has time. While it does, no other try
     begins, and who waited behind it or has given up does not ask once more.
   - Where it breaks again within ten minutes of the last break or of being gone over to again, nothing goes over to it by

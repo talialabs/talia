@@ -45,6 +45,9 @@ pub(crate) enum Trouble {
     Damaged,
     #[error("Another running talia is using it.")]
     Busy,
+    /// The Keychain itself: it was refused, is locked, or cannot be reached.
+    #[error(transparent)]
+    Keychain(io::Error),
     #[error(transparent)]
     Io(#[from] io::Error),
 }
@@ -247,7 +250,8 @@ impl Store {
             return Ok(Some(inline));
         }
         let vault = self.vault.as_ref().ok_or(Trouble::Elsewhere)?;
-        Ok(vault.get(entry)?.filter(|secret| !secret.is_empty()))
+        let secret = vault.get(entry).map_err(Trouble::Keychain)?;
+        Ok(secret.filter(|secret| !secret.is_empty()))
     }
 
     /// The sessions that were kept with the sign-in called `sign_in`.
@@ -491,9 +495,10 @@ impl Held {
         let (vault, entry) = (self.store.vault.as_ref(), lasting_entry(place));
         if all.is_empty() {
             if let Some(vault) = vault
-                && !vault.delete(&entry)?
+                && !vault.delete(&entry).map_err(Trouble::Keychain)?
             {
-                return Err(io::Error::other("the Keychain cannot be reached.").into());
+                let error = io::Error::other("the Keychain cannot be reached.");
+                return Err(Trouble::Keychain(error));
             }
             now.sessions = None;
             return Ok(self.write(&file)?);
@@ -507,7 +512,7 @@ impl Held {
         now.sessions = Some(inline.to_owned());
         self.write(&file)?;
         if let Some(vault) = vault {
-            vault.set(&entry, &text)?;
+            vault.set(&entry, &text).map_err(Trouble::Keychain)?;
         }
         Ok(())
     }
