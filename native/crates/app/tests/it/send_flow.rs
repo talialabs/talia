@@ -83,7 +83,7 @@ impl Place {
     fn aside() -> Self {
         Self {
             column: format!("side-pane-{ASIDE}"),
-            conversation: "/side-timeline/",
+            conversation: "/side-timeline-thread-aside:",
             field: format!("side-field-{ASIDE}"),
             buttons: ["side-send", "side-stop"],
         }

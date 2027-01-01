@@ -1,6 +1,7 @@
 //! A side chat or a subagent beside its thread: a tab of its own there, with a stream of its own
 //! that is followed while it is shown (`SideThreadPane`).
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -827,6 +828,29 @@ impl Main {
     pub(crate) fn shows_side(&self, thread: &str) -> bool {
         self.of_all_panes(|main| main.side_shown() == Some(thread))
             .contains(&true)
+    }
+
+    /// Whether the side chat `thread` of this pane is in the one with the keyboard too, which then
+    /// has what there is only once of it: the caret, and the way to what is found.
+    pub(crate) fn side_goes_on_elsewhere(&self, pane: PaneId, thread: &str) -> bool {
+        let front = self.keyboard_pane();
+        let there = |main: &Self| main.side_shown() == Some(thread);
+        pane != front && self.with_pane(front, there) == Some(true)
+    }
+
+    /// A field of the side chat `thread` as this pane draws it. Two that both say they have the
+    /// keyboard take it from each other, and neither gets what is typed.
+    pub(crate) fn side_field_drawn<'a>(
+        &self,
+        thread: &str,
+        field: &'a TextEdit,
+    ) -> Cow<'a, TextEdit> {
+        if !field.focused || !self.side_goes_on_elsewhere(self.pane(), thread) {
+            return Cow::Borrowed(field);
+        }
+        let mut field = field.clone();
+        field.focused = false;
+        Cow::Owned(field)
     }
 
     /// Follows the side chats that are shown, and makes their rows.

@@ -44,8 +44,8 @@ pub(crate) const SIDE_FIELD: &str = "side-field-";
 pub(crate) const SIDE_PANE: &str = "side-pane-";
 
 /// The keys down to what scrolls of a side chat's conversation.
-pub(crate) fn timeline(thread: &str) -> String {
-    format!("{SIDE_PANE}{thread}/side-timeline")
+pub(crate) fn timeline(main: &Main, thread: &str) -> String {
+    format!("side-timeline-{thread}:{}", main.place())
 }
 
 /// How far the web app keeps the side chat's words and field from the panel's sides.
@@ -530,12 +530,12 @@ fn conversation(
         });
     let spot = Spot {
         pane,
-        timeline: timeline(thread),
+        timeline: timeline(main, thread),
         thread: thread.to_owned(),
     };
     let (laid, seen) = (spot.clone(), spot.clone());
     col()
-        .key("side-timeline")
+        .key(spot.timeline.clone())
         .grow(1.0)
         .min_h(0.0)
         .scroll(ScrollSpec { stick_bottom: true })
@@ -697,7 +697,8 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> 
     };
     let signs = Rc::new(main.attached_signs(look, thread, &chat.field));
     let (pictures, opened) = (Rc::clone(&signs), thread.to_owned());
-    let input = TextArea::new(&chat.field)
+    let field = main.side_field_drawn(thread, &chat.field);
+    let input = TextArea::new(&field)
         .label(label)
         .placeholder(placeholder)
         .plain()
@@ -713,7 +714,13 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> 
             app.main_mut()
                 .is_some_and(|main| main.open_mention(link) || main.open_attached(&opened, link))
         })
-        .on_edit(move |app: &mut App| app.field_of(pane, |main| main.side_field(&edited)))
+        .on_edit(move |app: &mut App| {
+            // Of two panes with this chat, the one that the keyboard left does not take it back.
+            app.field_of(pane, |main| {
+                let elsewhere = main.side_goes_on_elsewhere(pane, &edited);
+                main.side_field(&edited).filter(|_| !elsewhere)
+            })
+        })
         .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             app.main_mut()
                 .is_some_and(|main| main.suggestion_key(Some(&pasted), event, tx))
@@ -760,7 +767,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> 
         None => Some(action(look, main, chat, thread)),
     };
     let line = row().key(composer_key(main));
-    let line = if chat.field.focused {
+    let line = if field.focused {
         line.on_escape(composer::escape).escape_band(composer::LAST)
     } else {
         line

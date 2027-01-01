@@ -145,7 +145,7 @@ fn finds(runtime: &Runtime<App>) -> Vec<(u64, Call)> {
 fn found(runtime: &mut Runtime<App>, side: Option<&str>, hits: &[&str]) {
     let before = finds(runtime).len();
     // In the pane that shows it, as the clock does.
-    let shown = Surface::Side(ASIDE.to_owned());
+    let shown = Surface::Side(side.unwrap_or(ASIDE).to_owned());
     let panes = beside::of_panes(runtime, |main| {
         (main.surface() == Some(&shown)).then(|| main.pane())
     });
@@ -521,21 +521,31 @@ fn nothing_opens_where_the_server_cannot_find() {
 }
 
 /// Beside a workflow's run, where the page is not the thread's.
-#[test]
-fn the_keys_work_in_a_thread_beside_a_run() {
-    const NOTES: &str = "thread-notes";
+/// A thread of a run, by its id.
+const NOTES: &str = "thread-notes";
+
+/// The page of the workflows, with a thread of twenty turns beside a run. `twice`: the side panel
+/// has shown it before, and goes on.
+fn beside_a_run(twice: bool) -> Runtime<App> {
     let mut runtime = scene_in("queue", (1_900.0, 900.0), || NOW);
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         main.set_config(&workflows_scenes::config());
         turn_keys(main);
-        main.open_page(Page::Workflows);
         let mut view = main.view.clone();
         let shell = Arc::make_mut(&mut view.shell);
         let mut row = (**shell.threads.first().expect("a row")).clone();
         row.id = NOTES.to_owned();
         shell.threads.push(Arc::new(row));
         main.show_at_once(view);
+        if twice {
+            main.open_side_chat(NOTES);
+        }
+    });
+    settle(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_page(Page::Workflows);
         main.set_workflows(&[workflows_scenes::list()]);
         main.set_workflows_scope(Scope::NeedsYou);
         main.set_workflow_detail(&workflows_scenes::release_with_links());
@@ -550,6 +560,12 @@ fn the_keys_work_in_a_thread_beside_a_run() {
     });
     settle(&mut runtime);
     hear_snapshot(&mut runtime, NOTES, said(20, &[], &json!([])));
+    runtime
+}
+
+#[test]
+fn the_keys_work_in_a_thread_beside_a_run() {
+    let mut runtime = beside_a_run(false);
     runtime.click("side-field-thread-notes");
     settle(&mut runtime);
     let side = Some(NOTES);
@@ -574,6 +590,52 @@ fn the_keys_work_in_a_thread_beside_a_run() {
     stroke(&mut runtime, command('f'));
     assert!(main_of(&runtime).find_of(side).is_some());
     assert!(runtime.find("thread-find").is_some());
+}
+
+/// The same side chat beside a run and in another pane: find is open in both, and goes on in the
+/// one with the keyboard.
+#[test]
+fn find_goes_on_in_the_pane_with_the_keyboard() {
+    let fields = |runtime: &Runtime<App>, key: &str| {
+        let all = runtime.elements().into_iter();
+        let all = all.filter(|one| !one.exiting && one.key.as_deref() == Some(key));
+        let mut all: Vec<_> = all.map(|one| (one.rect[0], one.path.to_string())).collect();
+        all.sort_by(|a, b| a.0.total_cmp(&b.0));
+        all.into_iter().map(|one| one.1).collect::<Vec<_>>()
+    };
+    let has_keyboard = |runtime: &Runtime<App>, field: &str| {
+        let held = runtime.elements().into_iter().find(|one| one.focused);
+        let held = held.map(|one| one.path.to_string()).unwrap_or_default();
+        assert!(held.starts_with(field), "{held:?} is not in {field:?}");
+    };
+    for (at, other) in [(0, 1), (1, 0)] {
+        let mut runtime = beside_a_run(true);
+        let shown = fields(&runtime, "side-field-thread-notes");
+        assert_eq!(shown.len(), 2, "{shown:?}");
+        // From one to the other and back: what is typed goes to the one that was pressed.
+        for to in [at, other, at] {
+            runtime.click(&shown[to]);
+            settle(&mut runtime);
+            has_keyboard(&runtime, &shown[to]);
+        }
+        stroke(&mut runtime, command('f'));
+        let bars = fields(&runtime, "thread-find-field");
+        assert_eq!(bars.len(), 2);
+        has_keyboard(&runtime, &bars[at]);
+        typed(&mut runtime, "lamp");
+        let find = main_of(&runtime).find_of(Some(NOTES));
+        assert_eq!(find.expect("find is open").query.text, "lamp");
+        // Both lists are at their end, and only this one goes to the hit.
+        assert!(fields(&runtime, "side-ask-2").is_empty());
+        found(&mut runtime, Some(NOTES), &["side-ask-2"]);
+        let gone = fields(&runtime, "side-ask-2");
+        let pane = |path: &str| path.split("/side-pane-").next().map(str::to_owned);
+        assert_eq!(gone.len(), 1, "{gone:?}");
+        assert_eq!(pane(&gone[0]), pane(&shown[at]));
+        // Closed, the message field of the same pane has the keyboard.
+        stroke(&mut runtime, KeyEvent::from(Key::Escape));
+        has_keyboard(&runtime, &shown[at]);
+    }
 }
 
 #[test]

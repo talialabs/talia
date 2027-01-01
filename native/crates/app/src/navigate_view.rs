@@ -2,6 +2,7 @@
 //! user's messages at its left side, and the find bar. After the web app's `TimelineOverlays.tsx`,
 //! `TimelineMinimap.tsx` and `ThreadFindBar.tsx`.
 
+use std::borrow::Cow;
 use std::rc::Rc;
 
 use rune::{
@@ -19,7 +20,7 @@ use talia_native_parts::values;
 
 use crate::app::navigate::{Find, Scroll, WAKE};
 use crate::app::{App, Main, PaneId};
-use crate::forks_view::{SIDE_FIELD, SIDE_PANE, side_timeline};
+use crate::forks_view::{SIDE_FIELD, side_timeline};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::rows::Shown;
 use crate::{composer, group_box, icons, keys, pane_view, panel};
@@ -62,14 +63,6 @@ pub(crate) fn side_edge(main: &Main, thread: &str) -> El {
     el().key(side_top(main, thread)).w_full().h(0.0)
 }
 
-/// The key of what the conversation stands in: the pane, or the side chat in it.
-fn scope(main: &Main, side: Option<&str>) -> String {
-    match side {
-        Some(side) => format!("{SIDE_PANE}{side}"),
-        None => main.pane_key(),
-    }
-}
-
 /// Carries out a jump that is waiting.
 pub fn show(main: &mut Main, tx: &mut Tx) {
     if main.take_was_there() {
@@ -87,10 +80,7 @@ pub fn show(main: &mut Main, tx: &mut Tx) {
 pub(crate) fn tick_side(main: &mut Main, now: Millis, tx: &mut Tx) -> Option<Millis> {
     let side = main.side_shown().map(str::to_owned)?;
     // Shown in two panes it has one find, which goes on in the one with the keyboard.
-    let front = main.keyboard_pane();
-    if main.pane() != front
-        && main.with_pane(front, |main| main.side_shown() == Some(&*side)) == Some(true)
-    {
+    if main.side_goes_on_elsewhere(main.pane(), &side) {
         return None;
     }
     let due = main.find_tick_of(Some(&side), now);
@@ -103,7 +93,7 @@ fn show_in(main: &mut Main, side: Option<&str>, tx: &mut Tx) {
         return;
     };
     main.lines.leave(main.pane(), scroll == Scroll::End);
-    let timeline = side.map_or_else(|| main.scroll_key(), side_timeline);
+    let timeline = side.map_or_else(|| main.scroll_key(), |side| side_timeline(main, side));
     match scroll {
         Scroll::End => tx.scroll_to_bottom(timeline),
         Scroll::Place(left) => {
@@ -125,7 +115,8 @@ fn show_in(main: &mut Main, side: Option<&str>, tx: &mut Tx) {
             if in_group {
                 tx.scroll_into_view_in(place.clone(), row);
             }
-            tx.scroll_center_highlight_unless_visible_in(scope(main, side), place, HIT);
+            // By the pane: a side chat can stand in two.
+            tx.scroll_center_highlight_unless_visible_in(main.pane_key(), place, HIT);
         }
     }
 }
@@ -199,7 +190,7 @@ pub(crate) fn find_in_thread(main: &mut Main, side: Option<&str>, tx: &mut Tx) -
     if let Some(due) = main.find_tick_of(side, now) {
         tx.wake_at_unix_key(WAKE, due);
     }
-    tx.focus_when_shown_in(scope(main, side), FIELD, false);
+    tx.focus_when_shown_in(main.pane_key(), FIELD, false);
     true
 }
 
@@ -644,7 +635,11 @@ fn find_bar(
     let pane = main.pane();
     let of: Of = side.map(Into::into);
     let [edited, changed, pressed] = [&of, &of, &of].map(Of::clone);
-    let field = TextInput::new(&find.query)
+    let query = match side {
+        Some(side) => main.side_field_drawn(side, &find.query),
+        None => Cow::Borrowed(&find.query),
+    };
+    let field = TextInput::new(&query)
         .label("Find in thread")
         .placeholder("Find in thread")
         .width(None)
@@ -652,7 +647,13 @@ fn find_bar(
         .text_style(SMALL)
         .on_change(move |app: &mut App, tx: &mut Tx| typed(app, changed.as_deref(), tx))
         .on_edit(move |app: &mut App| match edited.as_deref() {
-            Some(side) => app.field_of(pane, |main| Some(&mut main.find_mut(Some(side))?.query)),
+            // The pane that the keyboard left does not take it from the other one.
+            Some(side) => app.field_of(pane, |main| {
+                if main.side_goes_on_elsewhere(pane, side) {
+                    return None;
+                }
+                Some(&mut main.find_mut(Some(side))?.query)
+            }),
             None => app.text_in(pane, |pane| Some(&mut pane.navigate.find.as_mut()?.query)),
         })
         .build(&look.kit)
