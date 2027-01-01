@@ -9,6 +9,7 @@ use talia_native::app::settings::Page;
 use talia_native::app::usage::Metric;
 use talia_native::app::{App, Main, Server};
 use talia_native::field::Menu;
+use talia_native_client::shortcuts::When;
 use talia_native_client::shortcuts::when::{Change, changed};
 use talia_native_client::{Action, Event, Refusal};
 use talia_native_testing::Home;
@@ -453,13 +454,75 @@ fn typed(runtime: &mut Runtime<App>, text: String) {
 #[test]
 fn a_menu_press_that_could_not_be_read_back_writes_nothing() {
     let mut runtime = scene("keybindings-when");
-    let flat = vec!["lamp"; 67].join(" && ");
+    let press = |runtime: &mut Runtime<App>, path: &[usize]| {
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.change_condition(|node| node.and_then(|node| changed(node, path, &Change::Negate)));
+        settle(runtime);
+    };
+    // 256 characters, as many as a condition can have: "Not" is one more.
+    let flat = vec!["a"; 86].join("&&");
     typed(&mut runtime, flat.clone());
-    let main = runtime.state.main_mut().expect("the main screen");
-    main.change_condition(|node| node.and_then(|node| changed(node, &[0], &Change::Negate)));
-    settle(&mut runtime);
+    press(&mut runtime, &[0]);
     assert_eq!(when(&runtime), flat);
-    assert!(says(&runtime, "Too many conditions for the menus."));
+    assert!(says(&runtime, "That would be longer than 256 characters."));
+    // With spaces and brackets this one would be too long. Without them it is not.
+    typed(&mut runtime, vec!["a"; 67].join("&&"));
+    assert!(!says(&runtime, "That would be longer than 256 characters."));
+    press(&mut runtime, &[0]);
+    assert_eq!(when(&runtime), format!("!{}", ["a"; 67].join("&&")));
+    // As deep as it can be.
+    let deep = format!("{}lamp", "!".repeat(64));
+    typed(&mut runtime, deep.clone());
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.change_condition(|node| node.map(|node| When::Not(Box::new(node))));
+    settle(&mut runtime);
+    assert_eq!(when(&runtime), deep);
+    assert!(says(
+        &runtime,
+        "Too many levels inside each other for the menus."
+    ));
+}
+
+/// Its words, with spaces and brackets, are longer than a server takes.
+#[test]
+fn a_long_condition_that_was_saved_is_changed_and_removed() {
+    let typed = vec!["a"; 67].join("&&");
+    let name = || json!({"type": "identifier", "name": "a"});
+    let held = (1..67).fold(
+        name(),
+        |left, _| json!({"type": "and", "left": left, "right": name()}),
+    );
+    let mut long = rule("sidebar.toggle", "k", true);
+    long["whenAst"] = held;
+    let mut runtime = scene("keybindings");
+    bound(&mut runtime, json!([long, rule("diff.toggle", "j", true)]));
+    let id = line(&runtime, "sidebar.toggle");
+    line(&runtime, "diff.toggle");
+    let on = |runtime: &mut Runtime<App>, act: fn(&mut Main, &str)| {
+        let id = id.clone();
+        runtime.update(move |app, _| act(app.main_mut().expect("the main screen"), &id));
+        settle(runtime);
+    };
+    on(&mut runtime, |main, id| main.change_binding(id, true));
+    assert_eq!(when(&runtime), typed);
+    assert!(!main_of(&runtime).binding_changed());
+    on(&mut runtime, |main, _| {
+        main.binding_edit_mut().expect("the line").key = "mod+u".into();
+        main.save_binding();
+    });
+    let sent = calls(&runtime, UPSERT).pop().expect("the change").1;
+    assert_eq!(sent["key"], "mod+u");
+    assert_eq!(sent["when"], json!(typed));
+    assert_eq!(sent["replace"]["when"], json!(typed));
+
+    let refused = Refusal {
+        tag: String::new(),
+        text: "The file is not writable.".into(),
+    };
+    answer(&mut runtime, UPSERT, Err(refused));
+    on(&mut runtime, Main::remove_binding);
+    let sent = calls(&runtime, REMOVE).pop().expect("the removal").1;
+    assert_eq!(sent["when"], json!(typed));
 }
 
 #[test]
