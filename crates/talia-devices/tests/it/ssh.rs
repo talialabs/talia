@@ -18,7 +18,7 @@ use talia_devices::{DeviceFeature, Os};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio_util::sync::CancellationToken;
 
-use crate::fakes::{Around, Hub, Settings, lock};
+use crate::fakes::{Around, Hub, Notes, Settings, lock};
 
 const EXPECTED: &str = include_str!("../expected/ssh.json");
 /// Less than a stop's own limit, so that a stop that waits is seen to.
@@ -73,6 +73,7 @@ exit 0
 
 struct World {
     dir: tempfile::TempDir,
+    calls: Notes,
     app: Arc<App>,
     settings: Arc<Settings>,
 }
@@ -123,6 +124,7 @@ impl World {
         let app =
             assemble(&[&around, &devices]).map_err(|problems| anyhow::anyhow!("{problems:?}"))?;
         Ok(Self {
+            calls: Notes::new(dir.path().join("ssh.log")),
             dir,
             app: Arc::new(app),
             settings,
@@ -135,10 +137,7 @@ impl World {
 
     /// The arguments of every `ssh` run since the last look, `-G` ones left out.
     fn take_calls(&self) -> Vec<Vec<String>> {
-        let log = self.dir.path().join("ssh.log");
-        let text = fs::read_to_string(&log).unwrap_or_default();
-        let _ = fs::remove_file(log);
-        calls(&text)
+        calls(&self.calls.take("\u{1e}\0"))
             .into_iter()
             .filter(|args| !args.iter().any(|arg| arg == "-G"))
             .collect()
@@ -504,6 +503,22 @@ async fn a_connect_nobody_waits_for_takes_its_ssh_with_it() -> anyhow::Result<()
     let forward = world.program("forward.pid").await?;
     listing.abort();
     until(|| gone(forward)).await
+}
+
+/// One that is noted while the others are looked at is there at the next look, and one that is half there
+/// comes when it is whole.
+#[test]
+fn no_call_is_lost_between_two_looks() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let log = dir.path().join("log");
+    let notes = Notes::new(log.clone());
+    assert_eq!(notes.take("\u{1e}\0"), "");
+    fs::write(&log, "a\0\u{1e}\0b\0")?;
+    assert_eq!(notes.take("\u{1e}\0"), "a\0\u{1e}\0");
+    fs::write(&log, "a\0\u{1e}\0b\0\u{1e}\0")?;
+    assert_eq!(notes.take("\u{1e}\0"), "b\0\u{1e}\0");
+    assert_eq!(notes.take("\u{1e}\0"), "");
+    Ok(())
 }
 
 #[test]
