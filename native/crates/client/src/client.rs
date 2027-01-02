@@ -2040,15 +2040,17 @@ async fn fetch(
             } else {
                 http::foreign_media(&address, keys.trust(), kind).await
             };
-            got.map(Arc::from).map_err(|error| Refusal {
+            match got {
                 // The server has no login for that host: whoever asks gets it there.
-                tag: if http::moved(served, &error) {
-                    crate::attached::MOVED.to_owned()
-                } else {
-                    String::new()
-                },
-                text: error.to_string(),
-            })?
+                Err(error) if http::moved(served, &error) => {
+                    return Err(Refusal {
+                        tag: crate::attached::MOVED.to_owned(),
+                        text: error.to_string(),
+                    });
+                }
+                got if served => signed(got)?,
+                got => taken(got)?,
+            }
         }
         Source::Own(path) => match http::own_file(keys, &path).await {
             Ok(bytes) => bytes.into(),

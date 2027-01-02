@@ -7,14 +7,18 @@ use rune::{El, col, row, text};
 use talia_native_parts::wait::after_a_moment;
 
 use crate::app::conversation::Opened;
-use crate::app::file_tools::whole::Whole;
+use crate::app::file_tools::whole::{Whole, Why};
 use crate::app::{App, Main};
 use crate::file_tools_view;
-use crate::look::{Look, SMALL, TINY};
+use crate::late::{self, Told, What};
+use crate::look::{Look, SMALL};
 use crate::no_preview_view;
 
 /// The viewport, to scroll it to a line.
 pub const SCROLL: &str = "file";
+
+/// The list of the lines.
+pub(crate) const LINES: &str = "lines";
 
 /// The key of the line with this number.
 #[must_use]
@@ -50,6 +54,27 @@ pub fn head(look: &Look, app: &App, main: &Main, path: &str, dark: bool, stacked
         .children(under.map(|views| row().key("file-head-views").pb(6.0).child(views)))
 }
 
+/// Over the lines of a file whose read was cut: what becomes of the rest. None once that is here.
+fn rest(look: &Look, main: &Main, path: &str) -> Option<El> {
+    let fresh = main.whole_of(path).filter(|_| main.whole_is_fresh(path));
+    let told = match fresh {
+        Some(Whole::Got { lines: Some(_), .. }) => return None,
+        Some(Whole::Got { lines: None, .. } | Whole::Failed(Why::TooLarge)) => {
+            Told::plain("The file is large. Only its beginning is shown.")
+        }
+        _ => late::told(What::RestOfFile, &main.whole_stand(path))
+            .unwrap_or_else(|| Told::plain("The file is large. Loading the rest of it...")),
+    };
+    let again = told.retry.map(|asked| {
+        let (of, still) = (path.to_owned(), path.to_owned());
+        let press = move |main: &mut Main| main.retry_whole(&of);
+        let button = late::retry(look.paint(), What::RestOfFile, asked, press);
+        late::to_place(button, LINES, move |main| main.offers_whole(&still))
+    });
+    let line = late::line(look, "file-rest", &told, again);
+    Some(line.px(12.0).pb(4.0))
+}
+
 pub fn view(look: &Look, app: &App, main: &Main, path: &str, dark: bool) -> El {
     let line = main.opened_line(path);
     // A page has no lines to look through; the field waits for the source.
@@ -63,30 +88,13 @@ pub fn view(look: &Look, app: &App, main: &Main, path: &str, dark: bool) -> El {
         Some(Opened::Ready {
             lines, truncated, ..
         }) => {
-            let cut = truncated.then(|| match main.whole_of(path) {
-                _ if main.whole_is_lost(path) => {
-                    Some("The file is large. The rest of it could not be loaded.")
-                }
-                Some(Whole::Got { lines: Some(_), .. }) if main.whole_is_fresh(path) => None,
-                Some(Whole::Got { lines: None, .. } | Whole::Failed(_))
-                    if main.whole_is_fresh(path) =>
-                {
-                    Some("The file is large. Only its beginning is shown.")
-                }
-                _ => Some("The file is large. Loading the rest of it..."),
-            });
+            let note = truncated.then(|| rest(look, main, path)).flatten();
             let lines = match main.whole_of(path) {
                 Some(Whole::Got {
                     lines: Some(all), ..
                 }) if *truncated => Arc::clone(all),
                 _ => Arc::clone(lines),
             };
-            let note = cut.flatten().map(|words| {
-                col()
-                    .px(12.0)
-                    .pb(4.0)
-                    .child(text(words).font(TINY).color(look.muted).wrap())
-            });
             col()
                 .grow(1.0)
                 .min_h(0.0)

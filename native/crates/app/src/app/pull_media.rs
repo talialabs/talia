@@ -7,13 +7,16 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use rune::{Image, ImageCache, ImageLimits};
+use talia_native_client::Refusal;
 use talia_native_client::attached::{self, MOVED, Source};
 use talia_native_client::pictures::{self, Named};
 use talia_native_client::pull_media;
 use talia_native_client::pull_shelf::{Miss, OnPage, Shelf};
+use talia_native_client::unloaded::{FILE_GONE, FILE_REFUSED, Unloaded};
 
-use super::viewer::{self, Entry, Origin};
+use super::viewer::{self, Entry, Origin, UNREADABLE};
 use super::{App, Main};
+use crate::late::{Lost, Stand};
 
 /// The longest side of a picture as it is kept: the page is narrower.
 const LONGEST: f32 = 1600.0;
@@ -66,7 +69,14 @@ pub struct State {
     /// How wide each block with pictures was laid out, also while it is out of sight: it would
     /// change its height there.
     rooms: HashMap<String, f32>,
+    /// Why those did not come that could not be got, also while they are got again.
+    lost: HashMap<Key, Lost>,
+    /// The connection each was asked for over.
+    over: HashMap<Key, u64>,
 }
+
+/// Said of one that nobody gets without a sign-in to its host, as it looks the same when it is gone.
+const PRIVATE: &str = "Its host gives it only to who is signed in there, or it is gone.";
 
 impl State {
     #[must_use]
@@ -77,6 +87,10 @@ impl State {
     #[must_use]
     pub fn missing(&self, key: &Key) -> Option<Miss> {
         self.shelf.missing(key)
+    }
+
+    pub(crate) fn lost(&self, key: &Key) -> Option<&Lost> {
+        self.lost.get(key)
     }
 
     /// Whether the block `name` is on the screen.
@@ -118,6 +132,10 @@ impl State {
     }
 
     fn done(&mut self, key: &Key, outcome: Result<(Shot, usize), Miss>) {
+        if !matches!(outcome, Err(Miss::Failed)) {
+            self.lost.remove(key);
+        }
+        self.over.remove(key);
         let gone = self.shelf.done(key, outcome);
         self.free(gone);
     }
@@ -145,12 +163,47 @@ impl Main {
 
     /// A press on one that could not be got.
     pub fn retry_pull_picture(&mut self, key: &Key) {
+        if let Some(lost) = self.pull_media.lost.get_mut(key) {
+            lost.asked = true;
+        }
         self.pull_media.shelf.retry(key);
+        self.get_pull_pictures();
+    }
+
+    /// How it stands with one that is not here. What is no file of the server's, nor got with its
+    /// sign-in, waits for no connection to it.
+    pub(crate) fn pull_picture_stand(&self, key: &Key) -> Stand {
+        let mut stand = self.stand_of(self.pull_media.lost(key));
+        let hosted = matches!(pictures::named(&key.source, None), Named::Web(address)
+            if pull_media::hosted(&address).is_some());
+        stand.away &= hosted;
+        stand
+    }
+
+    /// Whether a press can get it now.
+    pub(crate) fn offers_pull_picture(&self, key: &Key) -> bool {
+        let stand = self.pull_picture_stand(key);
+        !stand.away && stand.why.is_some_and(|why| why.again)
+    }
+
+    /// The server is there again: what could not be got is got as it comes on the screen.
+    pub(super) fn pull_pictures_reconnected(&mut self) {
+        let again = { self.pull_media.lost.iter() }
+            .filter(|(_, lost)| self.asks_anew(lost))
+            .map(|(key, _)| key.clone());
+        for key in again.collect::<Vec<_>>() {
+            if let Some(lost) = self.pull_media.lost.get_mut(&key) {
+                lost.asked = true;
+            }
+            self.pull_media.shelf.forget_failed(&key);
+        }
         self.get_pull_pictures();
     }
 
     fn get_pull_pictures(&mut self) {
         while let Some(key) = self.pull_media.shelf.next_key() {
+            let over = self.connection_number();
+            self.pull_media.over.insert(key.clone(), over);
             self.get_pull_picture(key);
         }
     }
@@ -163,6 +216,12 @@ impl Main {
         // A block's name has its page's in it.
         let open_still = |name: &String| open.iter().any(|page| name.contains(page.as_str()));
         self.pull_media.rooms.retain(|name, _| open_still(name));
+        self.pull_media
+            .lost
+            .retain(|key, _| open.contains(&key.page));
+        self.pull_media
+            .over
+            .retain(|key, _| open.contains(&key.page));
         self.pull_media.free(gone);
         self.pull_media.open = open;
         self.get_pull_pictures();
@@ -171,6 +230,37 @@ impl Main {
     fn miss_pull_picture(&mut self, key: &Key, miss: Miss) {
         self.pull_media.done(key, Err(miss));
         self.get_pull_pictures();
+    }
+
+    /// It could not be got, and why. One of before the connection there is now is got once more.
+    fn lose_pull_picture(&mut self, key: &Key, why: Unloaded, unreached: bool) {
+        // Its page was left meanwhile.
+        if !self.pull_media.shelf.on_its_way(key) {
+            self.get_pull_pictures();
+            return;
+        }
+        let over =
+            { self.pull_media.over.get(key).copied() }.unwrap_or_else(|| self.connection_number());
+        let lost = Lost::new(why, unreached, over);
+        let anew = unreached && self.asks_anew(&lost);
+        self.pull_media.lost.insert(key.clone(), lost);
+        self.miss_pull_picture(key, Miss::Failed);
+        if anew {
+            self.pull_pictures_reconnected();
+        }
+    }
+
+    /// Why one did not come that `elsewhere` or its own address did not give.
+    fn pull_picture_refused(key: &Key, refusal: &Refusal, served: bool) -> Unloaded {
+        let private = !served
+            && matches!(refusal.tag.as_str(), FILE_GONE | FILE_REFUSED)
+            && matches!(pictures::named(&key.source, None), Named::Web(address)
+                if pull_media::hosted(&address).is_some());
+        match private {
+            // Another sign-in on the server can change that.
+            true => Unloaded::again(PRIVATE),
+            false => Unloaded::of(refusal),
+        }
     }
 
     fn get_pull_picture(&mut self, key: Key) {
@@ -183,6 +273,12 @@ impl Main {
                         self.call(call, move |main, answer| {
                             // The page was left: nothing more is got for it.
                             if !main.pull_media.shelf.on_its_way(&key) {
+                                return;
+                            }
+                            if let Err(refusal) = &answer
+                                && refusal.is_unreached()
+                            {
+                                main.lose_pull_picture(&key, Unloaded::of(refusal), true);
                                 return;
                             }
                             match answer.as_ref().ok().and_then(attached::address) {
@@ -233,7 +329,11 @@ impl Main {
                     Some(there) if refusal.tag == MOVED => {
                         main.fetch_pull_picture(key, there, None, kind);
                     }
-                    _ => main.miss_pull_picture(&key, Miss::Failed),
+                    there => {
+                        let served = there.is_some();
+                        let why = Self::pull_picture_refused(&key, &refusal, served);
+                        main.lose_pull_picture(&key, why, refusal.is_unreached());
+                    }
                 },
             },
         );
@@ -273,7 +373,12 @@ impl Main {
                     let weight = shot.bytes.len() + pixels;
                     Ok((shot, weight))
                 }
-                _ => Err(Miss::Failed),
+                _ => {
+                    let why = Unloaded::for_good(UNREADABLE);
+                    let lost = Lost::new(why, false, self.connection_number());
+                    self.pull_media.lost.insert(key.clone(), lost);
+                    Err(Miss::Failed)
+                }
             };
             self.pull_media.done(&key, outcome);
         }

@@ -25,6 +25,7 @@ use crate::app::right::Surface;
 use crate::app::{App, Main, Parting};
 use crate::broadcast_view;
 use crate::diff_stat::grouped;
+use crate::late::{self, Stand, Told, What};
 use crate::look::{Look, SMALL, TINY};
 use crate::media;
 use crate::tables;
@@ -109,14 +110,39 @@ fn views(
 /// The file `name` of `key` in the viewer that shows such a file: a folder and a path in it, or a
 /// file of a message (`attachment_key`).
 pub(crate) fn viewer(app: &App, main: &Main, key: &Key, name: &str, dark: bool) -> Option<El> {
-    Some(match file_tools::viewer(name)? {
+    let drawn = match file_tools::viewer(name)? {
         Viewer::Archive => archive::view(app, main, key, dark),
         Viewer::Book => book::view(app.look(dark), main, key, dark),
         Viewer::Database => sqlite::view(app, main, key, dark),
         Viewer::Font => font::view(app.look(dark), main, key),
         Viewer::Workbook => sheets::view(app, main, key, dark),
         Viewer::Document | Viewer::Slides => crate::pdf_view::view(app, main, &key.1, name, dark),
-    })
+    };
+    Some(holding(main, drawn))
+}
+
+/// The key of what holds a viewer, whatever that shows.
+const VIEWER: &str = "file-viewer";
+
+/// The place of a viewer, which has the keyboard once its "Retry" had it.
+fn holding(main: &Main, drawn: El) -> El {
+    late::holds(main, col().grow(1.0).min_h(0.0), VIEWER)
+        .key(VIEWER)
+        .child(drawn)
+}
+
+/// "Retry" of a viewer whose file did not come, where that can help. `id` is its key and `kind`
+/// what the file is, and `offers` whether it is there still.
+pub(crate) fn again(
+    look: &Look,
+    told: &Told,
+    (id, kind): (&'static str, &'static str),
+    press: impl Fn(&mut Main) + 'static,
+    offers: impl Fn(&Main) -> bool + 'static,
+) -> Option<El> {
+    let asked = told.retry?;
+    let button = late::retry(look.paint(), What::File(kind), asked, press).key(id);
+    Some(row().pt(8.0).child(late::to_place(button, VIEWER, offers)))
 }
 
 /// What the File tab holds when it is not the listing of the file's lines.
@@ -124,7 +150,8 @@ pub fn body(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
     let look = app.look(dark);
     let editing = main.editing(path);
     if talia_native_client::pdf::is_pdf(path) {
-        return Some(crate::pdf_view::view(app, main, path, path, dark));
+        let drawn = crate::pdf_view::view(app, main, path, path, dark);
+        return Some(holding(main, drawn));
     }
     let key = main.key_of(path).unwrap_or_default();
     if let Some(viewer) = viewer(app, main, &key, path, dark) {
@@ -134,7 +161,7 @@ pub fn body(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
         return Some(player);
     }
     match file_tools::form(path) {
-        Form::Picture => Some(picture(look, main, path)),
+        Form::Picture => Some(holding(main, picture(look, main, path))),
         // A file that is edited is rendered from the editor's text: what is typed and not written
         // yet is in it.
         Form::Markdown if main.renders_markdown(path) => {
@@ -187,7 +214,7 @@ pub fn body(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
                     path,
                     &main.notebook_of(path, text),
                 )),
-                Opened::Ready { .. } => Some(whole_notebook(look, main, path)),
+                Opened::Ready { .. } => Some(holding(main, whole_notebook(look, main, path))),
                 _ => None,
             }
         }
@@ -204,12 +231,17 @@ fn whole_notebook(look: &Look, main: &Main, path: &str) -> El {
         Some(Whole::Got { text, .. }) if text.len() <= MAX_BYTES => {
             return notebook::view(look, main, path, &main.notebook_of(path, text));
         }
+        _ if let Some(told) = late::told(What::File("notebook"), &main.whole_stand(path)) => {
+            let (of, still) = (path.to_owned(), path.to_owned());
+            let press = move |main: &mut Main| main.retry_whole(&of);
+            let offers = move |main: &Main| main.offers_whole(&still);
+            let again = again(look, &told, ("notebook-again", "notebook"), press, offers);
+            return said_of_notebook(look, &told.words).children(again);
+        }
         Some(Whole::Got { .. } | Whole::Failed(Why::TooLarge)) => {
             "This notebook is too large to preview. Save it to read it in another app."
         }
-        Some(Whole::Failed(Why::Refused)) => "Unable to read this notebook.",
-        None if main.whole_is_lost(path) => "Unable to read this notebook.",
-        None => "Loading...",
+        _ => "Loading...",
     };
     said_of_notebook(look, said)
 }
@@ -543,8 +575,32 @@ fn picture(look: &Look, main: &Main, path: &str) -> El {
             .min_h(0.0)
             .child(zoom_bar(look, path, shown))
             .child(drawn(path, shown)),
-        Some(Picture::Failed) => said(look, "Unable to load image."),
-        _ => said(look, "Loading image\u{2026}"),
+        Some(Picture::Failed(lost)) => {
+            match late::told(What::File("image"), &main.stand_of(Some(lost))) {
+                Some(told) => {
+                    let (of, still) = (path.to_owned(), path.to_owned());
+                    let press = move |main: &mut Main| main.file_picture_again(&of);
+                    let offers = move |main: &Main| {
+                        matches!(main.file_picture(&still), Some(Picture::Failed(_)))
+                    };
+                    let again = again(look, &told, ("picture-again", "image"), press, offers);
+                    said(look, &told.words).children(again)
+                }
+                None => said(look, "Loading image\u{2026}"),
+            }
+        }
+        _ => {
+            let stand = Stand {
+                away: main.is_away(),
+                ..Stand::default()
+            };
+            let told = late::told(What::File("image"), &stand);
+            said(
+                look,
+                told.as_ref()
+                    .map_or("Loading image\u{2026}", |told| &told.words),
+            )
+        }
     }
 }
 

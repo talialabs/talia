@@ -19,6 +19,7 @@ use super::bytes::{Unread, attachment_key};
 use crate::app::notices::Notice;
 use crate::app::right::Surface;
 use crate::app::{Main, PaneId, Server, pull_sharing};
+use crate::late::Told;
 use crate::pdf::host::{self, Heard, Lost, Patience, Stamp, Worker};
 use crate::sheets::wire::{Ask, Said, Sheets, TILE, Tile};
 use crate::sheets::worker;
@@ -108,7 +109,7 @@ struct Held {
 /// What the view draws.
 pub(crate) enum Shown<'a> {
     Loading,
-    Failed(&'static str),
+    Failed(Told),
     /// With `anyway` it is too large only until a person asks for it all the same.
     TooLarge {
         anyway: bool,
@@ -467,7 +468,7 @@ impl State {
 
     /// See [`Unread::again`]; `opened` is the file that was opened again.
     pub(super) fn ask_again(&mut self, opened: Option<&Key>) {
-        self.held.retain(|key, held| match held.got {
+        self.held.retain(|key, held| match &held.got {
             Got::Unread(why) => !why.again(opened == Some(key)),
             Got::Failed(_) => opened != Some(key),
             _ => true,
@@ -554,7 +555,11 @@ impl Main {
             left,
         };
         sheets.held.insert(key.clone(), held);
-        self.get_bytes(key, Some(largest(large)), move |main, bytes| {
+        let wanted = move |main: &Self| {
+            let mut held = main.file_tools.sheets.held.values();
+            held.any(|held| held.number == number)
+        };
+        self.get_bytes(key, Some(largest(large)), wanted, move |main, bytes| {
             // Nothing is read for a tab that is gone or has asked again.
             let mut held = main.file_tools.sheets.held.values_mut();
             let Some(held) = held.find(|held| held.number == number) else {
@@ -835,8 +840,11 @@ impl Main {
                     anyway: !held.large,
                 };
             }
-            Got::Unread(_) => return Shown::Failed(UNREAD),
-            Got::Failed(why) => return Shown::Failed(why),
+            Got::Unread(why) => {
+                let told = self.unread_told("workbook", why);
+                return told.map_or(Shown::Loading, Shown::Failed);
+            }
+            Got::Failed(why) => return Shown::Failed(Told::broken(why)),
             Got::Refused(why) => return Shown::Refused(*why),
             Got::Open(open) => open,
         };

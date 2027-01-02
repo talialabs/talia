@@ -774,6 +774,10 @@ pub struct Main {
     pub pull_guide: pull_guide::State,
     pub pull_artifacts: pull_artifacts::State,
     pub pull_more: pull_more::State,
+    /// The place whose "Retry" had the keyboard last (`late::to_place`).
+    pub(crate) late_tried: Option<String>,
+    /// That one was reached or pressed with the keys: what has the keyboard after it shows the ring.
+    pub(crate) late_by_keys: bool,
     pub pull_edit: pull_edit::State,
     pub comment_help: comment_help::State,
     pub issue_links: issue_links::State,
@@ -2434,6 +2438,8 @@ impl Main {
             pull_guide: pull_guide::State::default(),
             pull_artifacts: pull_artifacts::State::default(),
             pull_more: pull_more::State::default(),
+            late_tried: None,
+            late_by_keys: false,
             pull_edit: pull_edit::State::default(),
             comment_help: comment_help::State::default(),
             issue_links: issue_links::State::default(),
@@ -2902,6 +2908,9 @@ impl Main {
             if !was {
                 main.file_page_reconnected();
                 main.viewers_reconnected();
+                main.file_pictures_reconnected();
+                main.pull_page_reconnected();
+                main.issue_comments_reconnected();
             }
             main.load_shown_file();
             main.start_drawn_terminals();

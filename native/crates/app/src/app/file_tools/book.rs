@@ -16,8 +16,8 @@ use super::bytes::Unread;
 use crate::app::html::{Place, Spot};
 use crate::app::notices::Notice;
 use crate::app::{Main, PaneId, own_page, pull_sharing};
+use crate::late::Told;
 
-const UNREAD: &str = "This book could not be loaded.";
 /// The sizes of the text in percent, and the step from one to the next (`EpubViewer.tsx`).
 const SIZES: (u32, u32) = (50, 200);
 const STEP: u32 = 25;
@@ -90,7 +90,7 @@ struct At {
 /// What the view draws.
 pub(crate) enum Shown<'a> {
     Loading,
-    Failed(&'static str),
+    Failed(Told),
     /// It is a guest's, and its owner has yet to judge it: a page can hide what is in it.
     Guests,
     /// With `anyway` it is too large only until a person asks for it all the same.
@@ -128,7 +128,7 @@ impl State {
     /// See [`Unread::again`]; `opened` is the file that was opened again.
     pub(super) fn ask_again(&mut self, opened: Option<&Key>) {
         (self.held).retain(
-            |key, held| !matches!(held.got, Got::Unread(why) if why.again(opened == Some(key))),
+            |key, held| !matches!(&held.got, Got::Unread(why) if why.again(opened == Some(key))),
         );
     }
 
@@ -211,7 +211,12 @@ impl Main {
         let number = books.count();
         books.held.insert(key.clone(), Held::new(number, large));
         let of = key.clone();
-        self.get_bytes(key, Some(largest(large)), move |main, bytes| {
+        let asked = key.clone();
+        let wanted = move |main: &Self| {
+            let held = main.file_tools.books.held.get(&asked);
+            held.is_some_and(|held| held.number == number)
+        };
+        self.get_bytes(key, Some(largest(large)), wanted, move |main, bytes| {
             let held = main.file_tools.books.held.get_mut(&of);
             let Some(held) = held.filter(|held| held.number == number) else {
                 return;
@@ -316,7 +321,10 @@ impl Main {
                     anyway: !held.large,
                 };
             }
-            Got::Unread(_) => return Shown::Failed(UNREAD),
+            Got::Unread(why) => {
+                let told = self.unread_told("book", why);
+                return told.map_or(Shown::Loading, Shown::Failed);
+            }
             Got::Read(parsed) => match parsed.get() {
                 None => return Shown::Loading,
                 Some(Err(why)) => {

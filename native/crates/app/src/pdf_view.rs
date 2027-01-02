@@ -15,7 +15,9 @@ use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::pdf::{Find, Kind, Open, Spot, Status, WAKE, Words};
 use crate::app::{App, Main, PaneId};
+use crate::file_tools_view::again;
 use crate::icons;
+use crate::late::Told;
 use crate::look::{Look, SMALL, TINY};
 use crate::pane_view;
 use crate::pressed_words;
@@ -60,7 +62,17 @@ pub(crate) fn view(app: &App, main: &Main, path: &str, name: &str, dark: bool) -
             )
             .children(notes(look, main, open, words))
             .child(pages(look, main, open, name)),
-        Some(Status::Failed { why, again }) => failed(look, why, *again),
+        Some(Status::Failed { why, again, unread }) => {
+            let told = match unread {
+                Some(unread) => main.unread_told(words.name, unread),
+                None if *again => Some(Told::broken(why)),
+                None => Some(Told::plain(why)),
+            };
+            match told {
+                Some(told) => failed(look, &told, words.name),
+                None => said(look, words.loading),
+            }
+        }
         Some(Status::Locked { wrong, input, sent }) => {
             locked(look, main.pane(), *wrong, input, *sent)
         }
@@ -120,9 +132,10 @@ fn said(look: &Look, words: &str) -> El {
 }
 
 /// Why the document cannot be shown, with another go where one may help.
-fn failed(look: &Look, why: &str, again: bool) -> El {
-    let button = again.then(|| button_of(look, "pdf-retry", "Try again", Main::pdf_retry));
-    said(look, why).gap(10.0).items_center().children(button)
+fn failed(look: &Look, told: &Told, kind: &'static str) -> El {
+    let offers = |main: &Main| main.is_pdf_failed();
+    let button = again(look, told, ("pdf-retry", kind), Main::pdf_retry, offers);
+    said(look, &told.words).items_center().children(button)
 }
 
 fn button_of(look: &Look, key: &'static str, words: &'static str, press: fn(&mut Main)) -> El {

@@ -18,6 +18,7 @@ use crate::broadcast_view;
 use crate::diff_stat;
 use crate::diff_tree::{self, Of};
 use crate::icons;
+use crate::late::{self, Lost, What};
 use crate::left::{Left as _, Opener, and_back};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::pane_view;
@@ -701,9 +702,46 @@ fn header(look: &Look, index: usize, tab: &Code, file: &File, marks: bool, narro
         .children(viewed)
 }
 
+/// Why a diff that was asked for by itself did not come.
+fn lost(look: &Look, main: &Main, path: &str, why: &Lost) -> El {
+    let what = What::Diff(path);
+    let Some(told) = late::told(what, &main.stand_of(Some(why))) else {
+        return text("Loading...").font(TINY).color(look.muted).grow(1.0);
+    };
+    let (of, still) = (path.to_owned(), path.to_owned());
+    let retry = told.retry.map(|asked| {
+        let button = late::retry(look.paint(), what, asked, move |main| {
+            main.load_withheld(&of)
+        });
+        // The list of files has the keyboard as a whole, also where the diff stands then.
+        late::to_place(button, "pull-diff", move |main| {
+            match main.pull_code().and_then(|tab| tab.withheld(&still)) {
+                Some(Withheld::Failed(lost)) => main.offers_again(Some(lost)),
+                _ => false,
+            }
+        })
+    });
+    late::line(look, "pull-late", &told, retry)
+        .grow(1.0)
+        .min_w(0.0)
+}
+
 /// What stands under a file's name when it has no lines to show.
-fn note(look: &Look, tab: &Code, file: &File) -> El {
+fn note(look: &Look, main: &Main, tab: &Code, file: &File) -> El {
     let path = file.path.clone();
+    let holds = || {
+        row()
+            .key("pull-note")
+            .w_full()
+            .min_h(late::LINE + 12.0)
+            .px(12.0)
+            .py(6.0)
+            .gap(8.0)
+            .items_center()
+    };
+    if let Some(Withheld::Failed(why)) = tab.withheld(&file.path) {
+        return holds().child(lost(look, main, &file.path, why));
+    }
     let load = |words: &str| {
         let path = path.clone();
         plain(look, &format!("pull-load:{path}"), words, move |main| {
@@ -712,7 +750,7 @@ fn note(look: &Look, tab: &Code, file: &File) -> El {
     };
     let (words, button) = match tab.withheld(&file.path) {
         Some(Withheld::Loading) => ("Loading...", None),
-        Some(Withheld::Failed) => ("Couldn't load this diff.", Some(load("Retry"))),
+        Some(Withheld::Failed(_)) => ("Loading...", None),
         Some(Withheld::Empty) => ("No text diff for this file.", None),
         _ if tab.omitted(&file.path) => (
             "Diff too large to display.",
@@ -721,12 +759,7 @@ fn note(look: &Look, tab: &Code, file: &File) -> El {
         _ if file.patch.binary => ("Binary file", None),
         _ => ("No lines changed", None),
     };
-    row()
-        .w_full()
-        .px(12.0)
-        .py(6.0)
-        .gap(8.0)
-        .items_center()
+    holds()
         .child(
             text(words)
                 .font(TINY)
@@ -800,7 +833,7 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32, marks: bool) -> El {
             file.map_or_else(el, |(tab, file)| {
                 let look = app.look(dark);
                 crate::pull_media_view::file(look, main, tab, file)
-                    .unwrap_or_else(|| note(look, tab, file))
+                    .unwrap_or_else(|| note(look, main, tab, file))
             })
         });
         broadcast_view::shown(app, drawn)
@@ -822,34 +855,57 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32, marks: bool) -> El {
 }
 
 /// Under the files, while there are more of them.
-fn footer(look: &Look, tab: &Code) -> Option<El> {
+fn footer(look: &Look, main: &Main, tab: &Code) -> Option<El> {
     tab.next_cursor()?;
     let line = row()
         .key("pull-code-rest")
-        .h(34.0)
+        .min_h(34.0)
         .px(12.0)
         .gap(8.0)
         .items_center()
         .border_sides([1.0, 0.0, 0.0, 0.0], look.line);
-    let quiet = |words: &str| text(words.to_owned()).font(TINY).color(look.muted);
-    Some(if tab.asking() {
-        line.child(quiet("Loading more files..."))
-    } else if tab.error().is_some() {
-        line.child(quiet("The rest of this diff could not be loaded."))
-            .child(plain(
-                look,
-                "pull-code-load",
-                "Retry",
-                Main::load_more_pull_diff,
-            ))
-    } else {
-        line.child(plain(
-            look,
-            "pull-code-load",
-            "Load more files",
-            Main::load_more_pull_diff,
-        ))
-    })
+    let what = What::RestOfDiff;
+    // Without a page that failed, one that is not asked for has its button also without a
+    // connection, as the rest of the page.
+    let lost = tab.rest_lost();
+    let told = lost.and_then(|lost| late::told(what, &main.stand_of(Some(lost))));
+    let button = match &told {
+        Some(told) => told
+            .retry
+            .map(|asked| late::retry(look.paint(), what, asked, Main::load_more_pull_diff)),
+        None => {
+            let busy = tab.asking() || lost.is_some();
+            let words = if busy {
+                "Loading more files..."
+            } else {
+                "Load more files"
+            };
+            let button = Button::new(words)
+                .size(Size::Compact)
+                .variant(Variant::Ghost)
+                .busy(busy)
+                .build(look.paint())
+                .on_press(|app: &mut App| act(app, Main::load_more_pull_diff));
+            Some(button)
+        }
+    };
+    // With one key and in one place it is the same button, which keeps the keyboard.
+    let button = button.map(|button| {
+        late::to_place(button.key("pull-code-load"), "pull-diff", |main| {
+            let tab = main.pull_code();
+            tab.is_some_and(|tab| {
+                tab.next_cursor().is_some()
+                    && tab
+                        .rest_lost()
+                        .is_none_or(|lost| main.offers_again(Some(lost)))
+            })
+        })
+    });
+    let said = told.map(|told| {
+        let words = late::words(look, &told).key("pull-code-rest-why");
+        words.role("status")
+    });
+    Some(line.children(said).children(button))
 }
 
 fn code_tab(app: &App, main: &Main, dark: bool, wide: f32, detail: &Detail) -> El {
@@ -941,7 +997,7 @@ fn code_tab(app: &App, main: &Main, dark: bool, wide: f32, detail: &Detail) -> E
     body.child(bar)
         .children(crate::pull_lines_view::orphans(look, main, detail))
         .child(content)
-        .children(footer(look, tab))
+        .children(footer(look, main, tab))
         .children(ask)
         .children(review)
         .children(menus(look, main, tab))

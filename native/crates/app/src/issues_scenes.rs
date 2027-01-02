@@ -159,6 +159,11 @@ pub fn page(app: &mut App, dark: bool) {
 
 /// The page with the first issue beside the list.
 pub fn open(app: &mut App, dark: bool) {
+    open_with(app, dark, |_| {});
+}
+
+/// The same with another answer.
+pub(crate) fn open_with(app: &mut App, dark: bool, change: impl FnOnce(&mut Value)) {
     page(app, dark);
     let Some(main) = app.main_mut() else { return };
     let read = main
@@ -173,7 +178,9 @@ pub fn open(app: &mut App, dark: bool) {
         Ok(json!({"threads": [
         {"id": "t1", "title": "Keep the lamp's state", "archivedAt": null}]})),
     );
-    answer(main, "issues.detail", Ok(detail()));
+    let mut read = detail();
+    change(&mut read);
+    answer(main, "issues.detail", Ok(read));
 }
 
 /// The menu "Filters" with the labels beside it.

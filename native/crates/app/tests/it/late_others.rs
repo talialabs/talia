@@ -21,12 +21,12 @@ const RETRY_DIFF: &str = "Retry loading the diff of src/signal.rs";
 /// The change of another thread ([`change`]).
 const RETRY_LAMP: &str = "Retry loading the diff of src/lamp.rs";
 
-fn with_words(runtime: &Runtime<App>, words: &str) -> Option<ElementInfo> {
+pub(crate) fn with_words(runtime: &Runtime<App>, words: &str) -> Option<ElementInfo> {
     let mut all = runtime.elements().into_iter();
     all.find(|one| one.text.as_deref().is_some_and(|text| text.contains(words)))
 }
 
-fn labelled(runtime: &Runtime<App>, label: &str) -> Option<ElementInfo> {
+pub(crate) fn labelled(runtime: &Runtime<App>, label: &str) -> Option<ElementInfo> {
     let mut all = runtime.elements().into_iter();
     all.find(|one| one.label.as_deref() == Some(label))
 }
@@ -283,12 +283,33 @@ fn is_on_what_is_left(runtime: &Runtime<App>, image: &str) -> bool {
     is_on(runtime, &format!("Couldn't load the image “{image}”"))
 }
 
+/// Whether what has the keyboard shows the ring.
+pub(crate) fn rings(runtime: &Runtime<App>) -> bool {
+    let mut all = runtime.elements().into_iter();
+    all.find(|one| one.focused)
+        .expect("the keyboard")
+        .focus_visible
+}
+
+/// Presses the button of this name, which has the keyboard: with a key, or with the pointer.
+pub(crate) fn presses(runtime: &mut Runtime<App>, label: &str, by_key: bool) {
+    runtime.focus_by_role("button", label);
+    if by_key {
+        runtime.key(KeyEvent::from(Key::Enter));
+    } else {
+        runtime.click_by_role("button", label);
+    }
+    settle(runtime);
+}
+
 /// With the keyboard on the "Retry" of `image`, pressed.
 fn tried(scene: &str, image: &str) -> Runtime<App> {
+    tried_by(scene, image, true)
+}
+
+fn tried_by(scene: &str, image: &str, by_key: bool) -> Runtime<App> {
     let mut runtime = scene_in(scene, (1360.0, 2000.0), || scenes::NOW);
-    runtime.focus_by_role("button", &retry(image));
-    runtime.key(KeyEvent::from(Key::Enter));
-    settle(&mut runtime);
+    presses(&mut runtime, &retry(image), by_key);
     assert!(held(&runtime).ends_with("/late-retry"), "{image}");
     runtime
 }
@@ -356,6 +377,27 @@ fn what_is_left_of_an_image_has_the_keyboard_of_its_retry() {
         assert!(is_on_what_is_left(&runtime, image), "{image}");
         refused(&mut runtime, "", WHY);
         assert_eq!(held(&runtime), place, "{image}");
+    }
+}
+
+/// The ring is for who uses the keys, and it is how "Retry" was pressed that counts.
+#[test]
+fn what_has_the_keyboard_after_retry_has_a_ring_only_after_a_key() {
+    for by_key in [true, false] {
+        crate::still::forget();
+        let image = "The two curves";
+        let mut runtime = tried_by("late-images", image, by_key);
+        comes(&mut runtime, |runtime| {
+            labelled(runtime, &retry(image)).is_none()
+                && is_on(runtime, &format!("Preview {image}"))
+        });
+        assert_eq!(rings(&runtime), by_key, "the image");
+
+        crate::still::forget();
+        let mut runtime = tried_by("late-images", image, by_key);
+        refused(&mut runtime, "AssetWorkspaceAssetNotFoundError", "It went.");
+        assert!(is_on_what_is_left(&runtime, image));
+        assert_eq!(rings(&runtime), by_key, "what is left of it");
     }
 }
 

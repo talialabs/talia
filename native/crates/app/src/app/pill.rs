@@ -161,7 +161,7 @@ impl Main {
         row.is_none_or(|row| row.runs_under.is_none())
     }
 
-    pub(super) fn is_connected(&self) -> bool {
+    pub(crate) fn is_connected(&self) -> bool {
         matches!(self.view.connection, Connection::Connected { .. })
     }
 

@@ -104,6 +104,8 @@ impl State {
 
 struct Thumbnail {
     of: Arc<[u8]>,
+    /// It was tried to draw it.
+    tried: bool,
     /// None for one that cannot be drawn.
     still: Option<Pixels>,
     moving: Option<Image>,
@@ -1318,6 +1320,7 @@ impl Main {
         thumbnails.retain(|one| Arc::strong_count(&one.of) > 1);
         thumbnails.push(Thumbnail {
             of: Arc::clone(&bytes),
+            tried: false,
             still: None,
             moving,
         });
@@ -1327,6 +1330,7 @@ impl Main {
             let still = made.map(|one| Pixels::from_rgba(one.size.0, one.size.1, one.rgba));
             let mut thumbnails = main.places.attached.thumbnails.iter_mut();
             if let Some(slot) = thumbnails.find(|one| Arc::ptr_eq(&one.of, &bytes)) {
+                slot.tried = true;
                 slot.still = still;
             }
         });
@@ -1340,6 +1344,13 @@ impl Main {
                 one.moving = None;
             }
         }
+    }
+
+    /// Whether the file of a picture turned out to be none that can be drawn.
+    pub(crate) fn is_undrawable(&self, picture: &Picture) -> bool {
+        let mut thumbnails = self.places.attached.thumbnails.iter();
+        { thumbnails.find(|one| Arc::ptr_eq(&one.of, &picture.bytes)) }
+            .is_some_and(|one| one.tried && one.still.is_none())
     }
 
     #[must_use]

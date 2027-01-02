@@ -10,11 +10,14 @@ use serde_json::Value;
 use talia_native_client::changes::tree;
 use talia_native_client::commits::refusal_words;
 use talia_native_client::pull_code::{self as code, Commit, Folds, Viewed, context, order};
+use talia_native_client::pull_review;
+use talia_native_client::unloaded::Unloaded;
 use talia_native_client::{Call, NOT_REACHED};
 
 use super::Main;
 use super::commits::pulls::Shown;
 use super::notices::Notice;
+use crate::late::Lost;
 
 /// The commits the list of scopes begins with, and how many more "Show more" adds.
 pub const COMMITS: usize = 10;
@@ -36,7 +39,8 @@ pub enum Tab {
 #[derive(Debug)]
 pub enum Withheld {
     Loading,
-    Failed,
+    /// Also while it is asked for again.
+    Failed(Lost),
     /// There is no text diff of it.
     Empty,
     Read(Box<FileDiff>),
@@ -76,6 +80,8 @@ pub struct Code {
     /// The page asked for and not answered.
     asking: Option<Option<String>>,
     error: Option<String>,
+    /// Why the page after those that are here did not come, also while it is asked for again.
+    rest_lost: Option<Lost>,
     /// The diff got no connection to the server: [`Main::lost_on`], and the page that was asked.
     lost: Option<(u64, Option<String>)>,
     /// The same for the marks of the viewed files.
@@ -140,6 +146,11 @@ impl Code {
     #[must_use]
     pub fn error(&self) -> Option<&str> {
         self.error.as_deref()
+    }
+
+    #[must_use]
+    pub(crate) fn rest_lost(&self) -> Option<&Lost> {
+        self.rest_lost.as_ref()
     }
 
     #[must_use]
@@ -483,6 +494,31 @@ impl Main {
         if marks {
             self.read_viewed(shown);
         }
+        let code = self.pull_code.code.get(&shown.key);
+        let rest = code.filter(|code| code.asking.is_none() && code.next_cursor().is_some());
+        let rest = rest.and_then(|code| code.rest_lost.as_ref());
+        if rest.is_some_and(|lost| self.asks_anew(lost)) {
+            self.load_more_pull_diff();
+        }
+        let withheld = { self.pull_code.code.get(&shown.key) }
+            .into_iter()
+            .flat_map(|code| &code.withheld);
+        let again: Vec<String> = withheld
+            .filter(|(_, one)| matches!(one, Withheld::Failed(lost) if self.asks_anew(lost)))
+            .map(|(path, _)| path.clone())
+            .collect();
+        for path in again {
+            self.load_withheld(&path);
+        }
+    }
+
+    /// What the forge of the page that is shown is called.
+    pub(crate) fn pull_host(&self) -> String {
+        let detail = self.pull_page().and_then(|page| page.detail.as_ref());
+        detail.map_or_else(
+            || "the host".to_owned(),
+            |detail| pull_review::host_label(&[], "", &detail.provider),
+        )
     }
 
     /// The first page, for a new load.
@@ -495,6 +531,7 @@ impl Main {
         code.number = number;
         code.asking = Some(None);
         code.error = None;
+        code.rest_lost = None;
         code.lost = None;
         code.afresh = false;
         // Files read by themselves may be of older commits than what is read now.
@@ -530,6 +567,7 @@ impl Main {
     }
 
     fn ask_pull_slice(&mut self, shown: &Shown, cursor: Option<String>) {
+        let (host, over) = (self.pull_host(), self.connection_number());
         let Some(code) = self.pull_code.code.get_mut(&shown.key) else {
             return;
         };
@@ -538,6 +576,9 @@ impl Main {
         }
         code.asking = Some(cursor.clone());
         code.error = None;
+        if let Some(lost) = &mut code.rest_lost {
+            lost.asked = true;
+        }
         code.lost = None;
         let number = code.number;
         let payload = code::diff_payload(
@@ -558,6 +599,9 @@ impl Main {
                 }
                 code.asking = None;
                 code.lost = lost.map(|on| (on, cursor.clone()));
+                let refused =
+                    { answer.as_ref().err() }.map(|refusal| Lost::of_host(refusal, &host, over));
+                code.rest_lost = refused.filter(|_| cursor.is_some());
                 let read = answer
                     .map_err(|refusal| refusal_words(&refusal))
                     .and_then(|answer| {
@@ -588,7 +632,13 @@ impl Main {
                         }
                         code.version += 1;
                     }
-                    Err(reason) => code.error = Some(reason),
+                    Err(reason) => {
+                        if cursor.is_some() && code.rest_lost.is_none() {
+                            let why = Unloaded::again(&reason);
+                            code.rest_lost = Some(Lost::new(why, false, over));
+                        }
+                        code.error = Some(reason);
+                    }
                 }
                 main.follow_pull_code();
             });
@@ -703,6 +753,7 @@ impl Main {
     }
 
     pub fn load_withheld(&mut self, path: &str) {
+        let (host, over) = (self.pull_host(), self.connection_number());
         let Some((shown, code)) = self.pull_code_mut() else {
             return;
         };
@@ -713,10 +764,13 @@ impl Main {
             }
             return;
         }
-        if matches!(code.withheld.get(path), Some(Withheld::Loading)) {
-            return;
+        match code.withheld.get_mut(path) {
+            Some(Withheld::Loading | Withheld::Failed(Lost { asked: true, .. })) => return,
+            Some(Withheld::Failed(lost)) => lost.asked = true,
+            _ => {
+                code.withheld.insert(path.to_owned(), Withheld::Loading);
+            }
         }
-        code.withheld.insert(path.to_owned(), Withheld::Loading);
         code.version += 1;
         let number = code.number;
         let payload = code::diff_payload(&shown.payload, None, code.commit.as_deref(), Some(path));
@@ -730,11 +784,16 @@ impl Main {
                     return;
                 }
                 let read = answer
-                    .ok()
-                    .and_then(|answer| serde_json::from_value::<code::Page>(answer).ok());
+                    .map_err(|refusal| Lost::of_host(&refusal, &host, over))
+                    .and_then(|answer| {
+                        serde_json::from_value::<code::Page>(answer).map_err(|_| {
+                            let why = Unloaded::again("The server's answer could not be read.");
+                            Lost::new(why, false, over)
+                        })
+                    });
                 let read = match read {
-                    None => Withheld::Failed,
-                    Some(page) => match rune_kit::diff::parse(&page.patch).into_iter().next() {
+                    Err(lost) => Withheld::Failed(lost),
+                    Ok(page) => match rune_kit::diff::parse(&page.patch).into_iter().next() {
                         Some(file) if !file.hunks.is_empty() => Withheld::Read(Box::new(file)),
                         _ => Withheld::Empty,
                     },

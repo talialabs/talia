@@ -21,6 +21,8 @@ use talia_native_client::issues::{
     self, Actor, Detail, Entry, IssueState, Order, Part, Reference, Status, Tone, Tracker, Who,
 };
 use talia_native_client::reactions::{self, Reaction};
+use talia_native_client::readable_error;
+use talia_native_client::unloaded::Unloaded;
 use talia_native_client::wire::Project;
 use talia_native_client::workflows::Pull;
 
@@ -31,6 +33,7 @@ use crate::diff_comments::SUBMIT_KEYS;
 use crate::icons;
 use crate::issue_links_view;
 use crate::keys;
+use crate::late::{self, Stand, Told, What};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pages_view::{self, Beside};
 use crate::pane_view;
@@ -255,10 +258,17 @@ fn led_entry(look: &Look, key: String, words: &str, on: Option<bool>, lead: Opti
 fn head(look: &Look, words: &str) -> El {
     row()
         .key(format!("head:{words}"))
-        .h(24.0)
+        // A reason takes as many lines as it needs.
+        .min_h(24.0)
         .px(8.0)
         .items_center()
-        .child(text(words.to_owned()).font(TINY).color(look.muted))
+        .child(
+            text(words.to_owned())
+                .font(TINY)
+                .color(look.muted)
+                .wrap()
+                .min_w(0.0),
+        )
 }
 
 pub(crate) const NAMES: Names = Names {
@@ -676,13 +686,10 @@ fn label_rows(look: &Look, main: &Main) -> Vec<El> {
     if choices.loading {
         rows.push(head(look, "Loading…"));
     } else if visible.is_empty() {
-        rows.push(head(
-            look,
-            match choices.error {
-                None => "No labels found",
-                Some(_) => "The labels could not be read",
-            },
-        ));
+        rows.push(match &choices.error {
+            None => head(look, "No labels found"),
+            Some(why) => head(look, &not_given("labels", why)),
+        });
     }
     rows.extend(visible.iter().map(|label| {
         let on = picked.contains(&label.name);
@@ -732,13 +739,21 @@ fn assignee_rows(look: &Look, main: &Main) -> Vec<El> {
     }));
     if choices.loading || choices.searching {
         rows.push(head(look, "Loading…"));
-    } else if visible.is_empty() && choices.error.is_some() {
-        rows.push(head(look, "The people could not be read"));
+    } else if visible.is_empty()
+        && let Some(why) = &choices.error
+    {
+        rows.push(head(look, &not_given("people", why)));
     }
     if choices.all.truncated {
         rows.push(head(look, "More people exist than are listed here."));
     }
     rows
+}
+
+/// In the place of what the tracker did not give. It is asked for again as the list is opened.
+fn not_given(what: &str, why: &str) -> String {
+    let why = readable_error::line(why);
+    format!("Couldn't load the {what}: {why}")
 }
 
 /// The button that opens the picker of an issue's labels or assignees; with words where there is
@@ -817,10 +832,10 @@ fn issue_picker(look: &Look, main: &Main, opened: &Opened, part: Part) -> [El; 2
                     act(app, |main| main.pick_issue_choice(&name, &name));
                 })
             }));
-            let words = match () {
-                () if choices.error.is_some() => "The labels could not be read.",
-                () if none => "This tracker has no labels.",
-                () => "No label matches that.",
+            let words = match &choices.error {
+                Some(why) => not_given("labels", why),
+                None if none => "This tracker has no labels.".to_owned(),
+                None => "No label matches that.".to_owned(),
             };
             (
                 found.is_empty().then_some(words),
@@ -846,10 +861,10 @@ fn issue_picker(look: &Look, main: &Main, opened: &Opened, part: Part) -> [El; 2
                     },
                 )
             }));
-            let words = match () {
-                () if choices.error.is_some() => "The people could not be read.",
-                () if none => "Nobody can be assigned here.",
-                () => "Nobody matches that.",
+            let words = match &choices.error {
+                Some(why) => not_given("people", why),
+                None if none => "Nobody can be assigned here.".to_owned(),
+                None => "Nobody matches that.".to_owned(),
             };
             (
                 found.is_empty().then_some(words),
@@ -860,7 +875,7 @@ fn issue_picker(look: &Look, main: &Main, opened: &Opened, part: Part) -> [El; 2
     if choices.loading || (choices.searching && empty.is_some()) {
         rows.push(head(look, "Loading…"));
     } else if let Some(words) = empty {
-        rows.push(head(look, words));
+        rows.push(head(look, &words));
     }
     if choices.all.truncated {
         rows.push(head(look, truncated));
@@ -2150,6 +2165,81 @@ fn pulls(look: &Look, main: &Main, opened: &Opened, detail: &Detail) -> Option<E
     )
 }
 
+/// What has the keyboard once a "Retry" of its comments goes.
+const ACTIVITY: &str = "issue-activity";
+
+/// Loads the comments before those that are here, or says why they did not come.
+fn older(look: &Look, main: &Main, id: &str, opened: &Opened) -> El {
+    let what = What::OlderComments;
+    let lost = opened.older_lost();
+    let told = lost.and_then(|lost| late::told(what, &main.stand_of(Some(lost))));
+    let (of, still) = (id.to_owned(), id.to_owned());
+    let load = move |main: &mut Main| main.older_issue_comments(&of);
+    let button = match &told {
+        Some(told) => { told.retry }.map(|asked| late::retry(look.paint(), what, asked, load)),
+        None => {
+            let busy = opened.loading_older || lost.is_some();
+            let words = if busy {
+                "Loading…"
+            } else {
+                "Load older comments"
+            };
+            let button = Button::new(words)
+                .variant(Variant::Ghost)
+                .size(Size::Compact)
+                .busy(busy)
+                .build(look.paint())
+                .on_press(move |app: &mut App| act(app, |main| load(main)));
+            Some(button)
+        }
+    };
+    // The same button whatever it says, so that it keeps the keyboard.
+    let button = button.map(|button| {
+        late::to_place(button.key("issue-older"), ACTIVITY, move |main| {
+            main.issues.opened(&still).is_some_and(|opened| {
+                opened.older_cursor().is_some() && { opened.older_lost() }
+                    .is_none_or(|lost| main.offers_again(Some(lost)))
+            })
+        })
+    });
+    let said = told.map(|told| {
+        late::words(look, &told)
+            .key("issue-older-why")
+            .role("status")
+    });
+    row()
+        .key("issue-older-row")
+        .min_h(28.0)
+        .gap(8.0)
+        .items_center()
+        .children(said)
+        .children(button)
+}
+
+/// The tracker gave the issue without its comments. The server does not say why.
+fn unread_comments(look: &Look, main: &Main, id: &str, opened: &Opened) -> El {
+    let tracker = issues::provider_name(&opened.reference.tracker);
+    let stand = Stand {
+        why: Some(Unloaded::again(&format!("{tracker} did not give them."))),
+        asked: opened.loading,
+        away: main.is_away(),
+    };
+    let what = What::Comments;
+    let told = late::told(what, &stand).unwrap_or_else(|| Told::plain("Loading…"));
+    let (of, still) = (id.to_owned(), id.to_owned());
+    let retry = told.retry.map(|asked| {
+        let button = late::retry(look.paint(), what, asked, move |main| {
+            main.load_issue(&of, true);
+        });
+        late::to_place(button, ACTIVITY, move |main| {
+            let opened = main.issues.opened(&still);
+            let detail = opened.and_then(|opened| opened.detail.as_ref());
+            detail.is_some_and(|detail| detail.comments_unavailable) && !main.is_away()
+        })
+    });
+    late::line(look, "issue-comments-late", &told, retry)
+}
+
 /// The comments and what happened between them, oldest first.
 fn activity(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail, now: i64) -> El {
     let mut items: Vec<(&str, El)> = opened
@@ -2221,29 +2311,12 @@ fn activity(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
     }));
     // The server writes every time the same way, so their texts sort as they do.
     items.sort_by(|a, b| a.0.cmp(b.0));
-    let older = opened.older_cursor().is_some().then(|| {
-        let of = id.to_owned();
-        let words = if opened.loading_older {
-            "Loading…"
-        } else {
-            "Load older comments"
-        };
-        row().child(
-            Button::new(words)
-                .variant(Variant::Ghost)
-                .size(Size::Compact)
-                .busy(opened.loading_older)
-                .build(look.paint())
-                .on_press(move |app: &mut App| act(app, |main| main.older_issue_comments(&of)))
-                .key("issue-older"),
-        )
-    });
-    let nothing = if detail.comments_unavailable {
-        Some("Comments could not be loaded.")
-    } else {
-        items.is_empty().then_some("Nothing has happened here yet.")
-    };
-    col()
+    let older = { opened.older_cursor().is_some() }.then(|| older(look, main, id, opened));
+    let unread = { detail.comments_unavailable }.then(|| unread_comments(look, main, id, opened));
+    let nothing =
+        (unread.is_none() && items.is_empty()).then_some("Nothing has happened here yet.");
+    late::holds(main, col(), ACTIVITY)
+        .key(ACTIVITY)
         .gap(8.0)
         .child(section(
             look,
@@ -2251,6 +2324,7 @@ fn activity(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
             (detail.entry.comment_count > 0).then_some(detail.entry.comment_count),
         ))
         .children(older)
+        .children(unread)
         .children(nothing.map(|words| text(words).font(TINY).color(look.muted)))
         .children(items.into_iter().map(|(_, element)| element))
 }

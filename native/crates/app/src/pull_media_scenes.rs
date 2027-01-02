@@ -206,11 +206,16 @@ fn screens(app: &mut App, dark: bool, body: &str) {
 }
 
 fn want(main: &mut Main) {
+    ask(main);
+    viewer_scenes::serve(main);
+}
+
+/// Asks for the pictures, which the page does only once it is drawn.
+pub(crate) fn ask(main: &mut Main) {
     let changed = format!("https://github.com/Harbour/Lighthouse/raw/{HEAD}/art/lamp.png");
     for source in [ATTACHED, OPEN, &changed] {
         main.want_pull_picture(&key(main, source));
     }
-    viewer_scenes::serve(main);
 }
 
 /// The same with the pictures here.

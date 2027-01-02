@@ -6,26 +6,50 @@ use std::sync::Arc;
 use serde_json::json;
 use talia_native_client::attached::{self, Source};
 use talia_native_client::file_tools::{Viewer, viewer};
-use talia_native_client::{Call, NOT_REACHED};
+use talia_native_client::unloaded::Unloaded;
+use talia_native_client::{Call, Refusal};
 
 use super::Key;
 use crate::app::Main;
+use crate::late::{self, Lost, Told, What};
 
 /// Why there are no bytes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::app) enum Unread {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unread {
     /// Longer than was asked for.
     TooLarge,
-    /// The server was not reached: asked again once it is.
-    Lost,
-    Failed,
+    /// It did not come.
+    Lost(Lost),
 }
 
 impl Unread {
     /// Whether it is asked for again: when the server is back, or, with `opened`, when a person
     /// opens the file again.
-    pub(super) fn again(self, opened: bool) -> bool {
-        self == Self::Lost || opened && self == Self::Failed
+    pub(super) fn again(&self, opened: bool) -> bool {
+        matches!(self, Self::Lost(lost) if opened || lost.why.again)
+    }
+
+    /// `over`: [`Main::connection_number`] as it was asked for.
+    pub(in crate::app) fn of(refusal: &Refusal, over: u64) -> Self {
+        // An answer longer than the app reads is told as one that did not arrive.
+        if refusal.text.contains("length limit") {
+            return Self::TooLarge;
+        }
+        let why = Unloaded::of(refusal);
+        Self::Lost(Lost::new(why, refusal.is_unreached(), over))
+    }
+
+    /// The server's answer has no address to get the file from.
+    pub(in crate::app) fn nowhere(over: u64) -> Self {
+        let why = Unloaded::again("The server's answer could not be read.");
+        Self::Lost(Lost::new(why, false, over))
+    }
+
+    pub(in crate::app) fn lost(&self) -> Option<&Lost> {
+        match self {
+            Self::TooLarge => None,
+            Self::Lost(lost) => Some(lost),
+        }
     }
 }
 
@@ -35,13 +59,40 @@ pub(crate) fn attachment_key(id: &str) -> Key {
 }
 
 impl Main {
-    /// Gets the file of `key`, of no more than `largest` bytes where that is said.
+    /// What is said in the place of a file that did not come, which is a `kind`: "database". `None`
+    /// while it only waits for the connection, or where it is too large, which has words of its own.
+    pub(crate) fn unread_told(&self, kind: &'static str, why: &Unread) -> Option<Told> {
+        late::told(What::File(kind), &self.stand_of(Some(why.lost()?)))
+    }
+
+    /// Gets the file of `key`, of no more than `largest` bytes where that is said. One that was on
+    /// its way as the connection broke is refused only after the next one is there, so it is asked
+    /// for once more then, if it is `wanted` still: its tab can be closed by now.
     pub(in crate::app) fn get_bytes(
+        &mut self,
+        key: &Key,
+        largest: Option<usize>,
+        wanted: impl Fn(&Self) -> bool + 'static,
+        then: impl FnOnce(&mut Self, Result<Arc<[u8]>, Unread>) + 'static,
+    ) {
+        let of = key.clone();
+        self.get_bytes_once(key, largest, move |main, got| match got {
+            Err(why) if why.lost().is_some_and(|lost| main.asks_anew(lost)) => {
+                if wanted(main) {
+                    main.get_bytes_once(&of, largest, then);
+                }
+            }
+            got => then(main, got),
+        });
+    }
+
+    fn get_bytes_once(
         &mut self,
         key: &Key,
         largest: Option<usize>,
         then: impl FnOnce(&mut Self, Result<Arc<[u8]>, Unread>) + 'static,
     ) {
+        let over = self.connection_number();
         let call = if key.0.is_empty() {
             attached::ask(&key.1)
         } else {
@@ -52,13 +103,10 @@ impl Main {
         self.call(call, move |main, answer| {
             let path = match &answer {
                 Ok(value) => attached::address(value).map(str::to_owned),
-                Err(refusal) if refusal.tag == NOT_REACHED => {
-                    return then(main, Err(Unread::Lost));
-                }
-                Err(_) => None,
+                Err(refusal) => return then(main, Err(Unread::of(refusal, over))),
             };
             let Some(path) = path else {
-                return then(main, Err(Unread::Failed));
+                return then(main, Err(Unread::nowhere(over)));
             };
             let source = match largest {
                 Some(largest) => Source::Sized { path, largest },
@@ -68,16 +116,8 @@ impl Main {
                 source,
                 |_| None,
                 move |main, file| {
-                    let bytes = file.map(|file| file.bytes).map_err(|refusal| {
-                        // An answer longer than the app reads is told as one that did not arrive.
-                        if refusal.text.contains("length limit") {
-                            Unread::TooLarge
-                        } else if refusal.tag == NOT_REACHED {
-                            Unread::Lost
-                        } else {
-                            Unread::Failed
-                        }
-                    });
+                    let bytes = file.map(|file| file.bytes);
+                    let bytes = bytes.map_err(|refusal| Unread::of(&refusal, over));
                     then(main, bytes);
                 },
             );

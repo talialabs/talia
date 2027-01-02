@@ -682,6 +682,11 @@ impl Main {
         (refusal.tag == NOT_REACHED).then_some(self.handoff.connections)
     }
 
+    /// The number of the connection there is now, or was last.
+    pub(crate) fn connection_number(&self) -> u64 {
+        self.handoff.connections
+    }
+
     /// Whether the server has been reached anew since a read was lost.
     pub(crate) fn reached_since(&self, lost: Option<u64>) -> bool {
         let connected = matches!(self.view.connection, Connection::Connected { .. });

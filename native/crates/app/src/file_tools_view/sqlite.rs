@@ -9,6 +9,7 @@ use talia_native_client::attached::bytes;
 use talia_native_client::file_tools::sqlite::{PAGE, Page, Table, View};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
+use super::again;
 use crate::app::file_tools::Key;
 use crate::app::file_tools::sqlite::Shown;
 use crate::app::{App, Main};
@@ -29,17 +30,12 @@ pub(crate) fn view(app: &App, main: &Main, key: &Key, dark: bool) -> El {
     let look = app.look(dark);
     match main.sqlite_shown(key) {
         Shown::Loading => said("sqlite-said", look, "Loading...".to_owned()),
-        Shown::Failed(why) => {
-            let of = key.clone();
-            let again = pressed_words::act("Try again")
-                .build(look.paint())
-                .key("sqlite-again")
-                .on_press(move |app: &mut App| {
-                    if let Some(main) = app.main_mut() {
-                        main.sqlite_again(&of);
-                    }
-                });
-            said("sqlite-said", look, why.to_owned()).child(row().pt(8.0).child(again))
+        Shown::Failed(told) => {
+            let (of, still) = (key.clone(), key.clone());
+            let press = move |main: &mut Main| main.sqlite_again(&of);
+            let offers = move |main: &Main| matches!(main.sqlite_shown(&still), Shown::Failed(_));
+            let again = again(look, &told, ("sqlite-again", "database"), press, offers);
+            said("sqlite-said", look, told.words).children(again)
         }
         Shown::Refused { why, anyway } => {
             let refused = said("sqlite-said", look, why.to_string());

@@ -8,6 +8,7 @@ use talia_native_client::file_tools::epub::Line;
 use talia_native_client::html::Page;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
+use super::again;
 use crate::app::file_tools::Key;
 use crate::app::file_tools::book::{Open, Shown};
 use crate::app::html::{Place, Spot};
@@ -31,13 +32,13 @@ pub(super) fn view(look: &Look, main: &Main, key: &Key, dark: bool) -> El {
                 "A book can hide what is in it. It opens once you have let the message through.";
             said(look, words.to_owned())
         }
-        Shown::Failed(why) => said(look, why.to_owned()).child(row().pt(8.0).child(button(
-            look,
-            "book-again",
-            "Try again",
-            key,
-            Main::book_again,
-        ))),
+        Shown::Failed(told) => {
+            let (of, still) = (key.clone(), key.clone());
+            let press = move |main: &mut Main| main.book_again(&of);
+            let offers = move |main: &Main| matches!(main.book_shown(&still), Shown::Failed(_));
+            let again = again(look, &told, ("book-again", "book"), press, offers);
+            said(look, told.words).children(again)
+        }
         Shown::Refused { why, anyway } => {
             let refused = said(look, why.to_string());
             if !anyway {

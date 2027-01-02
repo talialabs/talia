@@ -178,7 +178,7 @@ fn a_changed_picture_is_asked_of_the_server_at_the_head_and_shown() {
     let changed = resources(&runtime);
     let changed = changed.iter().filter(|one| **one == resource(&raw));
     assert_eq!(changed.count(), 1);
-    press(&mut runtime, "image");
+    press(&mut runtime, "pull-picture:art/lamp.png:place");
     let viewer = main_of(&runtime).viewer().expect("a viewer");
     assert_eq!(viewer.entry().name, "art/lamp.png");
     // It stands over the page of pull requests as over a thread.
@@ -320,7 +320,10 @@ fn a_picture_that_failed_is_not_asked_again_until_it_is_pressed() {
     for number in &numbers {
         refuse(&mut runtime, *number, "");
     }
-    assert!(says(&runtime, "This image could not be loaded. Try again"));
+    assert!(says(
+        &runtime,
+        "Couldn't load the image \u{201c}lamp.png\u{201d}: No."
+    ));
     for _ in 0..3 {
         runtime.update(|app, tx| {
             talia_native::app::poll(app, 0.0, tx);
@@ -328,10 +331,11 @@ fn a_picture_that_failed_is_not_asked_again_until_it_is_pressed() {
         settle(&mut runtime);
     }
     assert_eq!(got(&runtime).len(), first.len());
-    press(&mut runtime, "failed");
+    press(&mut runtime, "late-retry");
     given(&mut runtime);
     assert!(got(&runtime).len() > first.len());
-    assert!(says(&runtime, "Loading image\u{2026}"));
+    // It says why until it is here.
+    assert!(says(&runtime, "Retrying\u{2026}"));
 }
 
 #[test]

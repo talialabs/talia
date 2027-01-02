@@ -304,6 +304,16 @@ impl<K: OnPage, T> Shelf<K, T> {
         values
     }
 
+    /// One that could not be got may be had now: it is got if it is on the screen, else once it is.
+    pub fn forget_failed(&mut self, key: &K) {
+        if self.missing(key) == Some(Miss::Failed) {
+            self.slots.remove(key);
+            if self.shown().contains(key) || self.wanted.contains(key) {
+                self.line_up(key);
+            }
+        }
+    }
+
     /// A press on one that could not be got.
     pub fn retry(&mut self, key: &K) {
         if matches!(self.missing(key), Some(Miss::Failed | Miss::NoRoom)) {
