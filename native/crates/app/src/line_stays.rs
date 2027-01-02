@@ -11,10 +11,15 @@
 //!
 //! What stands beside a thread is another list in another pane, as by "Move to tab". It is put where
 //! the one before it was read in the same way, by [`Lines::left`].
+//!
+//! Who reads at the end of an answer that is written goes along with it ([`Lines::follow`]).
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use rune::{El, ScrollAnchor, ScrollPos, ScrollSource, TextHit, Transition, Tx, el};
+use talia_native_client::thread::agent::Alone;
+use talia_native_client::thread::{Item, RunStatus, RunTimes, ThreadView};
 
 use crate::app::navigate::near_end;
 use crate::app::{App, PaneId};
@@ -23,6 +28,11 @@ use crate::{group_box, navigate_view};
 /// So far under the top edge it looks for the words that stand there. The second is for a top edge
 /// between two paragraphs: what is out of sight above it does not count.
 const LOOKS: [f32; 2] = [1.0, 30.0];
+
+/// This much under what shows still counts as none (Rune's `AT_BOTTOM`).
+const AT_END: f32 = 1.0;
+/// After so many drawings a glide that has not begun does not.
+const LOOKS_FOR_IT: u8 = 2;
 
 /// A conversation in a pane.
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -51,6 +61,12 @@ struct Line {
     rests: bool,
     /// It is on the way to its end, and nothing is read until it is there or the reader takes it.
     to_end: bool,
+    /// How much of it lies under what shows.
+    under: f32,
+    /// It glides to where its end went ([`Lines::follow`]).
+    glide: Glide,
+    /// What was in it at the last look for that.
+    had: Option<Had>,
     held: Option<Held>,
     /// The row at the top edge, for a conversation that can go to another pane: words there are
     /// not always found.
@@ -59,6 +75,44 @@ struct Line {
     /// hit is.
     hit: Option<(String, f32)>,
     put: Put,
+}
+
+/// Whether a conversation glides to its new end.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Glide {
+    #[default]
+    No,
+    /// It was asked to, so many looks ago. Words that took no room move nothing.
+    Asked(u8),
+    Goes,
+}
+
+/// What a thread says, as far as it makes its conversation longer.
+#[derive(Clone)]
+pub(crate) struct Had {
+    items: Arc<[Arc<Item>]>,
+    runs: Arc<[RunTimes]>,
+    works: bool,
+}
+
+impl Had {
+    pub(crate) fn of(thread: &ThreadView) -> Self {
+        let runs = thread.runs.iter();
+        let alone = thread.alone.as_ref();
+        Self {
+            items: Arc::clone(&thread.items),
+            runs: Arc::clone(&thread.runs),
+            works: runs.rev().any(|run| run.status == RunStatus::Running)
+                || alone.is_some_and(Alone::is_live),
+        }
+    }
+
+    /// The agent has said or done more, or has just ended. Earlier messages come above all of it.
+    fn goes_on_from(&self, before: &Self) -> bool {
+        let first = |had: &Self| had.items.first().map(|item| item.id.clone());
+        let same = Arc::ptr_eq(&self.items, &before.items) && Arc::ptr_eq(&self.runs, &before.runs);
+        !same && (self.works || before.works) && first(self) == first(before)
+    }
 }
 
 /// Where a conversation was read in the pane that it has left.
@@ -120,6 +174,9 @@ impl Lines {
                     wide: None,
                     rests: false,
                     to_end: false,
+                    under: 0.0,
+                    glide: Glide::No,
+                    had: None,
                     held: None,
                     row: None,
                     hit: None,
@@ -132,11 +189,64 @@ impl Lines {
             line.spot = spot.clone();
             line.rests = false;
             line.to_end = false;
+            line.under = 0.0;
+            line.glide = Glide::No;
+            line.had = None;
             line.held = None;
             line.row = None;
             line.hit = None;
         }
         line
+    }
+
+    fn shown(&self, pane: PaneId, timeline: &str) -> Option<&Line> {
+        let mut lines = self.0.get(&pane)?.iter();
+        lines.find(|line| line.spot.timeline == timeline)
+    }
+
+    /// The conversation glides to its end by itself: what reads where it stands takes it for being
+    /// there.
+    pub(crate) fn glides(&self, pane: PaneId, timeline: &str) -> bool {
+        self.shown(pane, timeline)
+            .is_some_and(|line| line.glide != Glide::No)
+    }
+
+    /// Something else moves it from now on. Whether it did glide, and is not at its end.
+    pub(crate) fn stops(&mut self, pane: PaneId, timeline: &str) -> bool {
+        let lines = self.0.get_mut(&pane);
+        let mut lines = lines.into_iter().flatten();
+        let Some(line) = lines.find(|line| line.spot.timeline == timeline) else {
+            return false;
+        };
+        std::mem::take(&mut line.glide) != Glide::No && line.under > AT_END
+    }
+
+    /// `has`: what is in the conversation now, called once for every drawing and before it. Who is at
+    /// its end goes along with what the agent adds: the new words are there at once, under those that
+    /// stand where they were, and all of it goes up to the new end. What comes before it is there
+    /// only moves the end: it goes on from where it is, as fast as it was. `may`: nothing speaks
+    /// against it now. True when it sets out, and the drawing has to let it.
+    pub(crate) fn follow(&mut self, tx: &mut Tx, spot: &Spot, has: Had, may: bool) -> bool {
+        // One that was never drawn is at its end at once.
+        let lines = self.0.get_mut(&spot.pane).into_iter().flatten();
+        let Some(line) = { lines }.find(|line| line.spot == *spot) else {
+            return false;
+        };
+        line.glide = match line.glide {
+            Glide::Asked(looks) if looks < LOOKS_FOR_IT => Glide::Asked(looks + 1),
+            Glide::Asked(_) => Glide::No,
+            glide => glide,
+        };
+        let before = line.had.replace(has.clone());
+        let came = before.is_some_and(|before| has.goes_on_from(&before));
+        if !came || !may || line.glide == Glide::Goes || line.under > AT_END {
+            return false;
+        }
+        line.glide = Glide::Asked(0);
+        // Held at its end it would be at the new one in the same frame.
+        tx.release_stick_bottom(spot.timeline.clone());
+        tx.scroll_to_bottom(spot.timeline.clone());
+        true
     }
 
     /// Where the conversation of `spot` was read before it came to this pane, if it is drawn here
@@ -203,6 +313,7 @@ impl Lines {
         for line in self.0.get_mut(&pane).into_iter().flatten() {
             line.rests = false;
             line.to_end = to_end;
+            line.glide = Glide::No;
             line.held = None;
         }
     }
@@ -214,7 +325,14 @@ impl Lines {
         let now = [at.offset[1], at.max[1]];
         let line = self.of(spot);
         line.to_end &= !by_hand && !near_end(at);
-        let rests = rests && !line.to_end;
+        line.under = at.max[1] - at.offset[1];
+        line.glide = match line.glide {
+            _ if by_hand => Glide::No,
+            Glide::Asked(_) if line.under > AT_END => Glide::Goes,
+            Glide::Goes if line.under <= AT_END => Glide::No,
+            glide => glide,
+        };
+        let rests = rests && !line.to_end && line.glide == Glide::No;
         line.rests = rests;
         if rests && !by_hand {
             let same = |put: [f32; 2]| { put.iter().zip(now) }.all(|(a, b)| (a - b).abs() < 0.5);

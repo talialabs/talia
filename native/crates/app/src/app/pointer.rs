@@ -14,11 +14,25 @@ pub(crate) struct Pointer {
     finger: bool,
     /// The press goes on and selects.
     selecting: bool,
+    /// The button, or the finger, was not let go.
+    down: bool,
 }
+
+/// After so many seconds a press that nobody saw the end of is over: Rune tells of it by a move
+/// without a button, but not for a finger, nor when the system lost the release.
+const HELD: f64 = 30.0;
 
 impl Pointer {
     pub(crate) fn moved(&mut self, at: [f32; 2]) {
         self.at = at;
+    }
+
+    pub(crate) fn up(&mut self) {
+        self.down = false;
+    }
+
+    pub(crate) fn is_down(&self, clock: f64) -> bool {
+        self.down && { self.press }.is_some_and(|(since, _)| clock - since < HELD)
     }
 
     /// `interval`: the longest time between the presses of a double click.
@@ -28,6 +42,7 @@ impl Pointer {
         });
         self.clicks = if follows { self.clicks + 1 } else { 1 };
         self.press = Some((clock, at));
+        self.down = true;
         self.at = at;
         self.finger = finger;
         self.selecting = false;

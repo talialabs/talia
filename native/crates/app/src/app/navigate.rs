@@ -11,14 +11,20 @@ use std::sync::Arc;
 use rune::{ScrollAnchor, ScrollPos, TextEdit, WakeKey};
 use talia_native_client::Follow;
 use talia_native_client::earlier::{Earlier, Place};
+use talia_native_client::linked;
 use talia_native_client::navigate::{self, Found, Hit, Start};
 use talia_native_client::requests::Reply;
 use talia_native_client::thread::{Item, Kind, Older};
 use talia_native_client::time::Millis;
 
+use super::forks::Chat;
+use super::linked::Read;
 use super::pill::About;
+use super::right::Surface;
 use super::*;
 use crate::group_box::{Top, top_of};
+use crate::line_stays::{Had, Spot};
+use crate::linked_view::timeline as linked_timeline;
 use crate::pill_view::{self, ROOM};
 
 /// The wake of the find field's wait.
@@ -507,6 +513,8 @@ impl Main {
         let other_width = (at.viewport[0] - width).abs() > 0.5;
         let lower = height - at.viewport[1] > 0.5;
         // By a line of the message field the rows glide.
+        // What glides to its end gets there in a lower window too.
+        let lower = lower && !self.glides_to_end();
         let lost = (other_width && gap > 1.0 && gap > was) || (lower && gap > NEAR_END);
         if lost {
             self.follows_end();
@@ -602,7 +610,8 @@ impl Main {
         let at = self.navigate.rested.as_ref();
         let in_it = at.is_some_and(|at| at.offset > 0.5 && at.gap < less - 0.5);
         let at_its_end = at.is_some_and(|at| (at.gap - less).abs() <= 1.0);
-        let at_end = !self.navigate.away && !self.goes_somewhere();
+        // What glides there goes on to the end of the room.
+        let at_end = !self.navigate.away && !self.goes_somewhere() && !self.glides_to_end();
         // Something else than their hand can have brought them into the room since it was lent.
         let more = self.navigate.end.lent.map_or(0.0, |lent| had - lent);
         let went_in = at.is_some_and(|at| at.offset > 0.5 && at.gap < more - 1.0);
@@ -636,6 +645,85 @@ impl Main {
             end.kept = 0.0;
         }
         end.was = Some((thread, need.max(end.kept)));
+    }
+
+    /// The conversation is on its way to where its end went with what the agent added.
+    pub(crate) fn glides_to_end(&self) -> bool {
+        self.lines.glides(self.pane(), &self.scroll_key())
+    }
+
+    /// Something else than that moves it now: where its end is out of sight the reader has left it.
+    pub(crate) fn stops_gliding(&mut self) {
+        let timeline = self.scroll_key();
+        if self.lines.stops(self.pane(), &timeline) {
+            self.sees_end(false);
+        }
+    }
+
+    /// The conversations of this pane go along with their agents ([`Lines::follow`]), if they `may`.
+    ///
+    /// [`Lines::follow`]: crate::line_stays::Lines::follow
+    pub(super) fn follow_ends(&mut self, may: bool, tx: &mut Tx) -> bool {
+        let may = may && self.is_connected();
+        let mut asks = false;
+        self.every_pane(|main| {
+            asks |= main.follow_end(may, tx);
+            asks |= main.follow_end_beside(may, tx);
+        });
+        asks
+    }
+
+    fn follow_end(&mut self, may: bool, tx: &mut Tx) -> bool {
+        if self.held().is_some() {
+            return false;
+        }
+        let Some(thread) = self.thread().filter(|thread| thread.loaded) else {
+            return false;
+        };
+        let (has, catches_up) = (Had::of(thread), thread.behind || thread.copied);
+        let state = &self.navigate;
+        let opens = state.opening || state.was_there || state.place.is_some();
+        let lent = state.end.lent.is_some() || state.end.is_left();
+        let may = may
+            && !(catches_up || opens || lent || state.away || state.scroll.is_some())
+            && self.sync_words().is_none();
+        let spot = Spot {
+            pane: self.pane(),
+            timeline: self.scroll_key(),
+            thread: self.thread_id().unwrap_or_default().to_owned(),
+            place: None,
+        };
+        self.lines.follow(tx, &spot, has, may)
+    }
+
+    /// The same for the side chat, or the thread of another machine, that it shows.
+    fn follow_end_beside(&mut self, may: bool, tx: &mut Tx) -> bool {
+        let place = Some(self.place().to_owned());
+        let (view, timeline, thread) = if let Some(side) = self.side_shown() {
+            let view = self.side_chat(side).and_then(Chat::view);
+            let timeline = crate::forks_view::side_timeline(self, side);
+            (view, timeline, side.to_owned())
+        } else if let Some(Surface::Linked {
+            machine, thread, ..
+        }) = self.surface()
+        {
+            let view = self.linked(machine, thread).and_then(Read::view);
+            let prefix = linked::prefix(machine, thread);
+            (view, linked_timeline(&prefix), prefix)
+        } else {
+            return false;
+        };
+        let Some(view) = view.filter(|view| view.loaded) else {
+            return false;
+        };
+        let (has, may) = (Had::of(view), may && !view.behind && !view.copied);
+        let spot = Spot {
+            pane: self.pane(),
+            timeline,
+            thread,
+            place,
+        };
+        self.lines.follow(tx, &spot, has, may)
     }
 
     /// It goes to its end, and follows that from now on.
@@ -808,7 +896,8 @@ impl Main {
             return None;
         }
         let thread = self.thread_id()?.to_owned();
-        if at.max[1] - at.offset[1] - state.end.lent_more() <= NEAR_END {
+        let near = at.max[1] - at.offset[1] - state.end.lent_more() <= NEAR_END;
+        if near || (!by_hand && self.glides_to_end()) {
             self.readings.forget(&thread);
             return None;
         }

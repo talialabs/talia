@@ -2088,6 +2088,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         app.each_on_window(|app| { app.main_mut() }.is_some_and(Main::drop_unseen_questions));
     changed |= app.next_change().is_some_and(|due| due <= now);
     news::tick(app, tx);
+    news::follow_ends(app, tx.clock(), tx);
     changed |= low_limits::tick(app, now, tx);
     // After whatever changed: it looks for itself whether there is something to write.
     changed |= app.each_on_window(|app| {

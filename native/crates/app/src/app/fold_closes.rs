@@ -168,7 +168,9 @@ impl Main {
         let Some(closing) = &self.work_closes else {
             return 0;
         };
-        closing.measure(&self.pane_key(), drawing, !self.navigate.away, !still);
+        // What glides to its end is not there yet: it stands where it was, and comes after.
+        let at_end = !self.navigate.away && !self.glides_to_end();
+        closing.measure(&self.pane_key(), drawing, at_end, !still);
         closing.way.borrow().version
     }
 

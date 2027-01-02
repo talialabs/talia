@@ -353,6 +353,15 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
             let left = by_hand && { app.main_with_mut(pane) }
                 .and_then(|main| main.in_pane(pane, |main| main.leaves_lent(&at, tx)))
                 .unwrap_or(false);
+            // A hand takes it from a glide, which was as good as the end until then.
+            let left = left
+                || by_hand && { app.main_with_mut(pane) }.is_some_and(|main| {
+                    main.in_pane(pane, |main| {
+                        let glided = main.glides_to_end();
+                        glided && main.sees_end(at.max[1] - at.offset[1] <= 1.0)
+                    })
+                    .unwrap_or(false)
+                });
             let filled = { app.main_with_mut(pane) }
                 .and_then(|main| main.in_pane(pane, |main| main.fills_room(&at, tx)))
                 .unwrap_or(false);

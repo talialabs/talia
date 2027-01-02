@@ -1327,6 +1327,9 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         })
         .on_pointer_move_local(|app: &mut App, at: PointerEvent, tx: &mut Tx| {
             app.pointer.moved([at.window_x, at.window_y]);
+            if !at.pressing {
+                app.pointer.up();
+            }
             app.pointer_at(&at, tx);
             let list = app
                 .low_limit_room
@@ -1338,6 +1341,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .on_window_focus(|app: &mut App, focused, tx: &mut Tx| {
             app.window_focus(focused);
             if !focused {
+                app.pointer.up();
                 app.button_up(tx);
                 if let Some(main) = app.main_mut() {
                     main.leave_selection();

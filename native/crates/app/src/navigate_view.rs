@@ -97,6 +97,9 @@ fn show_in(main: &mut Main, side: Option<&str>, tx: &mut Tx) {
     };
     // A hit that is in sight already moves nothing, and what a side chat shows goes along to another
     // pane. Where it does move, it is noted anew.
+    if side.is_none() {
+        main.stops_gliding();
+    }
     if side.is_none() || !matches!(scroll, Scroll::Hit(_)) {
         main.lines.leave(main.pane(), scroll == Scroll::End);
     }
@@ -190,7 +193,9 @@ pub fn laid_out(app: &mut App, [_, _, width, height]: [f32; 4]) {
 
 /// Whether the conversation shows its end. Like [`seen`], this is not heard in a pane by itself.
 pub fn at_end(app: &mut App, pane: PaneId, at_end: bool) -> bool {
-    in_pane(app, pane, |main| main.sees_end(at_end))
+    in_pane(app, pane, |main| {
+        (at_end || !main.glides_to_end()) && main.sees_end(at_end)
+    })
 }
 
 /// The rows in sight.
@@ -201,7 +206,8 @@ pub fn seen(app: &mut App, pane: PaneId, rows: rune::VisibleRows) -> bool {
 /// The same two of a side chat. Nothing it draws goes by them.
 pub(crate) fn side_at_end(app: &mut App, pane: PaneId, thread: &str, at_end: bool) -> bool {
     in_pane(app, pane, |main| {
-        main.side_sees(thread, None, Some(!at_end));
+        let glides = main.lines.glides(pane, &side_timeline(main, thread));
+        main.side_sees(thread, None, Some(!at_end && !glides));
         false
     })
 }
