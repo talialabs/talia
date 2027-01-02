@@ -7748,6 +7748,9 @@ Side chats and the panes of subagents and linked threads fold as the setting say
   is known; in a place too small for words there is a sign, and the words are its name and its help (`late::in_box`). One that was lost
   with the connection says nothing but that it loads when the connection is back. An image from the web does not wait for the connection
   to the server: it is got without it. What is said of a file never has its whole address, which can hold a key to it.
+- When an image's "Retry" goes, the keyboard is on the image, or on the box that says why it is not there (`viewer::TRIED`, a key only the
+  one tried last has); in the large view on the picture or on "Close". A linked thread says "earlier turns", as its button does. The
+  button of a diff is named by its file, as an approval can have several.
 - The task list's row names the step under way, or the next one: "Tasks 1/3 · Fill the oil".
 - A command is shown without its shell (`inline_scripts::wrapped`: `bash -lc '…'` and the like). The
   wrappers of `cmd` and PowerShell are left as they are.

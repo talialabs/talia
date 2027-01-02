@@ -16,6 +16,7 @@ use crate::app::linked::Read;
 use crate::app::notices::Notice;
 use crate::app::{App, Aside, Main};
 use crate::events_view;
+use crate::late::What;
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
 use crate::tables;
@@ -214,9 +215,16 @@ fn earlier(shown: &Shown, read: &Read, older: Older) -> El {
     let (machine, thread) = (machine.to_owned(), thread.to_owned());
     let stand = rows::older_stand(read.view(), shown.links.is_away());
     let words = ["Load earlier turns", "Loading earlier turns…"];
-    rows::earlier(shown.look, older, &stand, words, move |main| {
-        main.load_older_linked(&machine, &thread);
-    })
+    rows::earlier(
+        shown.look,
+        What::EarlierTurns,
+        older,
+        &stand,
+        words,
+        move |main| {
+            main.load_older_linked(&machine, &thread);
+        },
+    )
 }
 
 /// Markdown as the thread's own answers have it, without what reads or opens files.

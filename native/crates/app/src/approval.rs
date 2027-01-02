@@ -503,7 +503,7 @@ fn diffs(approval: &Approval, drawn: &Drawn, copies: &mut Vec<Copy>) -> El {
                 Some(detail) if !detail.diff().is_empty() => {
                     file_diff(look, index, detail.diff(), copies)
                 }
-                detail => missing(drawn, &file.item, detail).unwrap_or_else(|| {
+                detail => missing(drawn, file, detail).unwrap_or_else(|| {
                     let words = match detail.map(|detail| &detail.fetch) {
                         Some(Fetch::Ready | Fetch::Gone) => "Diff is unavailable.",
                         _ => "Loading diff…",
@@ -533,15 +533,15 @@ fn diffs(approval: &Approval, drawn: &Drawn, copies: &mut Vec<Copy>) -> El {
 }
 
 /// Why this diff did not come, with "Retry".
-fn missing(drawn: &Drawn, item: &str, detail: Option<&Detail>) -> Option<El> {
+fn missing(drawn: &Drawn, file: &File, detail: Option<&Detail>) -> Option<El> {
     let child = drawn.aside.child.as_ref().map(|child| child.thread.clone());
     let beside = drawn.beside.map(str::to_owned);
-    let (of, near, step) = (child.clone(), beside.clone(), item.to_owned());
+    let (of, near, step) = (child.clone(), beside.clone(), file.item.clone());
     let press = move |main: &mut Main| match &of {
         Some(thread) => main.retry_child_step(thread, &step),
         None => main.retry_detail(near.as_deref(), &step),
     };
-    let step = item.to_owned();
+    let step = file.item.clone();
     // What opened the diff stays.
     let goes = move |main: &Main, tx: &mut Tx| {
         let stays = match &child {
@@ -553,7 +553,8 @@ fn missing(drawn: &Drawn, item: &str, detail: Option<&Detail>) -> Option<El> {
         }
     };
     let away = drawn.aside.away;
-    late::said_with(drawn.look, What::Diff, detail, away, press, goes)
+    let what = What::Diff(&path(&file.path));
+    late::said_with(drawn.look, what, detail, away, press, goes)
 }
 
 /// One file's diff: all of it, or of a very long one its beginning and its end.

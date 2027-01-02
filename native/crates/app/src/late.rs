@@ -10,6 +10,7 @@ use talia_native_client::readable_error;
 use talia_native_client::unloaded::Unloaded;
 use talia_native_parts::Paint;
 
+use crate::app::viewer::TRIED;
 use crate::app::{App, Main};
 use crate::look::{Look, TINY};
 use crate::{icons, pane_view, pressed_words, rows};
@@ -19,8 +20,11 @@ use crate::{icons, pane_view, pressed_words, rows};
 pub(crate) enum What<'a> {
     Thought,
     Output,
-    Diff,
+    /// Of the file that is named over it.
+    Diff(&'a str),
     Earlier,
+    /// Of a linked thread, which names its pages so.
+    EarlierTurns,
     /// By the words that stand for it, or its file's name; may be empty.
     Image(&'a str),
 }
@@ -30,8 +34,9 @@ impl What<'_> {
         match self {
             Self::Thought => "the rest of this thought".into(),
             Self::Output => "output".into(),
-            Self::Diff => "this diff".into(),
+            Self::Diff(_) => "this diff".into(),
             Self::Earlier => "earlier messages".into(),
+            Self::EarlierTurns => "earlier turns".into(),
             Self::Image(alt) => match alt.trim() {
                 "" => "this image".into(),
                 alt => format!("the image “{alt}”").into(),
@@ -39,12 +44,21 @@ impl What<'_> {
         }
     }
 
+    /// For its button, which a screen reader has without what stands around it.
+    fn of_button(self) -> Cow<'static, str> {
+        match self {
+            Self::Diff(path) => format!("the diff of {path}").into(),
+            other => other.name(),
+        }
+    }
+
     fn comes(self) -> Cow<'static, str> {
         match self {
             Self::Thought => "The rest of this thought loads".into(),
             Self::Output => "The output loads".into(),
-            Self::Diff => "The diff loads".into(),
+            Self::Diff(_) => "The diff loads".into(),
             Self::Earlier => "Earlier messages load".into(),
+            Self::EarlierTurns => "Earlier turns load".into(),
             Self::Image(alt) => match alt.trim() {
                 "" => "The image loads".into(),
                 alt => format!("The image “{alt}” loads").into(),
@@ -200,8 +214,8 @@ pub(crate) fn retry(
         .key("late-retry")
         .shrink_by(0.0)
         .label(match asked {
-            true => format!("Loading {} again", what.name()),
-            false => format!("Retry loading {}", what.name()),
+            true => format!("Loading {} again", what.of_button()),
+            false => format!("Retry loading {}", what.of_button()),
         })
         .press_on_return()
         .on_press(move |app: &mut App, tx: &mut Tx| {
@@ -210,6 +224,24 @@ pub(crate) fn retry(
                 press(main);
             }
         })
+}
+
+/// The same for the picture under `key`. Once it goes the keyboard is on the picture as soon as that
+/// is there, or on what says why it is not.
+pub(crate) fn retry_image(paint: Paint, alt: &str, asked: bool, key: String) -> El {
+    let tried = key.clone();
+    let press = move |main: &mut Main| main.try_picture(&tried);
+    retry(paint, What::Image(alt), asked, press).on_focus_change(
+        move |app: &mut App, has: bool, tx: &mut Tx| {
+            if let Some(main) = app.main()
+                && !has
+                && tx.focused().is_none()
+                && !main.offers_picture(&key)
+            {
+                pane_view::focus_when_shown(main, tx, TRIED, true);
+            }
+        },
+    )
 }
 
 /// A box of at least this size has room for all that is said, a smaller one for a sign and "Retry":

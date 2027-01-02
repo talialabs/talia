@@ -230,10 +230,16 @@ pub(crate) fn pulled_tuned(
         });
     let mut markdown = styled(tune(markdown, marked), lined.as_ref().map(|_| room));
     if let Some(lined) = lined {
-        markdown = lined.drawn(markdown, of(""), move |one, image, size| {
-            let link = { one.link.clone() }.filter(|link| !pull_media::itself(link, &one.source));
-            pressed(lined::sized(image, size), of(&one.source), &one.alt, link)
-        });
+        markdown = lined.drawn(
+            markdown,
+            of(""),
+            |_| false,
+            move |one, image, size| {
+                let link =
+                    { one.link.clone() }.filter(|link| !pull_media::itself(link, &one.source));
+                pressed(lined::sized(image, size), of(&one.source), &one.alt, link)
+            },
+        );
     }
     let unknown = pull_media::unknown(words);
     let mut shown = built(look, markdown);

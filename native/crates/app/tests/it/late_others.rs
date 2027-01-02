@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::late_others_scenes::refuse;
 use talia_native::scenes;
+use talia_native::viewer_scenes::serve;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
@@ -15,7 +16,9 @@ use crate::{scene, scene_in, settle};
 
 const WHY: &str = "The disk of the server does not answer.";
 const DIFF: &str = "Couldn't load this diff: The database is locked";
-const RETRY_DIFF: &str = "Retry loading this diff";
+const RETRY_DIFF: &str = "Retry loading the diff of src/signal.rs";
+/// The change of another thread ([`change`]).
+const RETRY_LAMP: &str = "Retry loading the diff of src/lamp.rs";
 
 fn with_words(runtime: &Runtime<App>, words: &str) -> Option<ElementInfo> {
     let mut all = runtime.elements().into_iter();
@@ -166,6 +169,46 @@ fn an_image_that_failed_is_asked_for_by_the_next_connection() {
     assert_eq!(files(&runtime, "harbour.png"), before + 1);
 }
 
+/// Its address came, and with it how the file stands, but the file did not.
+#[test]
+fn an_image_whose_file_failed_is_asked_for_by_the_next_connection_too() {
+    let mut runtime = scene("late-images-away");
+    comes_back(&mut runtime);
+    let harbour = |action: &Action| match action {
+        Action::Call { number, call }
+            if (call.payload["resource"]["path"].as_str())
+                .is_some_and(|path| path.ends_with("harbour.png")) =>
+        {
+            Some(*number)
+        }
+        _ => None,
+    };
+    let number = { actions(&runtime).iter().rev() }.find_map(harbour);
+    let address = json!({"relativeUrl": "/api/assets/t/harbour.png", "fileRevision": "first"});
+    answer(&mut runtime, number.expect("asked"), Ok(address));
+    let number = { actions(&runtime).iter().rev() }.find_map(|action| match action {
+        Action::Fetch { number, .. } => Some(*number),
+        _ => None,
+    });
+    let (number, file) = (
+        number.expect("fetched"),
+        Err(Refusal {
+            tag: String::new(),
+            text: WHY.to_owned(),
+        }),
+    );
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Fetched { number, file });
+    });
+    settle(&mut runtime);
+    assert!(labelled(&runtime, &retry("The harbour")).is_some());
+    let before = files(&runtime, "harbour.png");
+    breaks(&mut runtime);
+    comes_back(&mut runtime);
+    assert_eq!(files(&runtime, "harbour.png"), before + 1);
+}
+
 /// What stands under an image stays where it is while that is tried again.
 #[test]
 fn nothing_moves_while_an_image_is_tried_again() {
@@ -186,6 +229,81 @@ fn nothing_moves_while_an_image_is_tried_again() {
     }
 }
 
+/// Where the keyboard is: its path.
+fn held(runtime: &Runtime<App>) -> String {
+    let mut all = runtime.elements().into_iter();
+    all.find(|one| one.focused)
+        .map_or_else(String::new, |one| one.path)
+}
+
+/// With the keyboard on the "Retry" of `image`, pressed.
+fn tried(scene: &str, image: &str) -> Runtime<App> {
+    let mut runtime = scene_in(scene, (1360.0, 2000.0), || scenes::NOW);
+    runtime.focus_by_role("button", &retry(image));
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert!(held(&runtime).ends_with("/late-retry"), "{image}");
+    runtime
+}
+
+/// What was asked for is there. A picture is decoded on a thread of its own.
+fn comes(runtime: &mut Runtime<App>, there: impl Fn(&Runtime<App>) -> bool) {
+    runtime.update(|app, _| serve(app.main_mut().expect("the main screen")));
+    settle(runtime);
+    let start = std::time::Instant::now();
+    while !there(runtime) {
+        assert!(start.elapsed().as_secs() < 20, "it does not come");
+        std::thread::yield_now();
+        runtime.update(|_, _| ());
+        settle(runtime);
+    }
+}
+
+const IMAGES: [(&str, &str); 7] = [
+    ("late-images", "The two curves"),
+    ("late-images", "After"),
+    ("late-images", "a lamp"),
+    ("late-images", "The harbour"),
+    ("late-tiles", "chart.png"),
+    ("late-tiles", "south.png"),
+    ("late-tiles", "before.png"),
+];
+
+/// "Retry" goes when the image is there, and the keyboard is on the image then.
+#[test]
+fn an_image_that_comes_has_the_keyboard_of_its_retry() {
+    for (scene, image) in IMAGES
+        .into_iter()
+        .filter(|(scene, _)| *scene == "late-images")
+    {
+        let mut runtime = tried(scene, image);
+        comes(&mut runtime, |runtime| {
+            labelled(runtime, &retry(image)).is_none() && held(runtime).ends_with("picture-tried")
+        });
+        runtime.key(KeyEvent::from(Key::Enter));
+        settle(&mut runtime);
+        assert!(runtime.find("preview").is_some(), "{image} is not opened");
+    }
+}
+
+/// And on what says why, when it is gone for good or the connection is.
+#[test]
+fn what_is_left_of_an_image_has_the_keyboard_of_its_retry() {
+    for (scene, image) in IMAGES {
+        let mut runtime = tried(scene, image);
+        refused(&mut runtime, "AssetWorkspaceAssetNotFoundError", "It went.");
+        assert!(labelled(&runtime, &retry(image)).is_none(), "{image}");
+        assert!(held(&runtime).ends_with("picture-tried"), "{image}");
+
+        let mut runtime = tried(scene, image);
+        refused(&mut runtime, "", WHY);
+        runtime.focus_by_role("button", &retry(image));
+        settle(&mut runtime);
+        breaks(&mut runtime);
+        assert!(held(&runtime).ends_with("picture-tried"), "{image}");
+    }
+}
+
 #[test]
 fn the_large_view_says_why_and_tries_again() {
     let mut runtime = scene("late-viewer");
@@ -201,8 +319,11 @@ fn the_large_view_says_why_and_tries_again() {
     runtime.click(&button(&runtime).expect("Retry"));
     settle(&mut runtime);
     assert_eq!(files(&runtime, "curves.png"), before + 1);
+    runtime.update(|_, tx| tx.focus_when_shown_in("preview", "late-retry", true));
+    settle(&mut runtime);
     refused(&mut runtime, "AssetWorkspaceAssetNotFoundError", "It went.");
     assert!(button(&runtime).is_none());
+    assert!(held(&runtime).contains("/preview/"), "not behind it");
 }
 
 #[test]
@@ -248,6 +369,11 @@ fn the_diff_of_an_approval_says_why_and_is_tried_again() {
     assert_eq!(opened(&runtime), before + 1);
     runtime.focus_by_role("button", RETRY_DIFF);
     runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(opened(&runtime), before + 2);
+    // The other file's diff has one of its own, which says so.
+    let other = labelled(&runtime, "Retry loading the diff of tests/flicker.rs").expect("Retry");
+    runtime.click(&other.path);
     settle(&mut runtime);
     assert_eq!(opened(&runtime), before + 2);
 
@@ -299,7 +425,7 @@ fn change() -> ([Value; 2], Value) {
         of_call(
             "aside-change",
             "file_change",
-            json!({"fileName": "src/lamp.rs", "operation": "update", "additions": 2,
+            json!({"fileName": "src/lamp.rs", "operation": "edit", "additions": 2,
                 "deletions": 1}),
         ),
         of_call(
@@ -328,13 +454,13 @@ fn of_another_thread(mut runtime: Runtime<App>, thread: &str) {
     answer(&mut runtime, asked[0], locked());
     assert!(with_words(&runtime, DIFF).is_some());
 
-    let button = labelled(&runtime, RETRY_DIFF).expect("Retry");
+    let button = labelled(&runtime, RETRY_LAMP).expect("Retry");
     runtime.click(&button.path);
     settle(&mut runtime);
     let asked = steps(&runtime, thread);
     assert_eq!(asked.len(), 2);
     assert!(with_words(&runtime, DIFF).is_some(), "until the answer");
-    let button = labelled(&runtime, "Loading this diff again").expect("Retrying");
+    let button = labelled(&runtime, "Loading the diff of src/lamp.rs again").expect("Retrying");
     runtime.click(&button.path);
     settle(&mut runtime);
     assert_eq!(steps(&runtime, thread).len(), 2);

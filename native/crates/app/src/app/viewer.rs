@@ -196,6 +196,10 @@ pub(super) enum Missed {
     Said,
 }
 
+/// The key of the picture that was tried again last, and of what stands for it: the keyboard goes
+/// there from its "Retry". Others of a message have one key for all.
+pub(crate) const TRIED: &str = "picture-tried";
+
 /// What came is no picture, or one that nothing here can draw.
 const UNREADABLE: &str = "The file cannot be shown as an image.";
 
@@ -216,6 +220,8 @@ pub struct Seen {
     lost: HashMap<String, Lost>,
     /// Those that were asked for once more by themselves since the connection was last there again.
     once: HashSet<String>,
+    /// The one whose "Retry" was pressed last: what stands in its place is [`TRIED`].
+    tried: Option<String>,
     /// What was asked for, by the key it is kept under, but for those of sent messages.
     wanted: HashMap<String, (Option<String>, Origin)>,
     /// Videos and sounds an answer names: the address the server gave, once it is there.
@@ -430,6 +436,11 @@ impl Seen {
                 *answer = Answer::Loading;
             }
         }
+    }
+
+    /// The picture under this key is the one that was tried again last.
+    pub(crate) fn tried(&self) -> Option<&str> {
+        self.tried.as_deref()
     }
 
     /// It can be shown after all.
@@ -1370,6 +1381,19 @@ impl Main {
         Missed::Said
     }
 
+    /// "Retry" in the place of the picture under `key`.
+    pub(crate) fn try_picture(&mut self, key: &str) {
+        self.seen.tried = Some(key.to_owned());
+        self.seen.version += 1;
+        self.retry_picture(key);
+    }
+
+    /// Whether the place of the picture under `key` has "Retry" now.
+    pub(crate) fn offers_picture(&self, key: &str) -> bool {
+        let stand = self.picture_stand(key);
+        !stand.away && stand.why.is_some_and(|why| why.again)
+    }
+
     /// Asks for the picture under `key` once more.
     pub(crate) fn retry_picture(&mut self, key: &str) {
         if let Some(id) = key.strip_prefix(ATTACHED) {
@@ -1443,11 +1467,15 @@ impl Main {
             }
         }
         let mut stale = Vec::new();
-        for (key, written) in &mut self.seen.files {
+        let Seen { files, lost, .. } = &mut self.seen;
+        for (key, written) in files {
             let Some(mark) = marks.get(&written.beside) else {
                 continue;
             };
-            if *mark != written.mark || (again && written.revision.is_none()) {
+            // Of one that was here, or whose address was, the state is known, and it can still have
+            // failed since.
+            let failed = { lost.get(key) }.is_some_and(|lost| lost.why.again);
+            if *mark != written.mark || (again && (failed || written.revision.is_none())) {
                 written.mark.clone_from(mark);
                 stale.push(key.clone());
             }
@@ -1663,6 +1691,7 @@ impl Main {
         self.seen.answers.clear();
         self.seen.lost.clear();
         self.seen.once.clear();
+        self.seen.tried = None;
         self.seen.wanted.clear();
         self.seen.played.clear();
         self.seen.players.clear();

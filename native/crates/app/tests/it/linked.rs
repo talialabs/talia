@@ -269,10 +269,10 @@ fn earlier_turns_that_do_not_come_say_why_and_are_asked_for_by_a_press() {
     };
     let (number, answer) = (asked[asked.len() - 1].0, Err(refusal));
     heard(&mut runtime, Event::Answered { number, answer });
-    let why = "Couldn't load earlier messages: Tide refused the read. Link it again.";
+    let why = "Couldn't load earlier turns: Tide refused the read. Link it again.";
     assert!(says(&runtime, why));
     assert_eq!(calls(&runtime, method).len(), asked.len(), "not by itself");
-    let retry = named(&runtime, "Retry loading earlier messages");
+    let retry = named(&runtime, "Retry loading earlier turns");
     press(&mut runtime, &retry);
     assert_eq!(calls(&runtime, method).len(), asked.len() + 1);
     assert!(says(&runtime, why), "until the answer");

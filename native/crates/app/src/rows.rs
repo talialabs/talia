@@ -115,7 +115,7 @@ pub fn view(row: &Row, shown: &Shown) -> El {
         Row::Older(older) => {
             let stand = older_stand(shown.links.thread(), shown.links.is_away());
             let words = ["Load earlier messages", "Loading earlier messages…"];
-            earlier(look, *older, &stand, words, |main| {
+            earlier(look, What::Earlier, *older, &stand, words, |main| {
                 main.load_older();
             })
         }
@@ -341,12 +341,12 @@ fn working(
 /// asked for on the next one while this row is in sight.
 pub(crate) fn earlier(
     look: &Look,
+    what: What<'static>,
     older: Older,
     stand: &Stand,
     words: [&'static str; 2],
     load: impl Fn(&mut Main) + 'static,
 ) -> El {
-    let what = What::Earlier;
     let told = late::told(what, stand);
     let button = match &told {
         Some(told) => told
@@ -359,6 +359,7 @@ pub(crate) fn earlier(
                 _ => more,
             };
             let button = pressed_words::act(words)
+                .busy(older == Older::Loading)
                 .build(look.paint())
                 .press_on_return()
                 .on_press(move |app: &mut App| {

@@ -98,7 +98,7 @@ fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
                         None => bar(main, open).w(wide),
                     })
                     .children(snap_shot(look, main, open).map(|said| said.w(wide)))
-                    .children(unreached(look, main, open).map(|said| said.w(wide)))
+                    .children(unreached(main, open).map(|said| said.w(wide)))
                     .child(match (&open.drawing, drawn) {
                         (Some(drawing), Some(drawn)) => col()
                             .key("drawing-stage")
@@ -163,7 +163,7 @@ fn snap_shot(look: &Look, main: &Main, open: &Open) -> Option<El> {
 }
 
 /// Said over what is here of a picture whose file could not be got now.
-fn unreached(look: &Look, main: &Main, open: &Open) -> Option<El> {
+fn unreached(main: &Main, open: &Open) -> Option<El> {
     if !open.tile().unreached() {
         return None;
     }
@@ -172,7 +172,7 @@ fn unreached(look: &Look, main: &Main, open: &Open) -> Option<El> {
         main.machine_name()
     );
     let again = pressed_words::act("Try again")
-        .build(look.paint())
+        .build(Look::new(true).paint())
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.view_again();
@@ -533,11 +533,30 @@ fn said(words: &str, room: Room) -> El {
 }
 
 /// Why the picture cannot be shown, in the words its place in the thread has.
-fn failed(look: &Look, main: &Main, open: &Open, room: Room) -> El {
+fn failed(main: &Main, open: &Open, room: Room) -> El {
     let what = What::Image(&open.entry().name);
+    // It stands on black whatever the theme is.
+    let dark = Look::new(true);
     let told = { main.viewed_stand() }.and_then(|stand| late::told(what, &stand));
     let (words, retry) = told.map_or_else(Default::default, |told| (told.words, told.retry));
-    let retry = retry.map(|asked| late::retry(look.paint(), what, asked, Main::view_again));
+    let retry = retry.map(|asked| {
+        late::retry(dark.paint(), what, asked, Main::view_again).on_focus_change(
+            |app: &mut App, has: bool, tx: &mut Tx| {
+                let Some(main) = app.main().filter(|_| !has && tx.focused().is_none()) else {
+                    return;
+                };
+                match main.viewed_stand() {
+                    // The picture, as soon as it is there.
+                    None => tx.focus_when_shown_in("preview", AREA, true),
+                    Some(stand) => {
+                        if stand.away || stand.why.is_some_and(|why| !why.again) {
+                            tx.focus_when_shown_in("preview", "close-preview", true);
+                        }
+                    }
+                }
+            },
+        )
+    });
     said(&words, room).gap(12.0).children(retry).role("alert")
 }
 
@@ -567,7 +586,7 @@ fn stage(look: &Look, main: &Main, open: &Open, drawn: Option<Drawn>, room: Room
                 .clip_rounded(values::CARD)
                 .child(area)
         }
-        _ if tile.failed() => failed(look, main, open, room),
+        _ if tile.failed() => failed(main, open, room),
         _ => match main.viewed_meanwhile() {
             // As large as the file will be, which takes its place.
             Some((pixels, own)) => {

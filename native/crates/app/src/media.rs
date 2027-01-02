@@ -22,7 +22,7 @@ use talia_native_parts::button::{IconButton, Square, Variant};
 
 use crate::app::conversation::{Loaded, Picture};
 use crate::app::notices::Notice;
-use crate::app::viewer::{self, Origin};
+use crate::app::viewer::{self, Origin, TRIED};
 use crate::app::{App, Main, PaneId};
 use crate::icons;
 use crate::late::{self, Stand, Told, What};
@@ -192,13 +192,15 @@ fn lone(look: &Look, one: &Attached, loaded: Option<&Loaded>, main: &Main) -> El
             let high = height.min(LONE_HEIGHT);
             ((high * width / height).max(LONE_SIDE.min(width)), high)
         });
-        let waiting = waiting(look, one, main, size).key(format!("picture-room:{}", one.id));
+        let waiting = waiting(look, one, main, size);
+        let own = format!("picture-room:{}", one.id);
+        let waiting = waiting.key(key_of(main, &viewer::attached_key(&one.id), own));
         return match shape {
             Some(shape) => room(waiting, shape),
             None => waiting.size(WIDTH, LONE_HEIGHT).radius(RADIUS),
         };
     };
-    let shown = room(pressed(one, stands(el())), picture.natural)
+    let shown = room(pressed(one, main, stands(el())), picture.natural)
         .border(1.0, look.line)
         .pixels_fit(picture.pixels(), SurfaceFit::Fit);
     copyable(shown, one, picture)
@@ -208,11 +210,17 @@ fn lone(look: &Look, one: &Attached, loaded: Option<&Loaded>, main: &Main) -> El
 fn shared(look: &Look, many: &[&Attached], loaded: &HashMap<String, Loaded>, main: &Main) -> El {
     let tile = |one: &Attached, (wide, high): (f32, f32)| match loaded.get(&one.id) {
         Some(Loaded::Ready(picture)) => {
-            let shown = pressed(one, stands(el()));
+            let shown = pressed(one, main, stands(el()));
             let shown = shown.pixels_fit(picture.pixels(), SurfaceFit::Fill);
             copyable(shown, one, picture).size(wide, high)
         }
-        _ => waiting(look, one, main, (wide, high)).size(wide, high),
+        _ => {
+            let waiting = waiting(look, one, main, (wide, high)).size(wide, high);
+            match main.seen().tried() == Some(viewer::attached_key(&one.id).as_str()) {
+                true => waiting.key(TRIED),
+                false => waiting,
+            }
+        }
     };
     let half = (WIDTH - 1.0) / 2.0;
     let line = |height: f32| row().h(height).gap(1.0);
@@ -265,13 +273,13 @@ fn missing(
     let Some(told) = late::told(what, &main.picture_stand(key)) else {
         return (place, false);
     };
-    let again = told.retry.map(|asked| {
-        let key = key.to_owned();
-        late::retry(look.paint(), what, asked, move |main| {
-            main.retry_picture(&key)
-        })
-    });
-    (late::in_box(look, place, size, &told, again), true)
+    let again = told
+        .retry
+        .map(|asked| late::retry_image(look.paint(), name, asked, key.to_owned()));
+    // For the keyboard, which was on "Retry".
+    let holds = told.retry.is_none() && main.seen().tried() == Some(key);
+    let shown = late::in_box(look, place, size, &told, again);
+    (if holds { shown.focusable(true) } else { shown }, true)
 }
 
 /// Its right-click menu, with "Copy Image".
@@ -353,6 +361,8 @@ struct Of<'a> {
     alt: &'a str,
     item: &'a str,
     beside: Option<&'a str>,
+    /// Its "Retry" was pressed last ([`TRIED`]).
+    tried: bool,
 }
 
 /// The colours of what stands for a picture.
@@ -388,9 +398,7 @@ impl Bare {
         let sign = icon(&icons::WARNING, 14.0).color(ink).shrink_by(0.0);
         let again = told.retry.zip(kept).map(|(asked, kept)| {
             let key = viewer::kept(of.beside, of.source);
-            late::retry(kept.paint(), What::Image(of.alt), asked, move |main| {
-                main.retry_picture(&key);
-            })
+            late::retry_image(kept.paint(), of.alt, asked, key)
         });
         let held = match laid {
             Laid::Line => row().items_center().gap(6.0).child(sign).child(said),
@@ -398,7 +406,8 @@ impl Bare {
             Laid::Middle => col().items_center().gap(EDGE).child(sign).child(said),
         };
         stands(room)
-            .key("gone")
+            .key(if of.tried { TRIED } else { "gone" })
+            .focusable(of.tried && told.retry.is_none())
             .role("group")
             .label(told.words.as_str())
             .fill(self.fill)
@@ -533,6 +542,10 @@ pub fn inline(
     let kept = (lacks || !players.is_empty()).then(|| Kept::of(look.paint()));
     let item = item.to_owned();
     let beside = beside.map(str::to_owned);
+    let (tried, tried_beside) = (seen.tried().map(str::to_owned), beside.clone());
+    let is_tried = move |source: &str| {
+        tried.is_some() && tried == Some(viewer::kept(tried_beside.as_deref(), source))
+    };
     let (pane, across) = (main.pane(), seen.room(beside.as_deref(), &item));
     markdown
         .images(move |source| ready.get(source).cloned())
@@ -581,6 +594,7 @@ pub fn inline(
                         alt: frame.alt,
                         item: &item,
                         beside: beside.as_deref(),
+                        tried: is_tried(frame.src),
                     };
                     if let Some(told) = late::told(What::Image(frame.alt), stand) {
                         // All of it is read, also in the room of a low picture.
@@ -603,7 +617,11 @@ pub fn inline(
             }
             let [width, height] = frame.image.size().unwrap_or([1, 1]);
             let shown = shown.max_w(inline_width(sides((width, height))));
-            opening(shown, frame.src, frame.alt, &item, beside.as_deref())
+            let shown = opening(shown, frame.src, frame.alt, &item, beside.as_deref());
+            match is_tried(frame.src) {
+                true => shown.key(TRIED),
+                false => shown,
+            }
         })
 }
 
@@ -631,6 +649,14 @@ fn opening(shown: El, source: &str, alt: &str, item: &str, beside: Option<&str>)
                 main.open_picture_of(beside.as_deref(), &origin);
             }
         })
+}
+
+/// The key of what stands for the picture under `key`: [`TRIED`] or `own`.
+fn key_of(main: &Main, key: &str, own: String) -> String {
+    match main.seen().tried() == Some(key) {
+        true => TRIED.to_owned(),
+        false => own,
+    }
 }
 
 /// How high a tool's picture is in its open row (`10rem`), and as wide at most.
@@ -684,7 +710,7 @@ pub fn of_tool(
         let menu = menu_of(beside, origin.clone(), name.clone(), false);
         let beside = beside.map(str::to_owned);
         let (shown, told) = looked(look, &key, &name, main);
-        let shown = shown.key(format!("tool-picture-{index}"));
+        let shown = shown.key(key_of(main, &key, format!("tool-picture-{index}")));
         if told {
             return shown.on_secondary_press(menu);
         }
@@ -756,7 +782,7 @@ pub fn strip(look: &Look, pictures: &[Looked], main: &Main, beside: Option<&str>
         };
         let key = viewer::kept(beside, &viewer::tool_key(&origin));
         let (shown, told) = looked(look, &key, &name, main);
-        let shown = shown.key(format!("viewed-picture-{index}"));
+        let shown = shown.key(key_of(main, &key, format!("viewed-picture-{index}")));
         if picture.pending {
             return shown;
         }
@@ -901,9 +927,10 @@ pub(crate) fn opens(
 }
 
 /// Opens the picture over the window.
-fn pressed(one: &Attached, box_: El) -> El {
+fn pressed(one: &Attached, main: &Main, box_: El) -> El {
     let id = one.id.clone();
-    box_.key(format!("picture:{}", one.id))
+    let own = format!("picture:{}", one.id);
+    box_.key(key_of(main, &viewer::attached_key(&one.id), own))
         .role("button")
         .focusable(true)
         .label(format!("Preview {}", one.name))

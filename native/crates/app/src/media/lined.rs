@@ -19,6 +19,8 @@ const SIGN: (f32, f32) = (240.0, 48.0);
 const CELL: (f32, f32) = (96.0, 360.0);
 /// A box of one that cannot be had which is narrower has "Retry" under its words, and no sign.
 const NARROW: f32 = 280.0;
+/// How much of a narrow thread such a box takes in a cell.
+const IN_TABLE: f32 = 0.55;
 /// What a cell keeps beside it.
 const CELL_PADDING: f32 = 24.0;
 
@@ -52,6 +54,12 @@ pub(crate) fn lined(
             (look.column / table.columns.max(1) as f32 - CELL_PADDING).clamp(CELL.0, CELL.1)
         });
         if let Some(told) = told_of(one, main, beside, cwd) {
+            // Unlike a picture it is there to be read and pressed: in a narrow thread it leaves
+            // room for the column before it.
+            let most = match one.table {
+                Some(_) => most.min((room * IN_TABLE).max(CELL.0)),
+                None => most,
+            };
             return Some((stand(), told_size(&told, most, most < NARROW)));
         }
         let key = viewer::kept(beside, &one.source);
@@ -139,16 +147,30 @@ impl Lined {
         let said: Vec<Told> = { self.shown.iter() }
             .filter_map(|(one, ..)| lost.get(&(one.source.clone(), one.alt.clone())).cloned())
             .collect();
-        let of = (item.clone(), beside.clone(), said, coming.clone(), inks);
-        self.drawn(markdown, of, move |one, image, size| {
+        let tried = seen.tried().map(str::to_owned);
+        let of = (
+            (item.clone(), beside.clone()),
+            (said, coming.clone(), inks, tried.clone()),
+        );
+        let near = beside.clone();
+        let is_tried = move |one: &Held| {
+            tried.is_some() && tried == Some(viewer::kept(near.as_deref(), &one.source))
+        };
+        let of_tried = is_tried.clone();
+        self.drawn(markdown, of, of_tried, move |one, image, size| {
             if size.0 <= 0.0 {
                 return stands(el()).role("status").label("Loading image");
             }
+            let is_tried = is_tried(one);
             let Some(told) = lost.get(&(one.source.clone(), one.alt.clone())) else {
                 if coming.contains(&one.source) {
                     return bare.waits(el().size(size.0, size.1).radius(4.0));
                 }
-                return picture(one, image, size, &item, beside.as_deref());
+                let shown = picture(one, image, size, &item, beside.as_deref());
+                return match is_tried {
+                    true => shown.key(TRIED),
+                    false => shown,
+                };
             };
             let room = row()
                 .size(size.0, size.1)
@@ -160,6 +182,7 @@ impl Lined {
                 alt: &one.alt,
                 item: &item,
                 beside: beside.as_deref(),
+                tried: is_tried,
             };
             // As it was measured: where all of it does not fit in one way it stands in the other.
             let laid = match told_size(told, size.0, false).1 > size.1 {
@@ -186,11 +209,13 @@ impl Lined {
         self.shown.iter().map(one).collect()
     }
 
-    /// The same, each drawn by `draw`, which gives another picture only where `of` is another.
+    /// The same, each drawn by `draw`, which gives another picture only where `of` is another, and
+    /// has given the one that `is_tried` its key.
     pub(crate) fn drawn(
         self,
         markdown: Markdown,
         of: impl Hash,
+        is_tried: impl Fn(&Held) -> bool + 'static,
         draw: impl Fn(&Held, &Image, (f32, f32)) -> El + 'static,
     ) -> Markdown {
         let key = (self.key(), of);
@@ -212,7 +237,7 @@ impl Lined {
                 };
                 let slot = InlineBox::new(size.0, size.1).align(align);
                 let mut picture = draw(one, image, *size);
-                if index > 0 {
+                if index > 0 && !is_tried(one) {
                     // Each of a text has a key of its own.
                     picture = picture.key(format!("picture-{index}"));
                 }
