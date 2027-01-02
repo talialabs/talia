@@ -15,6 +15,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::thread::{Item, Kind, ThreadView};
 
 use crate::answer_keys::stroke;
+use crate::double_press::{middle, press};
 use crate::forks::side_faults::{ASIDE, item, open_aside};
 use crate::panes::main_mut;
 use crate::requests::ANSWER;
@@ -832,8 +833,22 @@ fn with_the_notice_in(scene: &str, size: (f32, f32)) -> Runtime<App> {
     later(2.5);
     time_goes_on(&mut runtime);
     settle(&mut runtime);
-    assert!(says_away(main_of(&runtime)));
+    // What waits for an answer stands in front of the notice.
+    let main = main_of(&runtime);
+    assert_eq!(says_away(main), main.pill_ask().is_none(), "{scene}");
     runtime
+}
+
+/// A press as a hand does it, which moves nothing. `Runtime::click` brings a conversation that
+/// follows its end there first, also one whose reader was left above it.
+fn pressed_in_place(runtime: &mut Runtime<App>, key: &str, before: &Places, what: &str) {
+    let [x, y] = middle(place_of(runtime, key).unwrap_or_else(|| panic!("{what}: no {key}")));
+    runtime.pointer_move(x, y);
+    runtime.frame(FRAME);
+    runtime.pointer_down(x, y);
+    runtime.frame(FRAME);
+    runtime.pointer_up(x, y);
+    stays(runtime, before, what);
 }
 
 /// Who scrolls to the very end while the notice is there keeps the room that came with it, until
@@ -915,12 +930,13 @@ fn the_opened_notice_moves_nothing_either() {
             to_the_very_end(&mut runtime, size);
         }
         let before = places(&runtime);
-        runtime.click("pill-line");
-        stays(&mut runtime, &before, &format!("{what}: opened"));
-        runtime.click("connection-details");
-        stays(&mut runtime, &before, &format!("{what}: with details"));
-        runtime.click("pill-line");
-        stays(&mut runtime, &before, &format!("{what}: closed"));
+        for (key, then) in [
+            ("pill-line", "opened"),
+            ("connection-details", "with details"),
+            ("pill-line", "closed"),
+        ] {
+            pressed_in_place(&mut runtime, key, &before, &format!("{what}: {then}"));
+        }
         runtime.click("pill-line");
         settle(&mut runtime);
         to_the_very_end(&mut runtime, size);
@@ -939,7 +955,9 @@ fn the_way_to_the_end_leads_over_the_notice() {
     runtime.wheel(NARROW.0 / 2.0, NARROW.1 / 3.0, 600.0);
     settle(&mut runtime);
     assert!(main_of(&runtime).navigate.away);
-    runtime.click("pill-to-end");
+    // The pill has the way itself, or it stands over the pill.
+    let way = { ["pill-to-end", "to-end"].into_iter() }.find_map(|key| place_of(&runtime, key));
+    press(&mut runtime, middle(way.expect("the way to the end")));
     for _ in 0..3 {
         settle(&mut runtime);
     }
@@ -992,9 +1010,12 @@ fn an_answer_fills_the_room_of_the_notice() {
         time_goes_on(&mut runtime);
         runtime.frame(FRAME);
         let now = places(&runtime);
+        // The time stands under the last answer only.
         let gone = { before.iter() }.filter(|(path, (_, was))| {
-            now.get(*path)
-                .is_none_or(|(_, is)| (is[1] - was[1]).abs() >= 0.5)
+            let stays = now
+                .get(*path)
+                .is_some_and(|(_, is)| (is[1] - was[1]).abs() < 0.5);
+            !stays && !path.contains("/meta/")
         });
         let gone: Vec<_> = gone.collect();
         assert!(gone.is_empty(), "frame {at}: {gone:#?}");
