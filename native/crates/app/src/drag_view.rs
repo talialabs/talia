@@ -88,7 +88,7 @@ fn hears(app: &mut App, drag: &mut Drag, tx: &mut Tx, take: impl Fn(&mut Main)) 
         Phase::Up => {
             main.carry_to(drag.window_point());
             if main.drop_carried() {
-                tabs_view::focus(main, tx);
+                tabs_view::focus_moved(main, tx);
             }
         }
     }

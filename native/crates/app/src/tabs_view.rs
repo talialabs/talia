@@ -16,8 +16,8 @@ use crate::app::{App, Main};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::palette_view::keys_of;
 use crate::{
-    composer, drag_view, file_icons, file_tools_view, icons, issues_view, new_thread, pages_view,
-    pane_view, project_setup_view, strip_view, surfaces,
+    composer, drag_view, file_icons, file_tools_view, icons, issues_view, navigate_view,
+    new_thread, pages_view, pane_view, project_setup_view, strip_view, surfaces,
 };
 
 /// The list of a new tab, which has the keyboard when it opens.
@@ -39,6 +39,28 @@ pub(crate) fn act_there(app: &mut App, tx: &mut Tx, change: impl FnOnce(&mut Mai
         change(main);
         focus(main, tx);
     });
+}
+
+/// The same after windows have gone to another place. One that was searched in goes on so.
+fn move_there(app: &mut App, tx: &mut Tx, tabs: &[String], to: Where) {
+    let server = app.shown_server().to_owned();
+    app.there(&server, |main| {
+        main.move_windows(tabs, to);
+        focus_moved(main, tx);
+    });
+}
+
+/// [`focus`] for a tab that stands in another pane now: the keyboard is in the find of its side chat
+/// if it was there.
+pub(crate) fn focus_moved(main: &Main, tx: &mut Tx) {
+    focus(main, tx);
+    let searched = main.with_pane(main.keyboard_pane(), |main| {
+        main.find_of(Some(main.side_shown()?))
+            .map(|find| find.in_bar)
+    });
+    if searched.flatten() == Some(true) && !main.passes_focus() {
+        tx.focus_when_shown_in(main.keyboard_key(), navigate_view::FIELD, false);
+    }
 }
 
 /// The keyboard goes where the shown tab wants it.
@@ -130,7 +152,7 @@ fn out_of_panel(look: &Look, main: &Main) -> Option<El> {
             .ml(4.0)
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 let tab = tab.clone();
-                act_there(app, tx, |main| main.move_windows(&[tab], Where::Tabs));
+                move_there(app, tx, &[tab], Where::Tabs);
             }),
     )
 }
@@ -149,7 +171,7 @@ fn into_panel(look: &Look, tab: &str) -> El {
         .focusable(false)
         .on_press(move |app: &mut App, tx: &mut Tx| {
             let id = id.clone();
-            act_there(app, tx, |main| main.move_windows(&[id], Where::Panel));
+            move_there(app, tx, &[id], Where::Panel);
         })
 }
 
@@ -474,9 +496,7 @@ pub fn entries(main: &Main, menu: Menu) -> Menu {
             let id = tab.id.clone();
             menu = menu.item(MenuItem::new(words).on_select_tx(
                 move |app: &mut App, tx: &mut Tx| {
-                    act_there(app, tx, |main| {
-                        main.move_windows(std::slice::from_ref(&id), to)
-                    });
+                    move_there(app, tx, std::slice::from_ref(&id), to);
                 },
             ));
         }

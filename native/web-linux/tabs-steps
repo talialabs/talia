@@ -2,7 +2,8 @@
 size 1 800 600 1
 > open 1 BASE/
 > seen 1 1
-wait 2500
+until at|1|1|BASE/|Home|0|
+wait 500
 at 1 100 25
 press
 wait 700

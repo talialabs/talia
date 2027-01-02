@@ -400,6 +400,60 @@ fn a_linked_thread_keeps_its_place_as_an_earlier_page_comes() {
     assert_eq!(calls(&runtime, "peerLinks.threadHistoryPage").len(), 1);
 }
 
+/// It goes to a tab, and back to the side panel.
+#[test]
+fn a_linked_thread_keeps_its_place_in_a_tab_and_back() {
+    let (mut runtime, number) = opened();
+    let mut snapshot = snapshot();
+    let items = readings(20, 60);
+    let visible: Vec<Value> = items.iter().map(listed).collect();
+    snapshot["projection"]["turnItems"] = items.into();
+    snapshot["projection"]["visibleTurnItems"] = visible.into();
+    streamed(&mut runtime, number, News::Values(vec![snapshot]));
+    frames(&mut runtime);
+    let (x, y) = runtime.find("linked-timeline").expect("the thread");
+    runtime.wheel(x, y, 700.0);
+    frames(&mut runtime);
+    // The first that is whole in sight, and how far it is from the top.
+    let first = |runtime: &Runtime<App>| {
+        let all = runtime.elements();
+        let here = |key: &str| {
+            all.iter()
+                .find(|one| !one.exiting && one.key.as_deref() == Some(key))
+        };
+        let edge = here("linked-timeline").expect("the thread").rect[1];
+        let read = all.iter().filter(|one| !one.exiting && one.rect[1] >= edge);
+        let read = read.filter(|one| {
+            one.text
+                .as_deref()
+                .is_some_and(|text| text.starts_with("Reading number"))
+        });
+        let read = read
+            .min_by(|a, b| a.rect[1].total_cmp(&b.rect[1]))
+            .expect("a reading");
+        (read.text.clone().unwrap_or_default(), read.rect[1] - edge)
+    };
+    let (read, before) = first(&runtime);
+    assert!(!read.contains("79"), "{read}");
+    for way in ["to-tab", "to-panel", "to-tab"] {
+        let found = { runtime.elements().into_iter() }
+            .find(|one| !one.exiting && one.key.as_deref() == Some(way));
+        let [x, y, wide, high] = found.expect(way).rect;
+        let (x, y) = (x + wide / 2.0, y + high / 2.0);
+        runtime.pointer_move(x, y);
+        runtime.frame(FRAME);
+        runtime.pointer_down(x, y);
+        runtime.pointer_up(x, y);
+        frames(&mut runtime);
+        let (now, after) = first(&runtime);
+        assert_eq!(now, read, "{way}");
+        assert!(
+            (after - before).abs() < 1.5,
+            "{way}: {before} became {after}"
+        );
+    }
+}
+
 /// An answer longer than the window, in the middle of which somebody reads.
 #[test]
 fn what_is_read_in_a_linked_thread_stays_when_the_width_changes() {

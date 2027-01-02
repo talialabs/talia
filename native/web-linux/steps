@@ -1,5 +1,8 @@
-wait 3000
+# Only the page's own script makes the cursor this there: the page is there, and the script has run.
+at 300 35
+until cursor help
 at 100 35
+until cursor text
 press
 wait 300
 type aZ!ж
@@ -8,7 +11,7 @@ ctrl v
 wait 300
 at 100 75
 press
-wait 300
+until link https://example.com/pressed
 at 100 115
 press
 wait 700
@@ -23,4 +26,4 @@ size 700 500 2
 wait 700
 at 100 265
 press
-wait 700
+until copied

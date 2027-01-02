@@ -6,8 +6,11 @@ use serde_json::json;
 use talia_native_client::requests::{Approval, Asked, Reply, Waiting};
 use talia_native_client::thread::{Item, Kind, Older, RunStatus, Status, ThreadView};
 
-use crate::app::App;
+use crate::app::pages::Page;
+use crate::app::workflows::Scope;
+use crate::app::{App, Main};
 use crate::scenes::{self, NOW};
+use crate::workflows_scenes;
 
 pub const ALL: &[(&str, scenes::Scene)] = &[
     ("turns", |app| long(app, false, Older::None)),
@@ -19,6 +22,10 @@ pub const ALL: &[(&str, scenes::Scene)] = &[
     ("thread-find", |app| found(app, false)),
     ("thread-find-dark", |app| found(app, true)),
     ("thread-find-approvals", found_waiting),
+    ("side-find", |app| found_aside(app, false)),
+    ("side-find-dark", |app| found_aside(app, true)),
+    ("side-find-twice", |app| found_twice(app, false)),
+    ("side-find-twice-dark", |app| found_twice(app, true)),
 ];
 
 const ANSWERS: [&str; 3] = [
@@ -170,15 +177,57 @@ fn find_in(app: &mut App, dark: bool, thread: ThreadView) {
     if let Some(main) = app.main_mut() {
         main.set_config(&json!({"threadFind": true, "settings": {}}));
     }
+    if let Some(main) = app.main_mut() {
+        find_lamp(main, None);
+    }
+}
+
+/// The same in a side chat, which a button moves to a tab and back.
+fn found_aside(app: &mut App, dark: bool) {
+    let side = scenes::with_aside(app, dark, thread(Older::None));
+    if let Some(main) = app.main_mut() {
+        main.set_config(&json!({"threadFind": true, "settings": {}}));
+        find_lamp(main, Some(side));
+    }
+}
+
+/// And in one that stands in two panes: in the side panel, and beside a workflow's run.
+fn found_twice(app: &mut App, dark: bool) {
+    let side = scenes::with_aside(app, dark, thread(Older::None));
     let Some(main) = app.main_mut() else {
         return;
     };
-    main.open_find(NOW);
-    if let Some(find) = &mut main.navigate.find {
+    let mut config = workflows_scenes::config();
+    config["threadFind"] = true.into();
+    main.open_page(Page::Workflows);
+    main.set_workflows(&[workflows_scenes::list()]);
+    main.set_workflows_scope(Scope::NeedsYou);
+    let mut run = workflows_scenes::release_with_links();
+    for link in run["references"].as_array_mut().into_iter().flatten() {
+        if link["kind"] == "thread" {
+            link["key"] = side.into();
+            link["address"]["threadId"] = side.into();
+        }
+    }
+    main.set_workflow_detail(&run);
+    main.show_workflows_detail(true);
+    main.set_config(&config);
+    let links = main.workflow_links(None).in_app;
+    let link = { links.into_iter() }.find(|one| one.thread() == Some(side));
+    if let Some(link) = link.cloned() {
+        main.toggle_workflow_beside(link);
+    }
+    find_lamp(main, Some(side));
+}
+
+/// Find is open there and has answered.
+fn find_lamp(main: &mut Main, side: Option<&str>) {
+    main.open_find_of(side, NOW);
+    if let Some(find) = main.find_mut(side) {
         find.query.replace_text("lamp");
     }
-    main.find_typed(NOW);
-    main.find_tick(NOW + 1_000);
+    main.find_typed_in(side, NOW);
+    main.find_tick_of(side, NOW + 1_000);
     scenes::answer_call(
         main,
         "orchestration.searchThread",
