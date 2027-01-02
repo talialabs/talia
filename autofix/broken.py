@@ -7,6 +7,7 @@ import form
 
 # More groups than this have one cause that is no single module's.
 MANY, TOGETHER = 5, "many tests"
+TITLE = "main is red: "
 # Of one test's log: for the issue, for the agent; of a whole job that is no test.
 SHORT, FULL, JOB = 1200, 6000, 20000
 # GitHub calls a job `cancelled` that ran to its time limit, which for those with tests is 30 minutes or more.
@@ -72,7 +73,12 @@ def groups(jobs, red_tests):
 
 
 def title(group):
-    return f"main is red: {group['name']}"
+    return f"{TITLE}{group['name']}"
+
+
+def wrote(title, body):
+    """Whether an issue looks like one from here. It has the name of the account that this runs with, but that person did not write it."""
+    return title.startswith(TITLE) or bool(re.search(r"\b(is|are) red in the complete run of `main`, and (was|were) red again when ", body or ""))
 
 
 def issue(group, run, short=True):

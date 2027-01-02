@@ -28,21 +28,26 @@ import gate  # noqa: E402
 REPO = "talialabs/talia"
 KEPT = Path(os.environ.get("AUTOFIX_KEPT", Path.home() / ".local/state/talia-autofix"))
 # {"accounts": ["~/.claude-one", …], "model": "…", "unlimited": [1234, …]}: on the machine and not here, as they are names. Unlimited are the
-# numbers of accounts at GitHub: a login can be given up and taken by somebody else.
+# numbers of accounts at GitHub: a login can be given up and taken by somebody else. So are "trusted", whose issues need less: README.md.
 SETTINGS = Path(os.environ.get("AUTOFIX_SETTINGS", Path.home() / ".config/talia/autofix.json"))
 WORDS = Path.home() / ".config/talia/private-words"
 # New issues of one person in a day, but for those that SETTINGS names as unlimited, and how often one goes back to the agent: for a reader's no, for GitHub's.
 # FAILS: how often Claude may give no answer although it has room; MOST: how often it is asked for one issue. Only an account
-# that says within a minute that it has no room does not count.
-A_PERSON, NOES, REDS, FAILS, MOST = 3, 2, 3, 2, 15
+# that says within a minute that it has no room does not count. Of two numbers the second is for the issue of a trusted account.
+A_PERSON, NOES, REDS, FAILS, MOST = 3, (2, 4), (3, 6), (2, 3), (15, 30)
 # Repairs at a time: the pull requests of agents and of people share GitHub's machines. OF_MAIN: how many of them, and in a day, for a red `main`,
-# so that people's issues and those do not hold each other up; TWICE: issues for the same thing in a week before a person has it.
+# so that people's issues and those do not hold each other up; TWICE: issues for the same thing in a week before a person has it. Repairs for
+# trusted accounts are not counted.
 AT_ONCE, OF_MAIN, MAIN_A_DAY, TWICE = 3, 2, 6, 2
 # Seconds: for one command, for one file in rustfmt, and until GitHub's checks have to be done.
 LONG, FORMAT, CHECKS = 180, 10, 6 * 3600
 WORKING, OPENED, PERSON, STRICT = "autofix: working", "autofix: pull request", "autofix: needs a person", "autofix: read strictly"
 LABELS = {WORKING: "An agent is on it", OPENED: "Repaired in a pull request that is being tested",
           PERSON: "No agent repairs this alone", STRICT: "The strict reader said yes"}
+# Beside PERSON at the issue of a trusted account: which of the things that a person does for everybody it needs.
+WHY = {"protected files": "autofix: protected files", "who may do what": "autofix: who may do what", "stored data": "autofix: stored data"}
+LABELS |= {WHY["protected files"]: "It changes checks, releases, signing, the updater or the like",
+           WHY["who may do what"]: "It weakens sign-in, approvals, secrets or the limits of agents", WHY["stored data"]: "Somebody could lose what is stored"}
 # Nothing of an agent in it: words in a commit can keep GitHub from running the checks. `main` gets the pull request's text.
 WORDS_OF_COMMIT = "fix: what issue #{} reports\n\nCo-Authored-By: Claude <noreply@anthropic.com>"
 TEXT, YES = {"type": "string"}, {"type": "boolean"}
@@ -54,10 +59,23 @@ def shape(**fields):
 
 FIXED = shape(found=YES, title=TEXT, cause=TEXT, repair=TEXT, unsure=TEXT)
 READ = shape(fit=YES, person=YES, must={"type": "array", "items": TEXT}, notes=TEXT)
+# The same for the issue of a trusted account.
+FIXED_TRUSTED = shape(**FIXED["properties"], decided=TEXT, needs={"type": "string", "enum": ["nothing", *WHY]})
+READ_TRUSTED = shape(fit=YES, weakens=YES, loses=YES, must={"type": "array", "items": TEXT}, notes=TEXT)
+# Who had a hand in the words of an issue. A transfer has no name asked for here, so it counts as somebody else's: the words were for another place.
+HANDS = """query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { issue(number: $number) {
+  title body bodyHTML lastEditedAt author { ... on User { databaseId } } editor { ... on User { databaseId } }
+  userContentEdits(first: 100) { totalCount nodes { editor { ... on User { databaseId } } } }
+  timelineItems(first: 100, itemTypes: [RENAMED_TITLE_EVENT, TRANSFERRED_EVENT]) { totalCount nodes {
+    ... on RenamedTitleEvent { actor { ... on User { databaseId } } } } } } } }"""
 
 
 class NeedsPerson(Exception):
-    pass
+    """`why`: one of WHY, when it is one of the things that a person does for everybody."""
+
+    def __init__(self, what, why=None):
+        super().__init__(what)
+        self.why = why
 
 
 def run(*command, **more):
@@ -74,18 +92,46 @@ def git(*arguments, **more):
     return run("git", "-C", HERE.parent, *arguments, **more)
 
 
-def label(number, new):
-    """One of its labels at a time; `read strictly` belongs to the pull request."""
+def label(number, new, why=None):
+    """One of its labels at a time, and beside PERSON one of WHY; `read strictly` belongs to the pull request."""
     has = {it["name"] for it in gh(f"issues/{number}")["labels"]}
-    for old in has & {WORKING, OPENED, PERSON} - {new}:
+    for old in has & {WORKING, OPENED, PERSON, *WHY.values()} - {new, WHY.get(why)}:
         gh(f"issues/{number}/labels/{old.replace(' ', '%20')}", "-X", "DELETE")
-    if new and new not in has:
-        run("gh", "api", f"repos/{REPO}/issues/{number}/labels", "-f", f"labels[]={new}")
+    for it in (new, WHY.get(why)):
+        if it and it not in has:
+            run("gh", "api", f"repos/{REPO}/issues/{number}/labels", "-f", f"labels[]={it}")
 
 
 def say(number, what):
+    what = " ".join(what.split())
     with (KEPT / "log").open("a") as log:
         log.write(f"{time.strftime('%Y-%m-%d %H:%M', time.gmtime())}Z #{number} {what}\n")
+
+
+def numbers(name):
+    """Of accounts at GitHub, as SETTINGS lists them. Nothing else counts, so that no login gets in by mistake."""
+    listed = json.loads(SETTINGS.read_text()).get(name, [])
+    return {it for it in listed if type(it) is int} if isinstance(listed, list) else set()
+
+
+def own_words(issue):
+    """Title and text of an issue that a trusted account opened, if nobody else had a hand in them. If not, it is an issue like a stranger's.
+    Comments are never read. What GitHub does not say for sure counts as somebody else's hand."""
+    by = issue["user"].get("id")
+    if type(by) is not int or by not in numbers("trusted") or issue.get("performed_via_github_app"):
+        return None
+    owner, name = REPO.split("/")
+    asked = run("gh", "api", "graphql", "-f", f"query={HANDS}", "-f", f"owner={owner}", "-f", f"name={name}", "-F", f"number={issue['number']}")
+    found = json.loads(asked)["data"]["repository"]["issue"]
+    edits, moves = found["userContentEdits"], found["timelineItems"]
+    hands = [found["author"], *(it["editor"] for it in edits["nodes"]), *(it.get("actor") for it in moves["nodes"])]
+    if found["lastEditedAt"]:
+        hands.append(found["editor"])
+    if any((it or {}).get("databaseId") != by for it in hands) or broken.wrote(found["title"], found["body"]):
+        return None
+    if any(it["totalCount"] != len(it["nodes"]) for it in (edits, moves)) or bool(found["lastEditedAt"]) != bool(edits["nodes"]):
+        return None
+    return {"by": by, "title": found["title"], "page": found["bodyHTML"]}
 
 
 def public(text):
@@ -116,6 +162,8 @@ class Repair:
         self.tree = self.at / "tree"
         self.known = {"number": number, "noes": 0, "reds": 0, "commit": None, "pushed": None, "pull": None, "ended": None} | known
         self.number, self.branch = number, f"agent/issue-{number}"
+        # Only from what take() saw: a repair that was begun before its account became trusted goes on as it began.
+        self.trusted = bool(self.known.get("trusted"))
 
     @classmethod
     def load(cls, path):
@@ -129,12 +177,12 @@ class Repair:
         new.write_text(json.dumps(self.known, indent=1))
         new.replace(self.at / "state.json")
 
-    def end(self, how, new=None):
+    def end(self, how, new=None, why=None):
         self.save(ended=how, ended_at=time.time())
         say(self.number, how)
         shutil.rmtree(self.tree, ignore_errors=True)
         try:
-            label(self.number, new)
+            label(self.number, new, why if self.trusted else None)
         except subprocess.SubprocessError as why:
             say(self.number, f"its label is not right: {why}")
 
@@ -142,8 +190,8 @@ class Repair:
         settings = json.loads(SETTINGS.read_text())
         wrong = None
         for account in settings["accounts"]:
-            if self.known.get("asked_claude", 0) >= MOST:
-                raise NeedsPerson(f"Claude was asked {MOST} times")
+            if self.known.get("asked_claude", 0) >= MOST[self.trusted]:
+                raise NeedsPerson(f"Claude was asked {MOST[self.trusted]} times")
             began = time.time()
             try:
                 self.save(asked_claude=self.known.get("asked_claude", 0) + 1)
@@ -181,20 +229,27 @@ class Repair:
             commit, said = known["draft"], known["said"]
             found = gate.look(known["base"], commit, git)
             if found["verdict"] == "person":
-                raise NeedsPerson("the gate: " + "; ".join(found["why"]))
+                raise NeedsPerson("the gate: " + "; ".join(found["why"]), "protected files")
             strict = found["verdict"] == "strict"
-            prompt = (HERE / "reader.md").read_text() + ("\n" + (HERE / "strict.md").read_text() if strict else "") + self.of_main() + "\n" + fenced(
+            if self.trusted:
+                rules, schema = (HERE / "reader-trusted.md").read_text(), READ_TRUSTED
+            else:
+                rules, schema = (HERE / "reader.md").read_text() + ("\n" + (HERE / "strict.md").read_text() if strict else ""), READ
+            prompt = rules + self.of_main() + "\n" + fenced(
                 report=report, what_the_agent_says=json.dumps(said, indent=1), findings="\n".join(found["why"]) or "none",
                 patch=git("diff", "--no-ext-diff", "--no-textconv", "-U12", known["base"], commit))
-            read = self.claude(prompt, "Read,Grep,Glob", READ)
+            read = self.claude(prompt, "Read,Grep,Glob", schema)
             self.save(read=read, gate=found)
-            if read["person"]:
+            if self.trusted and (read["weakens"] or read["loses"]):
+                why = "who may do what" if read["weakens"] else "stored data"
+                raise NeedsPerson(f"the reader, {why}: {read['notes']}", why)
+            if not self.trusted and read["person"]:
                 raise NeedsPerson(f"the reader: {read['notes']}")
             if read["fit"] and not read["must"]:
                 return self.save(commit=commit, strict=strict, draft=None, answers="", **then)
             answers = "The second reader says no:\n" + "\n".join(read["must"]) + "\n" + read["notes"]
             self.save(noes=known["noes"] + 1, draft=None, answers=answers)
-            if known["noes"] > NOES:
+            if known["noes"] > NOES[self.trusted]:
                 raise NeedsPerson("the reader still says no: " + "; ".join(read["must"]))
 
     def of_main(self):
@@ -205,12 +260,14 @@ class Repair:
         return "\n" + (HERE / "main.md").read_text() + "\n" + fenced(log=self.known["main"]["log"], newest_commits=newest[:8000])
 
     def ask_for_repair(self, report, answers):
-        prompt = (HERE / "fixer.md").read_text() + self.of_main() + "\n" + fenced(report=report)
+        prompt = (HERE / ("fixer-trusted.md" if self.trusted else "fixer.md")).read_text() + self.of_main() + "\n" + fenced(report=report)
         if answers:
             prompt += ("\nYour repair so far is in the files. Repair what is right in these answers to it, and describe the whole repair "
                        "again.\n" + fenced(what_you_said=json.dumps(self.known.get("said")), answers=answers[-30000:]))
-        said = self.claude(prompt, "Read,Edit,Write,Grep,Glob", FIXED)
-        said |= {it: public(said[it]) for it in ("title", "cause", "repair", "unsure")}
+        said = self.claude(prompt, "Read,Edit,Write,Grep,Glob", FIXED_TRUSTED if self.trusted else FIXED)
+        said |= {it: public(said[it]) for it in ("title", "cause", "repair", "unsure", "decided") if it in said}
+        if self.trusted and said["needs"] != "nothing":
+            raise NeedsPerson(f"the agent, {said['needs']}: {said['unsure']}", said["needs"])
         if not said["found"]:
             raise NeedsPerson(f"the agent changed nothing: {said['unsure']}")
         self.save(said=said, written=True)
@@ -241,12 +298,16 @@ class Repair:
     def body(self):
         said, found = self.known["said"], self.known["gate"]
         read = "The strict reader said yes to: " + "; ".join(found["why"]) if self.known["strict"] else "Nothing in it needed the strict reader."
+        if self.trusted:
+            read = "The second agent looked at each of these and said yes: " + "; ".join(found["why"]) if self.known["strict"] else "The gate found nothing."
         main = self.known.get("main")
         of = ("the log of the complete run of `main`, for which the fixer made the issue" if main else
+              "the issue's title and text and saw nothing else of the issue" if self.trusted else
               "the fields of the issue's form and saw nothing else of the issue")
+        decided = f"**Decided.** {said['decided']}\n\n" if said.get("decided") else ""
         tests = "all tests of talia have run on it" if main else "its tests are green"
         red = f"**Red on `main` before it.** {', '.join(f'`{it}`' for it in main['tests'][:20]) or main['job']}\n\n" if main else ""
-        return (f"Closes #{self.number}.\n\n{red}**Cause.** {said['cause']}\n\n**Repair.** {said['repair']}\n\n"
+        return (f"Closes #{self.number}.\n\n{red}**Cause.** {said['cause']}\n\n**Repair.** {said['repair']}\n\n{decided}"
                 f"**Not checked.** {said['unsure'] or 'Nothing named.'}\n\n**How it came here.** An agent wrote this from {of}. "
                 "It had files only, no shell and no network. `autofix/gate.py` looked at the patch, a second agent read it, and it is merged "
                 f"when {tests}. {read}\n\n"
@@ -317,7 +378,7 @@ class Repair:
             run("gh", "run", "rerun", ci["id"], "-R", REPO, "--failed")
             say(self.number, "red tests run once more")
             return self.save(asked=time.time())
-        if self.known["reds"] >= REDS:
+        if self.known["reds"] >= REDS[self.trusted]:
             raise NeedsPerson("its checks stay red")
         self.write("GitHub ran the checks:\n" + wrong, reds=self.known["reds"] + 1)
         self.push()
@@ -453,21 +514,27 @@ def red_tests(log):
 def begun_today(of_main=False):
     day = time.time() - 24 * 3600
     known = [json.loads(it.read_text()) for it in KEPT.glob("*/state.json")]
-    return [it for it in known if it.get("begun", 0) > day and bool(it.get("main")) == of_main]
+    return [it for it in known if it.get("begun", 0) > day and bool(it.get("main")) == of_main and not it.get("trusted")]
 
 
 def waiting():
-    """Issues that nobody took yet: first those of the unlimited, then the others, each the oldest first."""
+    """Issues that nobody took yet: first those of the trusted and the unlimited, then the others, each the oldest first. `own`: the words of
+    one that a trusted account wrote."""
     today, others = begun_today(), []
-    free = set(json.loads(SETTINGS.read_text()).get("unlimited", []))
+    free = numbers("unlimited")
     for page in range(1, 51):
         listed = gh(f"issues?state=open&sort=created&direction=asc&per_page=100&page={page}")
         for issue in listed:
             names = {it["name"] for it in issue["labels"]}
             if "pull_request" in issue or names & set(LABELS) or issue["assignees"] or (KEPT / str(issue["number"]) / "state.json").exists():
                 continue
-            if issue["user"].get("id") in free:
-                yield issue
+            try:
+                own = own_words(issue)
+            except Exception as why:  # noqa: BLE001 — it is neither one of a stranger nor in the way of the others: next time again
+                say(issue["number"], f"nobody knows whose words it has: {type(why).__name__}: {why}")
+                continue
+            if own or issue["user"].get("id") in free:
+                yield issue | {"own": own}
             elif len([it for it in today if it.get("author") == issue["user"]["login"]]) < A_PERSON:
                 others.append(issue)
         if len(listed) < 100:
@@ -479,17 +546,19 @@ def step(repair, work):
     if repair.known.get("again", 0) > time.time():
         return
     try:
+        if repair.trusted and repair.known["trusted"] not in numbers("trusted"):
+            raise NeedsPerson("its account is not trusted any more")
         work()
         if repair.known.get("silent"):
             repair.save(silent=0, again=0)
     except (NeedsPerson, folder.Refused) as why:
-        repair.end(f"needs a person: {why}", PERSON)
+        repair.end(f"needs a person: {why}", PERSON, getattr(why, "why", None))
     except agent.Failed as why:
         if not isinstance(why, agent.NoRoom):
             # The question itself is too much for it, and each try costs. Never counted back.
             repair.save(failed=repair.known.get("failed", 0) + 1)
-            if repair.known["failed"] >= FAILS:
-                return repair.end(f"needs a person: Claude gave no answer {FAILS} times: {why}", PERSON)
+            if repair.known["failed"] >= FAILS[repair.trusted]:
+                return repair.end(f"needs a person: Claude gave no answer {FAILS[repair.trusted]} times: {why}", PERSON)
         later(repair, why)
     except Exception as why:  # noqa: BLE001 — one repair must not stop the others, whatever is wrong with it
         later(repair, why)
@@ -506,7 +575,9 @@ def later(repair, why):
 
 def take(issue):
     # Known as begun before anything else, so that it counts and is not taken twice.
-    repair = Repair(issue["number"], author=issue["user"]["login"], begun=time.time(), body=issue["body"])
+    own = issue.get("own")
+    words = {"trusted": own["by"], "title": own["title"], "body": own["page"]} if own else {"body": issue["body"]}
+    repair = Repair(issue["number"], author=issue["user"]["login"], begun=time.time(), **words)
     # One that the fixer made itself, and then it was stopped or a person wants another try.
     if issue.get("author_association") in ("OWNER", "MEMBER"):
         group = main_known()["made"].get(issue.get("title"))
@@ -520,12 +591,12 @@ def begin(repair):
     def work():
         if "fields" not in repair.known:
             try:
-                fields = form.read(repair.known["body"])
+                fields = form.free(repair.known["title"], repair.known["body"]) if repair.trusted else form.read(repair.known["body"])
             except form.NoForm as why:
-                raise NeedsPerson(f"not the form, {why}") from None
+                raise NeedsPerson(f"not to be read, {why}" if repair.trusted else f"not the form, {why}") from None
             repair.save(fields=fields, base=git("rev-parse", "origin/main").strip())
             label(repair.number, WORKING)
-            say(repair.number, "begun")
+            say(repair.number, "begun, of a trusted account" if repair.trusted else "begun")
         if not repair.known["commit"]:
             repair.write(repair.known.get("answers", ""))
         repair.push()
@@ -645,8 +716,10 @@ def main():
         return
     if "--dry" in sys.argv:
         for issue in waiting():
+            own = issue.get("own")
             try:
-                print(issue["number"], json.dumps(form.read(issue["body"]), ensure_ascii=False))
+                fields = form.free(own["title"], own["page"]) if own else form.read(issue["body"])
+                print(issue["number"], *["trusted"] * bool(own), json.dumps(fields, ensure_ascii=False))
             except form.NoForm as why:
                 print(issue["number"], f"needs a person: not the form, {why}")
         return
@@ -660,13 +733,14 @@ def main():
             step(repair, repair.follow)
         else:
             begin(repair)
-    room = AT_ONCE - len([it for it in open_ones if not it.known["ended"]])
+    room = AT_ONCE - len([it for it in open_ones if not it.known["ended"] and not it.trusted])
     try:
         look_at_main(room)
     except Exception as why:  # noqa: BLE001 — what people report does not wait for this
         say("main", f"stopped by {type(why).__name__}: {why} {str(getattr(why, 'stderr', '') or '')[-300:]}".replace("\n", " "))
-    if len([it for it in map(Repair.load, KEPT.glob("*/state.json")) if not it.known["ended"]]) < AT_ONCE:
-        for issue in waiting():
+    full = len([it for it in map(Repair.load, KEPT.glob("*/state.json")) if not it.known["ended"] and not it.trusted]) >= AT_ONCE
+    for issue in waiting():
+        if not full or issue.get("own"):
             take(issue)
             break
 
