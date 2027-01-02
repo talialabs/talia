@@ -2259,6 +2259,8 @@ fn goes_up_once(places: &[f32]) -> f32 {
 #[test]
 fn what_is_read_stays_when_the_pill_grows_old() {
     for size in [SIZE, (400.0, 860.0)] {
+        // The time of the round before would be over what the pill says already.
+        crate::LATER.set(0.0);
         let (mut runtime, _) = runs_on(size, true);
         let lines = 60;
         server_says(&mut runtime, |thread, _| {
@@ -2296,7 +2298,8 @@ fn what_is_read_stays_when_the_pill_grows_old() {
             let words = { all.iter() }.filter(|one| one.path.contains("/pill-line"));
             words.filter_map(|one| one.text.clone()).collect::<String>()
         };
-        assert!(pill(&runtime).contains("1 file changed"), "{size:?}");
+        let said = pill(&runtime);
+        assert!(said.contains("1 file changed"), "{size:?}: {said:?}");
         let stood = last(&runtime);
         later(14.0);
         for frame in 0..30 {
