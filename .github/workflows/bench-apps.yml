@@ -1,115 +1,73 @@
-# Measures the released talia and the released T3 Code as a person uses them (bench/apps/README.md): on a Mac, on Linux, and
-# on Linux with the server behind a network, as on another machine.
-# By hand: gh workflow run bench-apps.yml -R talialabs/talia [-f talia=v0.2.4] [-f t3=v0.1.19-nightly.…] [-f machines=3] [-f rounds=4] [-f only=open,scroll] [-f where=linux]
-# Without versions it takes the newest of each. A push to ci-cmd/bench-apps tries it with one round on one machine.
+# Trial, not part of the work: what it costs when the end of an answer glides.
 name: Bench apps
 
 on:
-  workflow_dispatch:
-    inputs:
-      talia: { description: "Tag of talia, or nothing for the newest", default: "" }
-      t3: { description: "Tag of T3 Code, or nothing for the newest nightly", default: "" }
-      machines: { description: "How many machines of each setup, at most 5", type: choice, options: ["1", "2", "3", "4", "5"], default: "3" }
-      rounds: { description: "Rounds on each of them, an even number so that both apps are first equally often", default: "4" }
-      only: { description: "Groups of tests, or nothing for all", default: "" }
-      where: { description: "Which setup", type: choice, options: [all, mac, linux, linux-remote], default: all }
   push:
-    branches: ["ci-cmd/bench-apps"]
+    branches: ["ci-cmd/glide-soft"]
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
-  group: bench-apps-${{ github.ref }}-${{ inputs.where }}
+  group: bench-trial-${{ github.ref }}
   cancel-in-progress: true
 
 defaults:
   run:
     shell: bash
 
-jobs:
-  # Once for all, so that every table is of the same two versions.
-  versions:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      talia: ${{ steps.newest.outputs.talia }}
-      t3: ${{ steps.newest.outputs.t3 }}
-      machines: ${{ steps.newest.outputs.machines }}
-      setups: ${{ steps.newest.outputs.setups }}
-    steps:
-      - id: newest
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TALIA: ${{ inputs.talia }}
-          T3: ${{ inputs.t3 }}
-          MACHINES: ${{ inputs.machines || '1' }}
-          WHERE: ${{ inputs.where || 'all' }}
-        run: |
-          set -euo pipefail
-          # The newest that has every one of these files.
-          newest() { gh api "repos/$1/releases?per_page=40" | jq -r --args '[.[] | select(.draft | not) | select([.assets[].name] as $names | all($ARGS.positional[]; . as $file | any($names[]; test($file))))][0].tag_name' "${@:2}"; }
-          TALIA=${TALIA:-$(newest talialabs/talia '^talia-mac-app-arm64.zip$' '^talia-desktop-linux-x64.tar.gz$' '^talia-linux-x64.tar.gz$')}
-          T3=${T3:-$(newest pingdotgg/t3code '^T3-Code-.*-arm64.zip$' '^T3-Code-.*-amd64.deb$' '^t3-.*-linux-x64.tar.gz$')}
-          case "$WHERE" in all) setups='["mac","linux","linux-remote"]' ;; *) setups="[\"$WHERE\"]" ;; esac
-          printf 'talia=%s\nt3=%s\nmachines=%s\nsetups=%s\n' "$TALIA" "$T3" "$(jq -cn --argjson n "$MACHINES" '[range(1; $n + 1)]')" "$setups" | tee -a "$GITHUB_OUTPUT"
+env:
+  VERSION: 0.2.4
+  T3: v0.1.19-nightly.20270102.7157
 
-  mac:
-    needs: versions
-    if: ${{ contains(fromJSON('["", "all", "mac"]'), inputs.where || '') }}
-    # GitHub's machines are not equally quick, and one says little about the next. So several measure the same.
-    strategy:
-      fail-fast: false
-      matrix:
-        machine: ${{ fromJSON(needs.versions.outputs.machines) }}
-    name: mac ${{ matrix.machine }}
-    runs-on: macos-15
-    timeout-minutes: 150
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CARGO_BUILD_JOBS: 4
+      TALIA_HEAVY: "1"
     steps:
       - uses: actions/checkout@v4
         with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 26
-      - name: Both apps, as they are released
+          ref: cb6049f86efc869984b5c6ecaddfd5b2e7ac8ce9
+      - run: rustup show
+      - run: scripts/ci-warm get native || true
         env:
           GH_TOKEN: ${{ github.token }}
-          TALIA: ${{ needs.versions.outputs.talia }}
-          T3: ${{ needs.versions.outputs.t3 }}
+      - run: native/scripts/server-programs
+      - working-directory: native
         run: |
-          set -euo pipefail
-          gh release download "$TALIA" -R talialabs/talia -p talia-mac-app-arm64.zip -D dl/talia & a=$!
-          gh release download "$T3" -R pingdotgg/t3code -p 'T3-Code-*-arm64.zip' -D dl/t3 & b=$!
-          wait $a; wait $b
-          mkdir -p apps/t3 apps/talia
-          ditto -x -k dl/t3/*.zip apps/t3
-          ditto -x -k dl/talia/*.zip apps/talia
-      - name: Measure
-        env:
-          TALIA_AGENT_SCOPES: ""
-          ROUNDS: ${{ inputs.rounds || '1' }}
-          ONLY: ${{ inputs.only }}
-        run: |
-          set -euo pipefail
-          talia=$(find apps/talia -maxdepth 2 -name talia.app | head -1)
-          t3=$(find apps/t3 -maxdepth 2 -name '*.app' | head -1)
-          node --no-warnings bench/apps/run.mjs --app "T3 Code=$t3,$(ls dl/t3/*.zip)" --app "talia=$talia,$(ls dl/talia/*.zip)" --rounds "$ROUNDS" --out results ${ONLY:+--only "$ONLY"}
-      - uses: actions/upload-artifact@v4
-        if: ${{ always() }}
+          cargo test --locked --no-fail-fast -p talia-native --test it -- follow_end cards_above linked pointer read_aloud navigate scroll send_flow turn_fold conversation 2>&1 | grep -v '\.\.\. ok$' | tail -150
+
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    env:
+      TALIA_HEAVY: "1"
+      TALIA_RELEASE_VERSION: 0.2.4
+      CARGO_PROFILE_RELEASE_STRIP: "none"
+    steps:
+      - uses: actions/checkout@v4
         with:
-          name: bench-part-${{ matrix.machine }}-mac
-          path: results
-          retention-days: 30
+          ref: cb6049f86efc869984b5c6ecaddfd5b2e7ac8ce9
+      - run: rustup show; cargo build --release --locked -p talia-native
+        working-directory: native
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-bound-ubuntu-22.04
+          path: native/target/release/talia-native
+          if-no-files-found: error
+          retention-days: 2
 
   linux:
-    needs: versions
-    if: ${{ inputs.where != 'mac' }}
+    needs: build
     strategy:
       fail-fast: false
       matrix:
-        where: ${{ fromJSON(startsWith(inputs.where, 'linux') && format('["{0}"]', inputs.where) || '["linux","linux-remote"]') }}
-        machine: ${{ fromJSON(needs.versions.outputs.machines) }}
+        include:
+          - { where: linux, machine: 1 }
     name: ${{ matrix.where }} ${{ matrix.machine }}
     runs-on: ubuntu-24.04
     timeout-minutes: 150
@@ -126,56 +84,54 @@ jobs:
           sudo apt-get install -qq -y xvfb openbox wmctrl x11-xserver-utils dbus-x11 gnome-keyring imagemagick tesseract-ocr nlohmann-json3-dev libcap2-bin iproute2 \
             libx11-dev libxext-dev libxdamage-dev libxtst-dev libvulkan1 mesa-vulkan-drivers libfontconfig1 libxkbcommon-x11-0 fonts-dejavu fonts-liberation \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav
-      - name: Both apps, as they are released
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TALIA: ${{ needs.versions.outputs.talia }}
-          T3: ${{ needs.versions.outputs.t3 }}
-        run: |
-          set -euo pipefail
-          gh release download "$TALIA" -R talialabs/talia -p talia-desktop-linux-x64.tar.gz -p talia-linux-x64.tar.gz -D dl/talia & a=$!
-          gh release download "$T3" -R pingdotgg/t3code -p 'T3-Code-*-amd64.deb' -p 't3-*-linux-x64.tar.gz' -D dl/t3 & b=$!
-          wait $a; wait $b
-          mkdir -p apps/talia apps/talia-server apps/t3-server
-          tar -xzf dl/talia/talia-desktop-linux-x64.tar.gz -C apps/talia
-          tar -xzf dl/talia/talia-linux-x64.tar.gz -C apps/talia-server
-          tar -xzf dl/t3/t3-*-linux-x64.tar.gz -C apps/t3-server
-          sudo apt-get install -qq -y ./dl/t3/*.deb
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-bound-ubuntu-22.04
+          path: built/app-bound-ubuntu-22.04
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-main-ubuntu-22.04
+          path: built/app-main-ubuntu-22.04
+          run-id: 53291855407
+          github-token: ${{ github.token }}
       - name: Measure
         env:
+          GH_TOKEN: ${{ github.token }}
           TALIA_AGENT_SCOPES: ""
-          ROUNDS: ${{ inputs.rounds || '1' }}
-          ONLY: ${{ inputs.only }}
           WHERE: ${{ matrix.where }}
-          TALIA_TAG: ${{ needs.versions.outputs.talia }}
-          T3_TAG: ${{ needs.versions.outputs.t3 }}
         run: |
           set -euo pipefail
-          t3="T3 Code@${T3_TAG#v}=$(readlink -f "$(command -v t3code)"),$(ls dl/t3/*.deb)"
-          talia="talia@${TALIA_TAG#v}=$(ls apps/talia/*/talia-desktop),dl/talia/talia-desktop-linux-x64.tar.gz"
-          if [ "$WHERE" = linux-remote ]; then
-            t3="$t3,$(ls apps/t3-server/*/t3),$(ls dl/t3/t3-*.tar.gz)"
-            talia="$talia,$(ls apps/talia-server/*/talia),dl/talia/talia-linux-x64.tar.gz"
-          fi
-          node --no-warnings bench/apps/run.mjs --app "$t3" --app "$talia" --rounds "$ROUNDS" --out results ${ONLY:+--only "$ONLY"}
+          gh release download "v$VERSION" -R talialabs/talia -p talia-desktop-linux-x64.tar.gz -p talia-linux-x64.tar.gz -D dl/talia
+          gh release download "$T3" -R pingdotgg/t3code -p 'T3-Code-*-amd64.deb' -p 't3-*-linux-x64.tar.gz' -D dl/t3
+          mkdir -p apps/t3-server; tar -xzf dl/t3/t3-*-linux-x64.tar.gz -C apps/t3-server; sudo apt-get install -qq -y ./dl/t3/*.deb
+          t3="T3 Code@${T3#v}=$(readlink -f "$(command -v t3code)"),$(ls dl/t3/*.deb)"
+          [ "$WHERE" = linux ] || t3="$t3,$(ls apps/t3-server/*/t3),$(ls dl/t3/t3-*.tar.gz)"
+          apps=(--app "$t3")
+          for name in main bound; do
+            d=apps/$name; mkdir -p "$d" "$d-server"
+            tar -xzf dl/talia/talia-desktop-linux-x64.tar.gz -C "$d"; tar -xzf dl/talia/talia-linux-x64.tar.gz -C "$d-server"
+            install -m755 "built/app-$name-ubuntu-22.04/talia-native" "$d"/*/talia-desktop; strip "$d"/*/talia-desktop
+            one="talia $name@$VERSION=$(ls "$d"/*/talia-desktop),dl/talia/talia-desktop-linux-x64.tar.gz"
+            [ "$WHERE" = linux ] || one="$one,$(ls "$d-server"/*/talia),dl/talia/talia-linux-x64.tar.gz"
+            apps+=(--app "$one")
+          done
+          node --no-warnings bench/apps/run.mjs "${apps[@]}" --rounds 3 --out results --only stream,half
+          cat results/results.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}
         with:
-          name: bench-part-${{ matrix.machine }}-${{ matrix.where }}
+          name: trial-${{ matrix.where }}-${{ matrix.machine }}
           path: results
-          retention-days: 30
+          retention-days: 7
 
-  # One table from all machines of a setup.
-  table:
-    needs: [versions, mac, linux]
-    if: ${{ !cancelled() && needs.versions.result == 'success' }}
+  mac:
     strategy:
       fail-fast: false
       matrix:
-        where: ${{ fromJSON(needs.versions.outputs.setups) }}
-    name: table ${{ matrix.where }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
+        machine: [1]
+    name: mac ${{ matrix.machine }}
+    runs-on: macos-15
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
         with:
@@ -185,16 +141,40 @@ jobs:
           node-version: 26
       - uses: actions/download-artifact@v4
         with:
-          pattern: bench-part-*-${{ matrix.where }}
-          path: parts
-      - env:
-          MACHINES: ${{ needs.versions.outputs.machines }}
+          name: app-bound-macos-15
+          path: built/app-bound-macos-15
+          run-id: 53292946618
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-main-macos-15
+          path: built/app-main-macos-15
+          run-id: 53291855407
+          github-token: ${{ github.token }}
+      - name: Measure
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TALIA_AGENT_SCOPES: ""
         run: |
           set -euo pipefail
-          node bench/apps/report.mjs --join results "$(jq length <<< "$MACHINES")" parts/*
+          gh release download "v$VERSION" -R talialabs/talia -p talia-mac-app-arm64.zip -D dl/talia
+          gh release download "$T3" -R pingdotgg/t3code -p 'T3-Code-*-arm64.zip' -D dl/t3
+          mkdir -p apps/t3; ditto -x -k dl/t3/*.zip apps/t3
+          apps=(--app "T3 Code=$(find apps/t3 -maxdepth 2 -name '*.app' | head -1),$(ls dl/t3/*.zip)")
+          for name in main bound; do
+            mkdir -p "apps/$name"; ditto -x -k dl/talia/*.zip "apps/$name"
+            app=$(find "apps/$name" -maxdepth 2 -name talia.app | head -1)
+            ls "$app/Contents/MacOS"
+            exe="$app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Contents/Info.plist")"
+            install -m755 "built/app-$name-macos-15/talia-native" "$exe"; strip -x "$exe"
+            codesign --force --sign - "$app"; codesign --verify "$app"
+            apps+=(--app "talia $name=$app,$(ls dl/talia/*.zip)")
+          done
+          node --no-warnings bench/apps/run.mjs "${apps[@]}" --rounds 3 --out results --only stream,half
           cat results/results.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
         with:
-          name: bench-apps-${{ matrix.where }}
+          name: trial-mac-${{ matrix.machine }}
           path: results
-          retention-days: 30
+          retention-days: 7

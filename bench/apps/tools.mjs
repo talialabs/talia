@@ -25,5 +25,6 @@ export function kill(running) {
   }
 }
 /** Where the apps keep what is theirs, and the environment that both get. */
-export const FOLDER = { "T3 Code": ".t3", talia: ".talia" };
+export const TALIAS = ["talia main", "talia bound"];
+export const FOLDER = { "T3 Code": ".t3", ...Object.fromEntries(TALIAS.map((name) => [name, ".talia"])) };
 export const environment = { T3CODE_DISABLE_AUTO_UPDATE: "1", TALIA_DISABLE_AUTO_UPDATE: "1", T3CODE_TELEMETRY_ENABLED: "false", TALIA_AGENT_SCOPES: "" };

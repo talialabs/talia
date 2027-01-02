@@ -10,7 +10,6 @@ import { fileURLToPath } from "node:url";
 
 import { FAR, makeHome, NEEDLE, NINTH, THREADS } from "./home.mjs";
 import { PICTURES, VIDEO } from "./media.mjs";
-import { report } from "./report.mjs";
 import { FOLDER, saying, sleep } from "./tools.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -46,7 +45,7 @@ chmodSync(claude, 0o755);
 said("sudo", ["ln", "-sf", claude, "/usr/local/bin/claude"]);
 const results = join(out, "results.ndjson");
 function watch(app, name, spec) {
-  const task = { name, ...at.counted(app), pictures: join(out, "pictures", app.name.replace(" ", "")), ...spec };
+  const task = { name, ...at.counted(app), pictures: join(out, "pictures", app.name.replaceAll(" ", "")), ...spec };
   const line = said(join(tools, "watch"), [JSON.stringify(task)]);
   let result;
   try { result = JSON.parse(line); } catch { result = { name, error: "no answer" }; }
@@ -69,7 +68,7 @@ const send = (words) => [press("cmd+n"), pause(1500), type(words), pause(500), p
 
 const closed = [press("escape"), pause(700), press("escape"), pause(700)];
 /** Groups of which no moment is timed, or of which the pauses between two pictures are. */
-const UNSEEN = new Set(["rest", "scroll", "stream", "many"]);
+const UNSEEN = new Set(["rest", "scroll", "stream", "many", "half"]);
 /** Where the terminal stands in both windows: the default is the conversation. */
 const TERMINAL = [0.2, 0.72, 0.75, 0.25];
 /** Where a new thread's first message stands in both windows. All else that changes with it is larger. */
@@ -124,6 +123,7 @@ const STEPS = [
   { group: "send", name: "send", seconds: 1.8, look: MESSAGE, before: [type("hello there"), pause(600)], do: () => [press("return")], expect: ["ello there", "Working"] },
   { group: "stream", name: "stream", seconds: 20, before: send("PARITY STREAM 4000").concat(pause(3000)), do: () => [] },
   { group: "many", name: "many", seconds: 20, before: [pause(22_000), ...[1, 2, 3, 4].flatMap(() => send("PARITY STREAM 4000").concat(pause(1500)))], do: () => [] },
+  { group: "half", name: "half as fast", seconds: 20, before: [pause(30_000), ...send("PARITY STREAM 4000 HALF"), pause(3000)], do: () => [] },
   { group: "rest", name: "rest-after", seconds: 30, before: [pause(30_000), press("cmd+1"), pause(3000)] },
   // Never opened by this app before and with an empty disk cache, as after the computer was started; then once more, as on any day.
   // From the kept home, because the new threads of the steps before stand above it in the list.
@@ -156,7 +156,7 @@ writeFileSync(join(out, "machine.json"), `${JSON.stringify(machine, null, 2)}\n`
 
 // Once, not measured: each app takes the home over, gets its window's size, and asks what it asks a new person.
 for (const app of apps) {
-  const snap = (when) => at.snap(join(out, `${when}-${app.name.replace(" ", "")}.png`));
+  const snap = (when) => at.snap(join(out, `${when}-${app.name.replaceAll(" ", "")}.png`));
   at.first(app, join(project, "userdata"));
   watch(app, "warm", { seconds: 35, do: [at.launch(app)] });
   snap("first");
@@ -181,7 +181,7 @@ for (const app of apps) {
   if (!only || only.has("chat")) {
     // What the list and that thread look like after a start, for the steps that wait for them.
     at.again(app);
-    const picture = join(tools, `${FOLDER[app.name].slice(1)}.grey`);
+    const picture = join(tools, `${app.name.replaceAll(" ", "")}.grey`);
     const { place, ok } = watch(app, "warm-known", { seconds: 24, do: [at.launch(app), pause(15_000), press(CHAT.key)], expect: [CHAT.last], keep: picture });
     if (!place || !ok) throw new Error(`${app.name} did not show the thread after a start`);
     const inside = ([x, y, w, h]) => [place[0] + x * place[2], place[1] + y * place[3], w * place[2], h * place[3]];
@@ -193,7 +193,9 @@ for (const app of apps) {
 rmSync(results, { force: true });
 
 for (let round = 1; round <= rounds; round++) {
-  for (const app of round % 2 ? apps : apps.toReversed()) {
+  // Trial: every app has every place equally often in as many rounds as there are apps.
+  const turned = apps.map((_, i) => apps[(i + round - 1) % apps.length]);
+  for (const app of turned) {
     const note = (test, result) => appendFileSync(results, `${JSON.stringify({ app: app.name, version: app.version, round, test, ...result })}\n`);
     // The start of a server is timed over the usual way.
     const again = () => { at.way?.(); return at.again(app); };
@@ -224,12 +226,20 @@ for (let round = 1; round <= rounds; round++) {
       note(step.name, result);
       console.log(app.name, round, step.name, result.error ?? `${result.ok === false ? `NOT THERE: ${result.missing} ` : ""}shown ${result.shown_ms ?? "-"} ms${result.presses > 1 ? ` after ${result.presses} presses` : ""}, cpu ${result.cpu_ms} ms, ${result.mb_peak} MB${result.received_mb === undefined ? "" : `, received ${result.received_mb.toFixed(2)} MB`}`);
     }
-    if (round === 1) at.snap(join(out, `end-${app.name.replace(" ", "")}.png`));
+    if (round === 1) at.snap(join(out, `end-${app.name.replaceAll(" ", "")}.png`));
     (at.stop ?? at.quit)(app);
   }
 }
 for (const app of apps) at.end(app);
 rmSync(tools, { recursive: true, force: true });
 said("sudo", ["rm", "-f", "/usr/local/bin/claude"]);
-writeFileSync(join(out, "results.md"), report(machine, readFileSync(results, "utf8").trim().split("\n").map((line) => JSON.parse(line))));
+const median = (all) => { const s = all.toSorted((a, b) => a - b); return s.length ? (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2 : NaN; };
+const all_said = readFileSync(results, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+const lines = ["| step | app | processor, middle | each round |", "| --- | --- | ---: | --- |"];
+for (const test of new Set(all_said.map((r) => r.test))) for (const app of apps) {
+  const good = all_said.filter((r) => r.test === test && r.app === app.name && !r.error).map((r) => r.cpu_ms / (r.seconds * 10));
+  lines.push(`| ${test} | ${app.name} | ${median(good).toFixed(1)} % | ${good.map((one) => one.toFixed(1)).join(" ")} |`);
+}
+writeFileSync(join(out, "results.md"), `${lines.join("\n")}\n`);
+console.log(lines.join("\n"));
 console.log(readFileSync(join(out, "results.md"), "utf8"));

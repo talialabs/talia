@@ -20,7 +20,7 @@ export function place({ given, out, here, tools, said }) {
     if (!existsSync(join(path, "Contents/Info.plist"))) throw new Error(`no app at ${path}`);
     const app = {
       name, path, bundle: plist(path, "CFBundleIdentifier"), version: plist(path, "CFBundleShortVersionString"),
-      state: join(homedir(), FOLDER[name]), support: join(homedir(), "Library/Application Support", SUPPORT[name]), kept: join(out, `.kept-${FOLDER[name].slice(1)}`),
+      state: join(homedir(), FOLDER[name]), support: join(homedir(), "Library/Application Support", SUPPORT[name.startsWith("talia") ? "talia" : name]), kept: join(out, `.kept-${name.replaceAll(" ", "")}`),
       installed_mb: Math.round(Number(said("du", ["-sk", path]).split("\t")[0]) / 1000),
       ...(download && existsSync(download) && { download_mb: Math.round(statSync(download).size / 1e6) }),
     };

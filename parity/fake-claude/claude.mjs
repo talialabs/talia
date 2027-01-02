@@ -355,7 +355,7 @@ const text = (...parts) =>
   say({ type: "text", text: parts.join("") }, parts.map((part) => ({ type: "text_delta", text: part })), "end_turn");
 
 /** A long answer at the speed of a fast model: three words every 30 ms. */
-async function streams(count) {
+async function streams(count, pace) {
   const words = "the gate opens while a small lamp turns and the water in the canal stays quiet under every bridge".split(" ");
   const parts = [];
   for (let n = 0; n < count; n += 3) {
@@ -365,7 +365,7 @@ async function streams(count) {
     parts.push(start + [0, 1, 2].map((i) => words[(n + i) % words.length]).join(" ") + end);
   }
   parts.push("\n\nThe stream ends here.");
-  await say({ type: "text", text: parts.join("") }, parts.map((part) => ({ type: "text_delta", text: part })), "end_turn", false, 30);
+  await say({ type: "text", text: parts.join("") }, parts.map((part) => ({ type: "text_delta", text: part })), "end_turn", false, pace);
   await finish("The stream ends here.");
 }
 
@@ -594,7 +594,7 @@ async function turn(prompt) {
     await text(reply);
     await finish(reply);
   } else if (word === "STREAM") {
-    await streams(Number(/PARITY STREAM (\d+)/.exec(said)?.[1] ?? 600));
+    await streams(Number(/PARITY STREAM (\d+)/.exec(said)?.[1] ?? 600), said.includes("HALF") ? 60 : 30);
   } else if (word === "AGENT") {
     await runAgent(/PARITY HOLD\b/.test(said));
   } else if (word === "BACKGROUND") {

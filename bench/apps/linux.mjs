@@ -6,7 +6,7 @@ import { cpSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync
 import { cpus, totalmem } from "node:os";
 import { dirname, join } from "node:path";
 
-import { environment, FOLDER, kill, onlyOnGitHub, sleep } from "./tools.mjs";
+import { environment, FOLDER, kill, onlyOnGitHub, sleep, TALIAS } from "./tools.mjs";
 
 /** The way to the other machine: there and back takes twice the delay. */
 const WAY = { delay: "10ms", rate: "100mbit" };
@@ -14,6 +14,8 @@ const words = ({ delay, rate }) => ["root", "netem", "delay", delay, "rate", rat
 const [NEAR, THERE, PORT] = ["10.77.0.1", "10.77.0.2", "4773"];
 /** Where the system counts the bytes that came from there. */
 const RECEIVED = "/sys/class/net/near/statistics/rx_bytes";
+const slug = (name) => name.toLowerCase().replaceAll(" ", "-");
+const kind = (name) => (name.startsWith("talia") ? "talia" : name);
 const SCHEME = { "T3 Code": "t3code", talia: "talia" };
 /** How the server that the app has with it is told apart from the app. */
 const OWN_SERVER = { "T3 Code": () => "apps/server/dist/bin.mjs", talia: (path) => `${dirname(path)}/talia ` };
@@ -25,7 +27,7 @@ export function place({ given, out, here, tools, said, project }) {
   const homes = join(project, "homes");
   const apps = given.map(({ name, version, paths: [path, download, server, serverDownload] }) => {
     for (const file of [path, download, ...(server ? [server, serverDownload] : [])]) if (!existsSync(file)) throw new Error(`nothing at ${file}`);
-    const home = join(homes, FOLDER[name].slice(1));
+    const home = join(homes, slug(name));
     return {
       name, path, version, server, home, kept: `${home}-kept`, app: join(home, "app"), there: join(home, "there"),
       download_mb: megabytes(download), installed_mb: folderSize(dirname(path)),
@@ -74,7 +76,7 @@ export function place({ given, out, here, tools, said, project }) {
   /** Starts the server and says how many ms it took until it answered over the slow way. */
   function serve(app) {
     if (answers()) throw new Error("another server is still there");
-    const log = openSync(join(out, `server-${FOLDER[app.name].slice(1)}.log`), "a", 0o600);
+    const log = openSync(join(out, `server-${slug(app.name)}.log`), "a", 0o600);
     const start = performance.now();
     spawn("sudo", onServer(app, ["serve", "--host", THERE, "--port", PORT]), { cwd: app.there, detached: true, stdio: ["ignore", log, log] }).unref();
     while (!answers()) { if (performance.now() - start > 60_000) throw new Error(`${app.name}'s server does not answer`); sleep(5); }
@@ -87,7 +89,7 @@ export function place({ given, out, here, tools, said, project }) {
       said("wmctrl", ["-i", "-a", id]);
     }
   };
-  const launch = (app, ...words) => ({ launch: [app.path, ...words], environment: own(app), log: join(out, `app-${FOLDER[app.name].slice(1)}.log`) });
+  const launch = (app, ...words) => ({ launch: [app.path, ...words], environment: own(app), log: join(out, `app-${slug(app.name)}.log`) });
   const quitApp = (app) => {
     for (const line of said("wmctrl", ["-l"]).split("\n").filter(Boolean)) said("wmctrl", ["-i", "-c", line.split(" ")[0]]);
     for (let i = 0; i < 16 && ofApp(app).length; i++) sleep(500);
@@ -103,7 +105,7 @@ export function place({ given, out, here, tools, said, project }) {
     unmarked: "The thread of 30000",
     counted: (app) => (remote
       ? { programs: [`${dirname(app.path)}/`, `${app.app}/`, `${dirname(app.server)}/`, `${app.there}/`], server: [`${dirname(app.server)}/`] }
-      : { programs: [`${dirname(app.path)}/`, `${app.app}/`], server: [OWN_SERVER[app.name](app.path)] }),
+      : { programs: [`${dirname(app.path)}/`, `${app.app}/`], server: [OWN_SERVER[kind(app.name)](app.path)] }),
     launch,
     quit: quitApp,
     first(app, userdata) {
@@ -119,10 +121,10 @@ export function place({ given, out, here, tools, said, project }) {
       const printed = said("sudo", onServer(app, ["pair"]));
       const link = /https?:\/\/\S*token=[A-Za-z0-9_-]+/.exec(printed)?.[0];
       if (!link) throw new Error(`${app.name} printed no link for pairing: ${printed.slice(0, 400)}`);
-      return `${SCHEME[app.name]}://pair?${new URLSearchParams([["pairingUrl", link]])}`;
+      return `${SCHEME[kind(app.name)]}://pair?${new URLSearchParams([["pairingUrl", link]])}`;
     },
     /** Where the person presses to add that server, in the window of 1440 x 900, and then to be done with the first pages. */
-    pairs: { "T3 Code": [[0.632, 0.542], [0.5, 0.636], [0.73, 0.771]], talia: [[0.5, 0.593]] },
+    pairs: { "T3 Code": [[0.632, 0.542], [0.5, 0.636], [0.73, 0.771]], ...Object.fromEntries(TALIAS.map((name) => [name, [[0.5, 0.593]]])) },
     stop(app) { quitApp(app); kill(() => ofServer(app)); },
     keep: (app) => copy(app.home, app.kept),
     again: (app) => { copy(app.kept, app.home); if (remote) purge(); return remote ? { ready_ms: Math.round(serve(app)) } : undefined; },
