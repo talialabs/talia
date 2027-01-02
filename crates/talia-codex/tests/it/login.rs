@@ -41,10 +41,11 @@ async fn answers(codex: &mut Codex, home: &Path, email: Option<&str>) {
 const SETTLED: Duration = Duration::from_millis(250);
 
 /// The clock in hand, but the watcher, which is a real one, has the time it
-/// takes. Counts the rewrites that were noticed.
+/// takes. Counts the rewrites that were noticed, and how often they settled.
 struct Hand {
     clock: Arc<ManualClock>,
     rewrites: Arc<AtomicUsize>,
+    settled: Arc<AtomicUsize>,
 }
 
 impl Clock for Hand {
@@ -61,10 +62,15 @@ impl Clock for Hand {
             return Box::pin(std::future::pending());
         }
         let sleep = self.clock.sleep(duration);
-        if duration == SETTLED {
-            self.rewrites.fetch_add(1, Ordering::SeqCst);
+        if duration != SETTLED {
+            return sleep;
         }
-        sleep
+        self.rewrites.fetch_add(1, Ordering::SeqCst);
+        let settled = Arc::clone(&self.settled);
+        Box::pin(async move {
+            sleep.await;
+            settled.fetch_add(1, Ordering::SeqCst);
+        })
     }
 }
 
@@ -74,6 +80,9 @@ struct World {
     rewrites: Arc<AtomicUsize>,
     /// As many of them were checked.
     checked: usize,
+    settled: Arc<AtomicUsize>,
+    /// As many times the check that follows was seen.
+    seen: usize,
     driver: Arc<Listed>,
     providers: Arc<Providers>,
     codexes: std::vec::IntoIter<Codex>,
@@ -82,11 +91,12 @@ struct World {
 fn world(starts: usize) -> World {
     let home = tempfile::tempdir().unwrap();
     let clock = Arc::new(ManualClock::at(0));
-    let rewrites = Arc::new(AtomicUsize::new(0));
+    let (rewrites, settled) = <(Arc<AtomicUsize>, Arc<AtomicUsize>)>::default();
     let (factory, codexes) = factory_with(home.path(), starts, |host| {
         host.env.clock = Arc::new(Hand {
             clock: clock.clone(),
             rewrites: rewrites.clone(),
+            settled: settled.clone(),
         });
     });
     let driver = Arc::new(Listed(factory));
@@ -116,6 +126,8 @@ fn world(starts: usize) -> World {
         clock,
         rewrites,
         checked: 0,
+        settled,
+        seen: 0,
         driver,
         providers,
         codexes: codexes.into_iter(),
@@ -166,15 +178,23 @@ impl World {
     async fn checked_again(&mut self, email: Option<&str>) {
         let mut codex = self.codexes.next().unwrap();
         let home = self.home.path().to_owned();
-        // The watcher answers from a thread of its own.
+        // The watcher answers from a thread of its own. One rewrite is several events, and one that
+        // comes while the time moves begins the wait for them to settle anew.
         soon(async {
-            while self.rewrites.load(Ordering::SeqCst) == self.checked {
+            loop {
+                let rewrites = self.rewrites.load(Ordering::SeqCst);
+                if rewrites != self.checked {
+                    self.checked = rewrites;
+                    self.clock.advance(SETTLED).await;
+                }
+                if self.settled.load(Ordering::SeqCst) != self.seen {
+                    break;
+                }
                 tokio::task::yield_now().await;
             }
         })
         .await;
-        self.checked = self.rewrites.load(Ordering::SeqCst);
-        self.clock.advance(SETTLED).await;
+        self.seen = self.settled.load(Ordering::SeqCst);
         let shown = async {
             while !self.is_shown(email) {
                 tokio::task::yield_now().await;

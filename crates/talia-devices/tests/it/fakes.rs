@@ -83,9 +83,35 @@ fn program(name: &str, table: &Value, log: &Path) -> String {
     script
 }
 
+/// What programs note in a file, one after another. The file stays: a note that came between a look at it
+/// and its removal would be lost.
+pub struct Notes {
+    file: PathBuf,
+    /// So many bytes were looked at.
+    seen: Mutex<usize>,
+}
+
+impl Notes {
+    pub fn new(file: PathBuf) -> Self {
+        let seen = Mutex::default();
+        Self { file, seen }
+    }
+
+    /// Those since the last look that are there as a whole: each ends with `end`.
+    pub fn take(&self, end: &str) -> String {
+        let all = fs::read(&self.file).unwrap_or_default();
+        let mut seen = lock(&self.seen);
+        let new = String::from_utf8_lossy(&all[*seen..]).into_owned();
+        let whole = new.rfind(end).map_or(0, |at| at + end.len());
+        *seen += whole;
+        new[..whole].to_owned()
+    }
+}
+
 /// The files of one scenario.
 pub struct Machine {
     pub dir: tempfile::TempDir,
+    commands: Notes,
     pub environment: Vec<(OsString, OsString)>,
 }
 
@@ -124,14 +150,16 @@ impl Machine {
             }
         }
         fs::create_dir_all(base.join("userdata"))?;
-        Ok(Self { dir, environment })
+        Ok(Self {
+            dir,
+            commands: Notes::new(log),
+            environment,
+        })
     }
 
     /// The programs run since the last look, in no particular order.
     pub fn take_commands(&self) -> Vec<String> {
-        let log = self.dir.path().join("commands.log");
-        let text = fs::read_to_string(&log).unwrap_or_default();
-        let _ = fs::remove_file(log);
+        let text = self.commands.take("\n");
         let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
         lines.sort();
         lines

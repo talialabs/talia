@@ -3,6 +3,7 @@ use serde_json::{Value, json};
 use super::disk::{DISK, perform};
 use super::*;
 use crate::routes::{Found, MOST_FOUND};
+use crate::store::GivenBy;
 use crate::thread::{Ending, Kind, ThreadView};
 use crate::wire::{ShellItem, ThreadItem};
 
@@ -1296,6 +1297,66 @@ fn an_order_is_on_the_disk_before_the_app_that_closes_is_told_so() {
     drop(disk);
     waits.recv().unwrap();
     assert_eq!(found::read(&place), Some((told, true)));
+}
+
+/// The person takes an address away on a slow disk, and the machine has answered that its session is over
+/// before the first of it is written.
+#[test]
+fn an_end_that_the_machine_knows_of_is_written_after_what_was_taken_away() {
+    const SSH: &str = "http://0123456789abcdef.ssh.invalid";
+    const TAILNET: &str = "https://desk.tail1234.ts.net";
+    let folder = tempfile::tempdir().unwrap();
+    let store = Store::new(folder.path().join("app"));
+    let session = Session {
+        origin: SSH.to_owned(),
+        ..session("environment", "made-up token")
+    };
+    store.save(&session).unwrap();
+    let id = &session.environment_id;
+    let learned = Learned {
+        found: Found {
+            origin: TAILNET.to_owned(),
+            tailscale: true,
+            held: true,
+            sure: true,
+            account_only: false,
+        },
+        own: SSH.to_owned(),
+        pairing: session.token.digest(),
+        last: 7,
+        token: "made-up 1".into(),
+        given: Some(GivenBy {
+            session: "given".to_owned(),
+            by: "first".to_owned(),
+        }),
+    };
+    assert!(store.keep_learned(id, &learned).unwrap());
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .max_blocking_threads(1)
+        .build()
+        .unwrap();
+    let _inside = runtime.enter();
+    let mut keeper = Keeper::new(store.clone(), &session);
+
+    // The writer is held up by what came before.
+    let (goes_on, held) = mpsc::channel::<()>();
+    keeper.forget_direct("http://10.0.0.2:3773".to_owned(), move |_| {
+        let _ = held.recv();
+    });
+    keeper.put_learned_away(TAILNET.to_owned(), true, |done| done.unwrap());
+    keeper.has_ended_learned("given".to_owned());
+    // All that does not wait for the writer is done after this.
+    runtime
+        .block_on(tokio::task::spawn_blocking(|| ()))
+        .unwrap();
+    assert_eq!(store.learned_ways(id), [learned]);
+    goes_on.send(()).unwrap();
+    written(&mut keeper);
+    let now = PutAway {
+        removed: vec![TAILNET.to_owned()],
+        ends: Vec::new(),
+    };
+    assert_eq!(store.put_away(id), now);
 }
 
 #[test]
