@@ -18,6 +18,7 @@ use talia_native_testing::{Home, Server, call};
 
 use crate::server::{now, until};
 use crate::turns::reached;
+use crate::window::actions;
 use crate::{FRAME, LATER, enter, goes_on, later, scene, scene_timed, settle};
 
 fn start(store: &Store) -> Runtime<App> {
@@ -405,7 +406,7 @@ fn a_thread_chosen_from_the_kept_list_gives_way_to_the_servers() {
 
 #[test]
 fn the_banner_says_why_and_when() {
-    let runtime = scene("offline-banner");
+    let mut runtime = scene("offline-banner");
     let banner = runtime
         .state
         .main()
@@ -419,10 +420,24 @@ fn the_banner_says_why_and_when() {
     );
     assert!(runtime.find("retry").is_some());
     assert!(runtime.find("pair-again").is_some());
-    // A turn that ran when the connection was lost: no clock, and nothing to stop.
+    // A turn that ran when the connection was lost: no clock, and it cannot be stopped.
     let main = runtime.state.main().expect("a server");
     assert!(main.is_running() && main.works_since().is_none());
-    assert!(runtime.find("stop").is_none());
+    let words = "Reconnecting to the environment. Try again once it is connected.";
+    let all = runtime.elements();
+    let stop = { all.iter() }.find(|one| one.key.as_deref() == Some("stop") && !one.exiting);
+    assert!(stop.expect("Stop keeps its place").disabled);
+    let (x, y) = runtime.find("stop").expect("Stop keeps its place");
+    runtime.pointer_move(x, y);
+    runtime.frame(FRAME);
+    runtime.frame(FRAME);
+    runtime.frame(2.0);
+    let said = runtime.help_tooltip().map(|(text, _)| text.to_owned());
+    assert_eq!(said.as_deref(), Some(words));
+    let asked = actions(&runtime).len();
+    runtime.click("stop");
+    settle(&mut runtime);
+    assert_eq!(actions(&runtime).len(), asked);
 
     let runtime = scene("offline-refused");
     let banner = runtime

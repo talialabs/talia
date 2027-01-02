@@ -722,10 +722,12 @@ impl Main {
     }
 
     /// `thread.stop` with the keyboard in the side chat: what its button does. A second press for
-    /// the same turn does nothing, as in the thread. False where nothing runs.
+    /// the same turn does nothing, as in the thread, and none does without a connection. False where
+    /// nothing runs.
     pub(in crate::app) fn stop_side_by_key(&mut self, thread: &str) -> bool {
         let running = self.side_running(thread);
-        if running && !self.stop_waits(thread, self.side_run(thread), self.time_noted()) {
+        let waits = self.stop_waits(thread, self.side_run(thread), self.time_noted());
+        if running && self.is_connected() && !waits {
             self.stop_side(thread);
         }
         running
@@ -999,9 +1001,8 @@ impl Main {
         });
         rows.extend(self.sent_rows(thread));
         // There is no pill here: the line under the message says that it works, from the key on.
-        let connected = matches!(self.view.connection, Connection::Connected { .. });
         let says = { rows.iter() }.any(|row| matches!(row, Row::Working { .. }));
-        if let Some(since) = self.begins_since(thread).filter(|_| connected && !says) {
+        if let Some(since) = self.begins_since(thread).filter(|_| !says) {
             rows.push(Row::Working {
                 preview: None,
                 since: Some(since),

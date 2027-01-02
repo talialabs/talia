@@ -35,6 +35,8 @@ pub struct State {
     since: Option<Millis>,
     /// Since when it has not been connected, whatever became of the attempts.
     away: Option<Millis>,
+    /// It was connected before that, and has not been given up.
+    was_connected: bool,
     /// When the next attempt comes.
     retry_at: Option<Millis>,
     /// Not reached for more than a moment: a second attempt failed too, or none helps. Until it is
@@ -176,10 +178,12 @@ impl Main {
 
     /// Before another view is drawn.
     pub(crate) fn connection_changes(&mut self, view: &View) {
+        let was_connected = self.is_connected();
         let offline = &mut self.offline;
         if offline.seen.as_ref() == Some(&view.connection) {
             return;
         }
+        offline.was_connected |= was_connected;
         offline.seen = Some(view.connection.clone());
         offline.retry_at = None;
         offline.changed = Some(Millis::try_from(view.retry_in.as_millis()).unwrap_or(0));
@@ -205,8 +209,17 @@ impl Main {
                 offline.anew = true;
                 offline.blamed = false;
                 offline.lost = true;
+                offline.was_connected = false;
             }
         }
+    }
+
+    /// Up to when the time of what works is told. Without a connection nobody knows whether it still
+    /// works, and so it stands where it was when the line went.
+    #[must_use]
+    pub fn counted_at(&self, now: Millis) -> Millis {
+        let went = self.offline.away.filter(|_| !self.is_connected());
+        went.map_or(now, |went| went.min(now))
     }
 
     /// For a scene: it is away since then.
@@ -258,6 +271,16 @@ impl Main {
 
     pub(crate) fn is_lost(&self) -> bool {
         self.offline.lost
+    }
+
+    /// The line is gone for no longer than a moment, in which nothing is said of it.
+    pub(super) fn was_just_connected(&self, now: Millis) -> bool {
+        let State {
+            was_connected,
+            away,
+            ..
+        } = self.offline;
+        was_connected && away.is_none_or(|since| now - since < GRACE)
     }
 
     /// The time, for the grace and the countdown.

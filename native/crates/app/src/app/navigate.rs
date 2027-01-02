@@ -63,6 +63,11 @@ pub struct State {
     sought: usize,
     /// Its pane shows something else, and the conversation will be drawn anew.
     behind: bool,
+    /// Whether the pill had room at the end in the last frame, and in which thread.
+    pill_room: Option<(String, bool)>,
+    /// The notice of a lost connection took that room under the end, and the reader who was there
+    /// has not moved. To `away` it is still the end.
+    lent: bool,
     /// Of a side chat, in place of `away` and `seen`: what each pane shows of it, by its place.
     sights: Vec<(String, Sight)>,
 }
@@ -435,6 +440,46 @@ impl Main {
         let lower = height - at.viewport[1] > 0.5;
         // By a line of the message field the rows glide.
         (other_width && gap > 1.0 && gap > was) || (lower && gap > NEAR_END)
+    }
+
+    /// The notice of a lost connection needs room at the end of a conversation that rests. It gets
+    /// that under what is read, which stays where it is, and gives it back in the same way.
+    pub(super) fn lend_pill_room(&mut self, now: Millis, tx: &mut Tx) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            (self.navigate.pill_room, self.navigate.lent) = (None, false);
+            return;
+        };
+        let has = self.has_pill_room(now);
+        let before = self.navigate.pill_room.replace((thread.clone(), has));
+        let Some((_, had)) = before.filter(|(of, _)| *of == thread) else {
+            self.navigate.lent = false;
+            return;
+        };
+        if self.is_connected() {
+            // It follows the end again: with what came meanwhile, or from the same place.
+            if std::mem::take(&mut self.navigate.lent) {
+                tx.scroll_to_bottom_instant(self.scroll_key());
+            }
+        } else if has && !had && !self.navigate.away && !self.goes_somewhere() {
+            self.navigate.lent = true;
+            tx.release_stick_bottom(self.scroll_key());
+        }
+    }
+
+    /// It goes to its end, and follows that from now on.
+    pub(super) fn follows_end(&mut self) {
+        self.navigate.lent = false;
+    }
+
+    /// What is heard of the end of the conversation. True when that is news.
+    pub(crate) fn sees_end(&mut self, at_end: bool) -> bool {
+        let away = !at_end && !self.navigate.lent;
+        std::mem::replace(&mut self.navigate.away, away) != away
+    }
+
+    /// The reader has moved it by hand: now the end is where the room ends.
+    pub(crate) fn leaves_lent(&mut self, at: &ScrollPos) -> bool {
+        std::mem::take(&mut self.navigate.lent) && self.sees_end(at.max[1] - at.offset[1] <= 1.0)
     }
 
     /// Asks for the earlier messages when the reader, who scrolls up, comes near to them.

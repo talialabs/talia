@@ -278,9 +278,12 @@ impl Main {
         } else {
             Call::read("workspace.listFolders", json!({ "projectId": project }))
         };
+        // With the line back it is asked again, and what is known stays until the answer.
+        let before = { self.diff_mut().reached.take() }
+            .filter(|reached| (&reached.of.1, reached.of.2) == (&of.1, of.2));
         self.diff_mut().reached = Some(Reached {
             of: of.clone(),
-            found: None,
+            found: before.and_then(|reached| reached.found),
         });
         let thread = thread.to_owned();
         self.call(call, move |main, answer| {

@@ -758,3 +758,38 @@ async fn a_folder_without_a_thread_is_followed_once_and_handed_over() {
     });
     assert!(matches!(ended, Ended::Closed));
 }
+
+/// While a folder's status is asked for on the next connection the last one stands: an open diff
+/// would go and come again. Where the server does not give it any more, it is not kept.
+#[tokio::test]
+async fn what_is_known_of_a_folder_stays_until_the_next_connection_tells() {
+    let (mut worker, actions, _said) = worker();
+    let (_pages, mut incoming) = mpsc::unbounded_channel();
+    let mut view = worker.publisher.subscribe();
+    let lines = |view: &View| view.folders.get("/made/up").map(|one| one.insertions);
+    let status = |insertions: u64| {
+        json!({"_tag": "localUpdated", "local": {"isRepo": true, "refName": "main",
+            "workingTree": {"insertions": insertions, "deletions": 0}}})
+    };
+    let folders = Action::Folders(vec!["/made/up".to_owned()]);
+    actions.send(folders).unwrap();
+    for (before, told) in [(None, Some(7)), (Some(7), Some(9)), (Some(9), None)] {
+        let (mut link, mut server) = link().await;
+        let (ended, ()) = tokio::join!(worker.converse(&mut link, &mut incoming), async {
+            let mut all = Vec::new();
+            let said = said_of_status(&mut server, &mut all).await;
+            assert_eq!(said, "asked /made/up");
+            assert_eq!(lines(&view.borrow()), before);
+            match told {
+                Some(told) => chunk(&mut server, &all[0].0, json!([status(told)])).await,
+                None => fail(&mut server, &all[0].0, "GitCommandError", "No such folder.").await,
+            }
+            view.wait_for(|view| lines(view) == told).await.unwrap();
+            actions.send(Action::Close).unwrap();
+        });
+        assert!(matches!(ended, Ended::Closed));
+        worker.lose_threads();
+        worker.publish_threads();
+        assert_eq!(lines(&view.borrow()), told);
+    }
+}

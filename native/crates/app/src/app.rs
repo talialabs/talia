@@ -1255,6 +1255,20 @@ impl App {
         self.now = (self.clock)();
     }
 
+    /// Has the clock go on from `now`, for what changes by the time alone.
+    #[cfg(feature = "tooling")]
+    pub(crate) fn time_from(&mut self, now: Millis) {
+        static FROM: std::sync::OnceLock<(Millis, std::time::Instant)> = std::sync::OnceLock::new();
+        let _ = FROM.set((now, std::time::Instant::now()));
+        self.clock = || {
+            let Some((from, began)) = FROM.get() else {
+                return 0;
+            };
+            from + Millis::try_from(began.elapsed().as_millis()).unwrap_or(0)
+        };
+        self.now = (self.clock)();
+    }
+
     /// After the first frame: goes on with the session of the last time.
     pub fn resume(&mut self) {
         sweep_copies(&self.store);
@@ -2293,6 +2307,8 @@ impl Main {
             changed |= drawn;
             wakes.at(crate::terminal_view::WAKE, due);
         });
+        // After all that decides what the pill says.
+        self.each_pane(|main| main.lend_pill_room(now, tx));
         let (turned, due) = self.own_page_tick(now);
         wakes.at(own_page::WAKE, due);
         let (unveiled, due) = self.page_room_tick(now);
@@ -3082,7 +3098,11 @@ impl Main {
     #[must_use]
     pub fn works_since(&self) -> Option<Millis> {
         match self.rows.get(self.whole().working?)?.row {
-            Row::Working { since, paused, .. } => since.filter(|_| paused.is_none()),
+            // Without a connection its time is not told, and nothing wakes for it.
+            Row::Working { since, paused, .. } => since.filter(|_| {
+                let tells = self.is_connected() || self.was_just_connected(self.time_noted());
+                paused.is_none() && tells
+            }),
             _ => None,
         }
     }

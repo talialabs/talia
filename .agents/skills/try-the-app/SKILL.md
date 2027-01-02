@@ -80,7 +80,7 @@ Options of `run.mjs`: `--dark`, `--size 400x860`, `--thread tides` (which one is
 A key that several things have needs more of its path: `"tides/card"`. Before a picture wait for the words and for
 rest, or it shows a page half faded in. A thread that works never rests: there wait for the words, then a second. `snap` writes no picture over one that is there: take a new name.
 
-The time stands still in it (ages do not move), and the agent answers only what `native/looks/turns.mjs` has for it.
+The time stands still in it (ages do not move) unless you start it with `--clock`, and the agent answers only what `native/looks/turns.mjs` has for it.
 
 ## 4. A slow line, or none
 
@@ -91,6 +91,7 @@ kill -USR1 $(cat "$T/pid")                                   # cuts the line; on
 ```
 
 A cut line is seen at a thread that works (`--thread buoys`): one at rest has no mark, as in the web app.
+The notice comes two seconds after the cut, and only with `--clock`: without it the time stands still in the app.
 
 The server still is on this machine. What the app does over SSH, over Talia Connect or with an older server is not tried by this: there are tests with
 a stand-in for each (`native/crates/app/tests/it/`: `ssh*`, `connect*`, `updates*`), and scenes. Real numbers come from `bench/apps`, on GitHub.

@@ -1,8 +1,9 @@
 // The app with a server of its own and invented threads, without a window, until somebody stops it (Linux):
-//   node run.mjs <folder that `get` filled> [--dark] [--size 1360x860] [--thread fog] [--slow <ms there and back>:<kB a second>]
+//   node run.mjs <folder that `get` filled> [--dark] [--size 1360x860] [--thread fog] [--slow <ms there and back>:<kB a second>] [--clock]
 //   node run.mjs <folder> --stop      ends the app and the server of that folder and deletes both homes; also what a hard kill left
 // Everything it writes is in that folder: a home for the app, one for the server, the socket for ask.mjs, `pid`. After 30 minutes it
 // ends by itself. The first line it prints that begins with `ready` or `stops` says how the start went.
+// The time stands still in the app; with --clock it goes on, so that what comes after a while does come.
 // `kill -USR1 $(cat <folder>/pid)` cuts the line between the two, and the next one gives it back.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, openSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -15,7 +16,7 @@ import { parseArgs } from "node:util";
 const refuse = (why) => { console.log(`stops: ${why}`); process.exit(1); };
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { stop: { type: "boolean" }, dark: { type: "boolean" }, size: { type: "string", default: "1360x860" }, thread: { type: "string", default: "fog" }, slow: { type: "string", default: "0:0" } },
+  options: { stop: { type: "boolean" }, dark: { type: "boolean" }, clock: { type: "boolean" }, size: { type: "string", default: "1360x860" }, thread: { type: "string", default: "fog" }, slow: { type: "string", default: "0:0" } },
 });
 if (positionals.length !== 1 || !existsSync(join(positionals[0], "talia-native")) || !existsSync(join(positionals[0], "talia"))) refuse("this needs one folder, which `get` has filled");
 const folder = realpathSync(positionals[0]);
@@ -119,7 +120,7 @@ try {
       cwd: fileURLToPath(new URL("../../..", import.meta.url)), // a debug build reads the names of the server's calls from the sources
       stdio: ["ignore", log, log],
       // Nothing of this shell's, so nothing of the user's: no HOME, no XDG folders, no screen.
-      env: { HOME: home, PATH: "/usr/bin:/bin", LANG: "C.UTF-8", TZ: "UTC", TALIA_LOOKS_NOW: String(NOW), TALIA_LOOKS_THREAD: values.thread, TALIA_AGENT_SCOPES: "" },
+      env: { HOME: home, PATH: "/usr/bin:/bin", LANG: "C.UTF-8", TZ: "UTC", TALIA_LOOKS_NOW: String(NOW), TALIA_LOOKS_THREAD: values.thread, TALIA_AGENT_SCOPES: "", ...(values.clock && { TALIA_LOOKS_GOES_ON: "1" }) },
     });
     child.on("error", (error) => end(`the app does not start: ${error.message}`));
     child.on("exit", (code, signal) => end(`the app ended (${signal ?? code}), see ${folder}/app.log`));

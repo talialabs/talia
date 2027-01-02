@@ -3,7 +3,6 @@
 use super::*;
 use crate::agent_sign::{self, Account};
 use crate::group_box::Places;
-use talia_native_client::connection::State as Connection;
 use talia_native_client::thread::agent::{Agent, title};
 use talia_native_client::thread::agent_model::{self, Place};
 use talia_native_client::thread::{Item, ThreadView};
@@ -100,11 +99,17 @@ impl Main {
         if let Some(open) = self.thread_id().filter(|_| self.held.is_none()) {
             rows.extend(self.sent_rows(open));
         }
-        // Without a connection nobody knows how long a turn has run, or whether it still does.
-        if !matches!(self.view.connection, Connection::Connected { .. }) {
+        // Without a connection nobody knows how long a turn has run, or whether it still does. That
+        // it waited for the user is known, and where the pill tells of it, it says what it may.
+        if !self.is_connected() && !self.pill_tells() {
             for row in &mut rows {
-                if let Row::Working { since, paused, .. } = row {
-                    (*since, *paused) = (None, None);
+                if let Row::Working {
+                    since,
+                    paused: None,
+                    ..
+                } = row
+                {
+                    *since = None;
                 }
             }
         }

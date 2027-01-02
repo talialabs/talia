@@ -884,6 +884,9 @@ struct Checkout {
     status: Option<Changes>,
     /// The last status said that the folder is in no repository.
     no_repository: bool,
+    /// What is known of it was said on a connection that is gone. It is shown until the next one
+    /// says the same or something else: without it a diff would go and come again.
+    of_before: bool,
 }
 
 impl Checkout {

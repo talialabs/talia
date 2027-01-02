@@ -126,7 +126,7 @@ impl Main {
             return true;
         }
         if !matches!(self.view.connection, Connection::Connected { .. }) {
-            let why = "Reconnecting to the environment. Try again once it is connected.";
+            let why = crate::composer::RECONNECTING;
             self.notify(Notice::warning("Not connected: message not sent").text(why));
             return true;
         }
