@@ -7627,7 +7627,8 @@ at its end while a pill stands there.
   over the field. Over an approval, a question or a card that is open, it stands above that; without
   room (`AWAY`) it goes to the end of what scrolls, and the line shows the cloud. While the line is cut, whatever would
   send an answer is greyed with the words of Stop and Send (`Main::no_answer_now`); choosing and writing go
-  on. Nothing is queued: an approval kept for minutes could be for something that is over. T3 Code sends
+  on, but for a choice that would send by itself: that of the only or last question with one choice. Words that
+  would decline an approval stay in their field (`Main::message_would_answer_now`). Nothing is queued: an approval kept for minutes could be for something that is over. T3 Code sends
   nothing then either. A side chat says "Reconnecting" in its line "Context from …".
 - The conversation has a line for each ("Waits for your approval"), which opens it and answers nothing.
   Other answers than Decline and Approve are in a menu over the window. "Why am I being asked this?"

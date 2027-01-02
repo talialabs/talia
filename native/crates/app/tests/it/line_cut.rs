@@ -523,6 +523,10 @@ fn what_is_asked_stays_in_a_low_pane_too() {
                 assert!(over || size.1 < 500.0, "{what}");
                 let button = place_of(runtime, button).expect("the button");
                 assert!(!over || notice[1] < button[1], "{what}");
+                // Without room for the notice the line of the pill has its sign, and says why.
+                let all = runtime.elements();
+                let help = keyed(&all, "pill-line")[0].help.clone().unwrap_or_default();
+                assert_eq!(!over, help.contains("is reconnecting"), "{what}: {help}");
             });
         }
     }
@@ -580,6 +584,133 @@ fn an_approval_is_answered_once_the_line_is_back() {
         press(&mut runtime);
         press(&mut runtime);
         assert_eq!(answers(&runtime), [1, 0, 0], "{key:?}");
+    }
+}
+
+/// Words in the message field would decline the approval. While the line is cut they stay there, the
+/// approval is as it was and where it was, and the press says why.
+#[test]
+fn words_decline_nothing_while_the_line_is_cut() {
+    let mut runtime = scene_in("approval", SIZE, goes_on);
+    runtime.click("message");
+    type_in(&mut runtime, "Not that one");
+    line(&mut runtime, false);
+    stands(&mut runtime);
+    let before = asked_parts(&runtime);
+    stroke(&mut runtime, PhysicalKeyCode::Enter, false);
+    assert_eq!(answers(&runtime), [0; 3]);
+    assert_eq!(main_of(&runtime).draft.text, "Not that one");
+    let said = toasted(&runtime).map(|(title, _)| title);
+    assert_eq!(said.as_deref(), Some(WHY));
+    let moved = moved(&before, &asked_parts(&runtime));
+    assert!(moved.is_empty(), "{moved:#?}");
+    line(&mut runtime, true);
+    stands(&mut runtime);
+    stroke(&mut runtime, PhysicalKeyCode::Enter, false);
+    assert_eq!(answers(&runtime)[0], 1);
+    assert_eq!(main_of(&runtime).draft.text, "");
+}
+
+/// The other answers are in a menu, which can be open as the line is cut. The button that opens it
+/// stays the same element, so that it keeps the keyboard.
+#[test]
+fn the_menu_of_other_answers_says_why_they_wait() {
+    let mut runtime = scene_in("approval", SIZE, goes_on);
+    stands(&mut runtime);
+    let more = |runtime: &Runtime<App>| {
+        let all = runtime.elements();
+        keyed(&all, "more")[0].path.to_string()
+    };
+    let button = more(&runtime);
+    runtime.click("more");
+    settle(&mut runtime);
+    line(&mut runtime, false);
+    settle(&mut runtime);
+    assert_eq!(more(&runtime), button);
+    let options = |runtime: &Runtime<App>| -> Vec<ElementInfo> {
+        let all = runtime.elements().into_iter();
+        let is = |one: &ElementInfo| {
+            let key = one.key.as_deref();
+            !one.exiting && key.is_some_and(|key| key.starts_with("option:"))
+        };
+        all.filter(is).collect()
+    };
+    let shown = options(&runtime);
+    assert!(!shown.is_empty(), "the menu is open");
+    for one in &shown {
+        assert!(one.disabled && one.help.as_deref() == Some(WHY), "{one:?}");
+    }
+    runtime.click(&shown[0].path);
+    settle(&mut runtime);
+    assert_eq!(answers(&runtime), [0; 3]);
+    line(&mut runtime, true);
+    settle(&mut runtime);
+    assert!(options(&runtime).iter().all(|one| !one.disabled));
+}
+
+/// Each server has a line of its own: what the other one asks in the pane beside can be answered.
+#[test]
+fn only_what_the_cut_server_asks_is_greyed() {
+    let mut runtime = scene_in("two-servers", SIZE, goes_on);
+    settle(&mut runtime);
+    let cut = |runtime: &mut Runtime<App>, server: Option<&str>, is: bool| {
+        runtime.update(|app, _| {
+            let main = match server {
+                Some(server) => app.screen_of_mut(server),
+                None => app.main_mut(),
+            };
+            connects(main.expect("a server"), is);
+        });
+        settle(runtime);
+    };
+    assert!(!is_off(&runtime, "approve"));
+    cut(&mut runtime, None, false);
+    assert!(!is_off(&runtime, "approve"));
+    cut(&mut runtime, None, true);
+    cut(&mut runtime, Some("env-tower"), false);
+    assert!(is_off(&runtime, "approve"));
+}
+
+/// The conversation of a subagent says it in its header.
+#[test]
+fn a_subagent_beside_says_that_the_line_is_cut() {
+    let mut runtime = scene_in("subagent-beside", NARROW, goes_on);
+    settle(&mut runtime);
+    assert!(runtime.find("side-away").is_none());
+    line(&mut runtime, false);
+    time_goes_on(&mut runtime);
+    later(2.5);
+    time_goes_on(&mut runtime);
+    settle(&mut runtime);
+    assert!(runtime.find("side-away").is_some());
+}
+
+/// In a narrow pane the line of the notice wraps. Opened over the heading of a new thread it still
+/// begins within the pane, and the heading stays.
+#[test]
+fn the_opened_notice_of_a_new_thread_begins_within_a_narrow_pane() {
+    for height in [860.0, 660.0] {
+        let mut runtime = scene_in("new-thread", (NARROW.0, height), goes_on);
+        time_goes_on(&mut runtime);
+        settle(&mut runtime);
+        let heading = place_of(&runtime, "draft-heading").expect("the heading");
+        line(&mut runtime, false);
+        time_goes_on(&mut runtime);
+        later(2.5);
+        time_goes_on(&mut runtime);
+        settle(&mut runtime);
+        runtime.click("pill-line");
+        settle(&mut runtime);
+        for details in [false, true] {
+            if details {
+                runtime.click("connection-details");
+                settle(&mut runtime);
+            }
+            let pane = place_of(&runtime, "above").expect("the room over the field");
+            let opened = place_of(&runtime, "pill-more").expect("the opened notice");
+            assert!(opened[1] >= pane[1], "{height}: {opened:?} in {pane:?}");
+        }
+        assert_eq!(place_of(&runtime, "draft-heading"), Some(heading));
     }
 }
 
@@ -703,16 +834,16 @@ fn with_the_notice() -> Runtime<App> {
 fn the_very_end_stays_when_the_notice_goes() {
     let mut runtime = with_the_notice();
     for _ in 0..3 {
-        runtime.wheel(SIZE.0 / 2.0, SIZE.1 / 2.0, 100_000.0);
+        runtime.wheel(SIZE.0 / 2.0, SIZE.1 / 2.0, -100_000.0);
         settle(&mut runtime);
     }
     let before = places(&runtime);
     line(&mut runtime, true);
     stays(&mut runtime, &before, "back at the very end");
-    runtime.wheel(SIZE.0 / 2.0, SIZE.1 / 2.0, -400.0);
+    runtime.wheel(SIZE.0 / 2.0, SIZE.1 / 2.0, 400.0);
     settle(&mut runtime);
     for _ in 0..3 {
-        runtime.wheel(SIZE.0 / 2.0, SIZE.1 / 2.0, 100_000.0);
+        runtime.wheel(SIZE.0 / 2.0, SIZE.1 / 2.0, -100_000.0);
         settle(&mut runtime);
     }
     // The room is gone: the end is lower in the window by it.

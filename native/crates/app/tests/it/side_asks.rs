@@ -791,9 +791,57 @@ fn an_approval_of_a_side_chat_is_greyed_while_the_line_is_cut() {
     assert!(answered(&runtime).is_empty());
     line(&mut runtime, true);
     assert!(!found(&runtime, "approve").disabled);
+    // Right after the other press it would be the second of a double click.
+    runtime.frame(1.0);
     runtime.click("approve");
     settle(&mut runtime);
     assert_eq!(answered(&runtime), [(ASIDE.to_owned(), "may".to_owned())]);
+}
+
+/// What is written instead of allowing declines. While the line is cut it stays in its field.
+#[test]
+fn words_in_a_side_chat_decline_nothing_while_the_line_is_cut() {
+    let (run, pending) = may();
+    let mut runtime = asking(&[run], &pending);
+    runtime.click(FIELD);
+    settle(&mut runtime);
+    stroke(&mut runtime, Key::Text("No".to_owned()));
+    let line = |runtime: &mut Runtime<App>, is: bool| {
+        runtime.update(|app, _| connects(app.main_mut().expect("paired"), is));
+        settle(runtime);
+    };
+    line(&mut runtime, false);
+    let before = found(&runtime, "approve").rect;
+    stroke(&mut runtime, Key::Enter);
+    assert!(answered(&runtime).is_empty());
+    assert_eq!(typed(&runtime), "No");
+    assert_eq!(found(&runtime, "approve").rect, before);
+    let said = crate::window::toasted(&runtime).map(|(title, _)| title);
+    assert!(said.is_some_and(|said| said.starts_with("Reconnecting")));
+    line(&mut runtime, true);
+    stroke(&mut runtime, Key::Enter);
+    assert_eq!(answered(&runtime), [(ASIDE.to_owned(), "may".to_owned())]);
+    assert_eq!(typed(&runtime), "");
+}
+
+/// The only question of a side chat: a choice would send it.
+#[test]
+fn a_question_of_a_side_chat_waits_for_the_line() {
+    let mut runtime = asking(&[asked(&[("way", ["Tides", "Stars"])])], &waits());
+    let line = |runtime: &mut Runtime<App>, is: bool| {
+        runtime.update(|app, _| connects(app.main_mut().expect("paired"), is));
+        settle(runtime);
+    };
+    assert!(!found(&runtime, "side-choice:0").disabled);
+    line(&mut runtime, false);
+    assert!(found(&runtime, "side-choice:0").disabled);
+    runtime.click("side-choice:0");
+    settle(&mut runtime);
+    runtime.frame(1.0);
+    settle(&mut runtime);
+    assert!(answered(&runtime).is_empty() && chosen(&runtime).is_empty());
+    line(&mut runtime, true);
+    assert!(!found(&runtime, "side-choice:0").disabled);
 }
 
 /// A wider answer from the menu: the keyboard was over the window as it was chosen.

@@ -155,6 +155,25 @@ impl Main {
         self.decide(request, decision);
     }
 
+    /// A message that would decline an approval cannot go now, and the press has said why. Nothing
+    /// was taken out of the field. `side` is the side chat it is written in.
+    pub(super) fn message_would_answer_now(&mut self, side: Option<&str>) -> bool {
+        if self.no_answer_now().is_none() {
+            return false;
+        }
+        let waits = match side {
+            Some(side) => self.side_items(side).any(|kind| {
+                matches!(kind, Kind::Approval(approval)
+                    if approval.waiting.pending && approval.waiting.reply != Reply::Lost)
+            }),
+            None => { self.approvals() }.any(|one| one.waiting.reply != Reply::Lost),
+        };
+        if waits {
+            self.say_no_answer();
+        }
+        waits
+    }
+
     /// What Return (`approve`) or Escape would answer: the approval of the open thread that stands
     /// open in the pill, or where there is none the first that can still be answered, and how (the
     /// web app's `TimelinePendingApprovalRow.tsx`). Never that of another thread.

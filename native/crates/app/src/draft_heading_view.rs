@@ -13,7 +13,7 @@ use crate::find_view::{Line, line_key, project_lines};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::palette_view::keys_of;
 use crate::project_setup_view::icon as project_icon;
-use crate::{composer, glance_view, icons, new_thread, pane_view, starts_view, tidy_view};
+use crate::{ask, composer, glance_view, icons, new_thread, pane_view, starts_view, tidy_view};
 
 /// The button with the project's name.
 pub(crate) const PICKER: &str = "draft-project";
@@ -215,7 +215,8 @@ fn start_without(look: &Look, main: &Main, away: bool) -> El {
                 .color(look.muted),
         );
     if away {
-        return { button.aria_disabled(true).opacity(0.5) }.help(composer::RECONNECTING);
+        let button = button.aria_disabled(true).opacity(0.5);
+        return ask::reached(button).help(composer::RECONNECTING);
     }
     let button = button
         .hover_fill(look.hover)

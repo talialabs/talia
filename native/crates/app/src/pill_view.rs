@@ -59,9 +59,11 @@ const LEAST: f32 = 96.0;
 /// scrolls in what there is, so its own size never moves it from there.
 const AWAY: f32 = 100.0;
 
-/// Over the heading of a new thread it has this much room, closed in a narrow pane or opened a
-/// little. Where there is less it stands over the field and the page makes room.
-const OVER_HEADING: f32 = 128.0;
+/// Over the heading of a new thread it has this much room: its line with three buttons is 94 high in
+/// a narrow pane. Where there is less it stands over the field and the page makes room.
+const OVER_HEADING: f32 = 120.0;
+/// So much of what is opened can be seen over that heading at least.
+const LITTLE: f32 = 24.0;
 /// How far it stands over that heading.
 const OFF_HEADING: f32 = 10.0;
 
@@ -377,6 +379,17 @@ fn closed(
 const TO_END: f32 = 26.0;
 const BESIDE: f32 = 3.0;
 
+/// The key of its line, which wraps in a narrow pane.
+fn line_key(main: &Main) -> String {
+    format!("{}-foot-line", main.pill_key())
+}
+
+/// The room that line takes with what is around it, as it was laid out last.
+fn line_room(main: &Main) -> f32 {
+    let line = rune::memo::layout_size(&line_key(main));
+    ROOM - HIGH + line.map_or(HIGH, |[_, high]| high.max(HIGH))
+}
+
 /// The line, and beside it the way to the end for one who has scrolled up; an approval there says
 /// so itself.
 fn foot(look: &Look, main: &Main, line: El) -> El {
@@ -410,6 +423,7 @@ fn foot(look: &Look, main: &Main, line: El) -> El {
         // as high as one line.
         .child(
             col()
+                .key(line_key(main))
                 .min_w(0.0)
                 .max_w((room(look, main) - taken).max(1.0))
                 .child(line),
@@ -873,13 +887,13 @@ fn highest(main: &Main) -> f32 {
         return f32::MAX;
     }
     if let Some(free) = over_heading(main) {
-        return (free - ROOM - OFF_HEADING - OVER).max(WORDS);
+        return (free - line_room(main) - OFF_HEADING - OVER).max(LITTLE);
     }
     // Over the field of a new thread the closed pill stands below what was measured.
     let closed = if main.draft_page().is_some() {
-        0.0
+        line_room(main) - ROOM
     } else {
-        ROOM
+        line_room(main)
     };
     (high - closed - 24.0).max(LEAST)
 }

@@ -724,19 +724,23 @@ fn actions(approval: &Approval, drawn: &Drawn) -> El {
             .build(look.paint())
             .key("more")
             .shrink_by(0.0);
+        // The same element whether it can be pressed or not, or it would lose the keyboard.
+        let button = if off && away.is_none() {
+            button
+        } else {
+            ask::reached(button)
+        };
+        let menu = Menu::new(trigger.clone()).trigger(button).open(card.more);
         if off {
-            return button;
+            return menu.build_trigger(&look.kit);
         }
         let request = request.clone();
-        Menu::new(trigger.clone())
-            .trigger(ask::reached(button))
-            .open(card.more)
-            .on_toggle(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.card(&request, |card| card.more = !card.more);
-                }
-            })
-            .build_trigger(&look.kit)
+        menu.on_toggle(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.card(&request, |card| card.more = !card.more);
+            }
+        })
+        .build_trigger(&look.kit)
     });
     let decline =
         { buttons.decline.as_ref() }.map(|one| answer(one, "decline", Variant::Secondary));
@@ -849,8 +853,10 @@ pub(crate) fn menus(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         for one in approval.buttons().more {
             let mut item = MenuItem::new(approval_text::line(&one.label, LINE))
                 .key(format!("option:{}", one.decision.wire()))
-                .aria_disabled(main.no_answer_now().is_some())
                 .wrap(true);
+            if let Some(away) = main.no_answer_now() {
+                item = item.aria_disabled(true).help(away).a11y_description(away);
+            }
             if let Some(warning) = &one.warning {
                 item = item
                     .icon(&icons::WARNING)
