@@ -1001,13 +1001,11 @@ impl Main {
         });
         rows.extend(self.sent_rows(thread));
         // There is no pill here: the line under the message says that it works, from the key on.
-        let connected = self.is_connected();
         let says = { rows.iter() }.any(|row| matches!(row, Row::Working { .. }));
         if let Some(since) = self.begins_since(thread).filter(|_| !says) {
             rows.push(Row::Working {
                 preview: None,
-                // Without a connection nobody knows how long it has: the line stays where it is.
-                since: connected.then_some(since),
+                since: Some(since),
                 paused: None,
                 compacting: false,
                 warnings: Vec::new(),

@@ -278,7 +278,7 @@ fn no_key_stops_a_turn_without_the_line() {
     }
 }
 
-/// A side chat has no pill: its line stays, and only its time goes.
+/// A side chat has no pill: its line stays, and its time stands.
 #[test]
 fn the_line_of_a_side_chat_stays() {
     let mut runtime = scene_in("tools", SIZE, goes_on);
@@ -290,7 +290,7 @@ fn the_line_of_a_side_chat_stays() {
     settle(&mut runtime);
     runtime.key(rune::KeyEvent::from(rune::Key::Enter));
     settle(&mut runtime);
-    let line_of = |runtime: &Runtime<App>| {
+    let shown = |runtime: &Runtime<App>| {
         let all = runtime.elements();
         let mut own = { all.iter() }.filter(|one| {
             one.text
@@ -299,8 +299,11 @@ fn the_line_of_a_side_chat_stays() {
                 && one.path.contains(ASIDE)
                 && !one.exiting
         });
-        own.next().map(|one| [one.rect[0], one.rect[1]])
+        own.next()
+            .map(|one| (one.text.clone(), [one.rect[0], one.rect[1]]))
     };
+    let says = |runtime: &Runtime<App>| shown(runtime).and_then(|(words, _)| words);
+    let line_of = |runtime: &Runtime<App>| shown(runtime).map(|(_, at)| at);
     let before = line_of(&runtime);
     assert!(before.is_some());
     for is in [false, true] {
@@ -310,7 +313,57 @@ fn the_line_of_a_side_chat_stays() {
             runtime.frame(FRAME);
             assert_eq!(line_of(&runtime), before, "{is}, frame {at}");
         }
+        let told = says(&runtime);
+        later(3.0);
+        for _ in 0..3 {
+            time_goes_on(&mut runtime);
+            runtime.frame(FRAME);
+        }
+        assert_eq!(says(&runtime) != told, is, "{told:?}");
     }
+}
+
+/// What is asked stays under the hand when the notice comes: that stands over it. Where there is no
+/// room for both, it is under it, and what is asked can still be seen.
+#[test]
+fn what_is_asked_stays_when_the_notice_comes() {
+    for (scene, key) in [("approval", "approve"), ("question", "choices")] {
+        for size in [SIZE, NARROW] {
+            let mut runtime = scene_in(scene, size, goes_on);
+            time_goes_on(&mut runtime);
+            settle(&mut runtime);
+            let place = |runtime: &Runtime<App>, key: &str| {
+                let all = runtime.elements();
+                keyed(&all, key).first().map(|one| one.rect)
+            };
+            let before = place(&runtime, key).expect("what is asked");
+            for is in [false, true] {
+                line(&mut runtime, is);
+                later(2.5);
+                for at in 0..40 {
+                    time_goes_on(&mut runtime);
+                    runtime.frame(FRAME);
+                    let now = place(&runtime, key).expect("what is asked");
+                    let near = { now.iter().zip(before) }.all(|(now, was)| (now - was).abs() < 0.5);
+                    assert!(
+                        near,
+                        "{scene} {size:?} {is}, frame {at}: {before:?} to {now:?}"
+                    );
+                }
+                let notice = place(&runtime, "connection");
+                assert_eq!(notice.is_some(), !is, "{scene} {size:?}");
+                assert!(notice.is_none_or(|notice| notice[1] < before[1]));
+            }
+        }
+    }
+    let mut runtime = scene_in("approval", (SIZE.0, 330.0), goes_on);
+    line(&mut runtime, false);
+    later(2.5);
+    time_goes_on(&mut runtime);
+    settle(&mut runtime);
+    let all = runtime.elements();
+    let [approve, notice] = ["approve", "connection"].map(|key| keyed(&all, key)[0].clone());
+    assert!(approve.visible[3] > 20.0 && notice.rect[1] > approve.rect[1]);
 }
 
 /// The server of another machine is cut, whose thread waits for an approval beside one of this one.

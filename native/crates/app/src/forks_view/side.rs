@@ -588,7 +588,8 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
     let shown = Shown {
         look: app.look(dark),
         open: main.open.contains(line.key()),
-        now: app.now,
+        // A line that works counts no further than the connection went.
+        now: main.counted_at(app.now),
         aside: &aside,
         root: main.view.shell.thread(of_row).map(|row| &*row.root),
         tight,

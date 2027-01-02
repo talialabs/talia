@@ -486,9 +486,16 @@ fn more(
     // The notices that do not stand in front, each with its buttons.
     let others = { main.over_notices(now).into_iter() }
         .filter(|over| face.about != About::Notice(*over))
-        .filter_map(|over| notices_over_view::said(app, look, main, over))
-        .map(|said| said.below(look));
-    let others: Vec<Part> = named("other", others);
+        .filter_map(|over| Some((over, notices_over_view::said(app, look, main, over)?)))
+        .map(|(over, said)| (over, said.below(look)));
+    // What is asked stays where it is when the connection goes: the notice of that comes over it. In
+    // a low pane it would push it out of sight, and comes under it as the others do.
+    let asked = matches!(face.about, About::Approval | About::Asked | About::Card);
+    let fits = sizes.all.is_none_or(|all| all <= highest(main));
+    let (away, others): (Vec<_>, Vec<_>) =
+        others.partition(|(over, _)| *over == Over::Away && asked && fits);
+    let bare = |parts: Vec<(Over, El)>| parts.into_iter().map(|(_, part)| part);
+    let (away, others) = (named("away", bare(away)), named("other", bare(others)));
     let whole = whole.map(|whole| ("whole".to_owned(), whole));
     if face.about == About::Approval {
         let approval = approval::in_pill(look, main);
@@ -496,7 +503,9 @@ fn more(
             look,
             main,
             WIDEST.min(room),
-            named("approval", approval).into_iter().chain(others),
+            { away.into_iter() }
+                .chain(named("approval", approval))
+                .chain(others),
         );
     }
     if face.about == About::Asked {
@@ -509,7 +518,9 @@ fn more(
             look,
             main,
             wide.min(room),
-            named("question", question).into_iter().chain(others),
+            { away.into_iter() }
+                .chain(named("question", question))
+                .chain(others),
         );
     }
     if face.about == About::Card {
@@ -531,7 +542,8 @@ fn more(
                 .child(card.key("card"));
             (format!("card:{item}"), card)
         });
-        return opened(look, main, WIDEST.min(room), card.into_iter().chain(others));
+        let sections = away.into_iter().chain(card).chain(others);
+        return opened(look, main, WIDEST.min(room), sections);
     }
     if face.about == About::ForUser {
         let (user, own) = main.background_lines();
