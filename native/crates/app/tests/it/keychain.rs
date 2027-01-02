@@ -398,6 +398,22 @@ fn the_window_does_not_wait_for_another_app_that_holds_the_lock() {
     tokio.block_on(server.kill());
 }
 
+/// The window is empty for a moment only, also where no server is known and another app has the files.
+#[test]
+fn an_empty_window_becomes_the_form_while_another_app_holds_the_lock() {
+    let own = Home::new();
+    let store = Store::in_home(&own.path().join("home"));
+    let held = store.try_hold().expect("free");
+    let host = host_with(store.clone(), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.state.starts_empty();
+    runtime.frame(FRAME);
+    until(&mut runtime, "the form", |runtime| {
+        phase(runtime) == Some(&Phase::Editing) && runtime.find("pairing").is_some()
+    });
+    drop(held);
+}
+
 #[test]
 fn a_token_that_stayed_in_the_file_is_told_of() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");

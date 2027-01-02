@@ -1694,6 +1694,8 @@ impl App {
             changed |= main.hear_pictures();
             main.hear_pages(now);
             main.own_page_tick(now);
+            // Its rows are in the list of the window.
+            changed |= main.config_wait_tick(now);
         }
         changed
     }

@@ -579,25 +579,42 @@ impl Main {
     }
 
     fn first_time(&self) -> bool {
+        self.settings.nothing_kept && self.first_attempt()
+    }
+
+    fn first_attempt(&self) -> bool {
         use talia_native_client::connection::State::{Connected, Connecting};
-        self.settings.nothing_kept
-            && matches!(
-                self.view.connection,
-                Connecting { failures: 0 } | Connected { failures: 0 }
-            )
+        matches!(
+            self.view.connection,
+            Connecting { failures: 0 } | Connected { failures: 0 }
+        )
     }
 
     /// A server that is connected and does not say them in time: what is known is shown after all.
+    /// True when that is so from now on.
     pub(super) fn config_wait_tick(&mut self, now: Millis) -> bool {
         use talia_native_client::connection::State::Connected;
+        // For good: a device that waits for approval, and "Retry now", come back to an attempt
+        // without failures, and what was shown in between would go again.
+        self.settings.nothing_kept &= self.first_attempt();
         let to_come = self.config_to_come() || self.list_to_come();
         if !to_come || !matches!(self.view.connection, Connected { .. }) {
             self.settings.empty_until = None;
             return false;
         }
         let until = *self.settings.empty_until.get_or_insert(now + CONFIG_WAIT);
-        self.settings.nothing_kept = now < until;
-        now >= until
+        let over = now >= until;
+        if over {
+            self.settings.nothing_kept = false;
+            self.settings.empty_until = None;
+        }
+        over
+    }
+
+    /// For tests, as the rest of it is for what is drawn.
+    #[doc(hidden)]
+    pub fn waits_for_config(&self) -> bool {
+        self.config_to_come()
     }
 
     pub(super) fn config_wait_ends_at(&self) -> Option<Millis> {

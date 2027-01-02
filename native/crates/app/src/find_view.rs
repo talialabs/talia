@@ -130,8 +130,8 @@ pub(crate) struct Line {
     pub stands: ProjectOf,
     pub members: Vec<ProjectOf>,
     /// Of those on other machines, once the list has the projects of more than one server: the
-    /// first one's sign, and what is said of them all.
-    pub away: Option<(Machine, String)>,
+    /// first one's sign, where its kind is known, and what is said of them all.
+    pub away: Option<(Option<Machine>, String)>,
 }
 
 pub(crate) fn project_lines(app: &App, main: &Main) -> Vec<Line> {
@@ -160,7 +160,7 @@ pub(crate) fn project_lines(app: &App, main: &Main) -> Vec<Line> {
     groups
         .into_iter()
         .map(|group| {
-            let mut others: Vec<(&str, Machine)> = Vec::new();
+            let mut others: Vec<(&str, Option<Machine>)> = Vec::new();
             let mut away = 0;
             for member in group.members.iter().filter(|_| spans) {
                 let Some(screen) = app.server_screen(member.server) else {
@@ -171,7 +171,7 @@ pub(crate) fn project_lines(app: &App, main: &Main) -> Vec<Line> {
                     continue;
                 }
                 away += 1;
-                let kind = screen.drawn_config().machine();
+                let kind = screen.drawn_machine();
                 others.push((&screen.environment, kind));
             }
             others.sort_by_key(|&(name, _)| name);

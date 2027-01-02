@@ -947,7 +947,7 @@ impl Main {
         if pick == Pick::Limits {
             self.open_limits_panel();
         }
-        if pick == Pick::Model {
+        if pick == Pick::Model && !self.config_to_come() {
             if self.menu() != Some(Menu::Model) || self.menu_of() != side.as_deref() {
                 self.open_menu_of(side.as_deref(), Menu::Model);
             }

@@ -191,7 +191,7 @@ fn details(look: &Look, screen: &Main, it: &ThreadRow) -> El {
     });
     let machine = {
         let name = screen.environment.clone();
-        let kind = screen.drawn_config().machine();
+        let kind = screen.drawn_machine();
         (!name.is_empty()).then(|| {
             row()
                 .gap(8.0)

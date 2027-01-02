@@ -278,7 +278,7 @@ fn blocks(look: &Look, app: &App, main: &Main, now: Millis) -> Vec<El> {
     if let Some(workflows) = workflows {
         drawn.insert(below, (Kind::Section, "workflows", vec![workflows]));
     }
-    if drawn.is_empty() {
+    if drawn.is_empty() && !to_come {
         let choose = crate::details_card_view::choose_parts(look);
         drawn.push((Kind::Row, "choose", vec![choose]));
     }

@@ -1289,9 +1289,11 @@ impl App {
         }));
     }
 
-    /// The system takes its time with the token: the form says that it is waited for.
+    /// The system takes its time with the token, or another app with the files: the form is shown,
+    /// and says that a server is opened where one is known.
     fn starting_tick(&mut self, tx: &mut Tx) -> bool {
         let now = self.time();
+        let none = self.machines.known.is_empty();
         let Screen::Pairing(pairing) = &mut self.screen else {
             return false;
         };
@@ -1302,7 +1304,11 @@ impl App {
             tx.wake_at_unix_key(STARTING, at);
             return false;
         }
-        pairing.phase = Phase::Opening;
+        pairing.phase = if none {
+            Phase::default()
+        } else {
+            Phase::Opening
+        };
         true
     }
 
@@ -1317,14 +1323,13 @@ impl App {
         self.read_machines();
         self.take_up_run();
         self.start_here();
-        if self.store.asks()
-            && !self.machines.known.is_empty()
-            && let Screen::Pairing(pairing) = &mut self.screen
-        {
-            pairing.phase = match pairing.phase {
-                Phase::Starting(_) => Phase::Starting(Some((self.clock)() + FORM_AFTER)),
-                _ => Phase::Opening,
-            };
+        if let Screen::Pairing(pairing) = &mut self.screen {
+            if let Phase::Starting(until) = &mut pairing.phase {
+                // Another running app may hold the files for a while too.
+                *until = Some((self.clock)() + FORM_AFTER);
+            } else if self.store.asks() && !self.machines.known.is_empty() {
+                pairing.phase = Phase::Opening;
+            }
         }
         let turn = self.machines.turn;
         self.keep(None, Store::current, move |app, opened, tx| {
@@ -1608,6 +1613,9 @@ impl App {
         { std::iter::once(front).chain(beside) }
             .filter_map(|main| self.next_change_of(main))
             .chain(self.labels_change_at(front))
+            .chain(front.config_wait_ends_at())
+            // Also of those that are not on the window: their rows are in its list.
+            .chain({ self.machines.parked_screens() }.filter_map(Main::config_wait_ends_at))
             .chain(self.left_recordings_due())
             .chain(self.providers_checked_changes(front))
             .min()
@@ -1669,7 +1677,6 @@ impl App {
             .chain(main.linked_retry_at())
             .chain(banners.into_iter().flatten())
             .chain(main.offline_changes_at(self.now))
-            .chain(main.config_wait_ends_at())
             .chain(main.icons_due())
             .chain(note)
             .chain(main.access_changes_at(self.now))

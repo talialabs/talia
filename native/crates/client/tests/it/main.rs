@@ -530,13 +530,13 @@ async fn the_card_counts_against_the_base_and_runs_an_action() {
     until(&mut client, "it is put away", |view| view.run.is_none()).await;
 }
 
-/// The next event that is not about something else.
 /// The next thing it tells, but for what every client here tells first: that nothing was kept of
 /// the server's configuration, as each test starts on an empty computer.
 fn told(client: &mut Client) -> Option<Event> {
     std::iter::from_fn(|| client.event()).find(|event| *event != Event::NoKeptConfig)
 }
 
+/// The next event that is not about something else.
 async fn event(client: &mut Client) -> Event {
     let waited = tokio::time::timeout(PATIENCE, async {
         loop {

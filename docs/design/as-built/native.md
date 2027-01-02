@@ -3890,11 +3890,13 @@ thread and the width of the list stay.
   model with its account and effort, and the card from "Limits" on are left empty, in their room where it
   is known, and come in one frame. Take `Main::drawn_machine` for a machine's sign, not a guess. Before
   the first list the message field is left out too (`list_to_come`): it takes nothing yet, and nobody
-  knows whether the details card will stand beside it. Both end with the first failed connection, when
-  the server refuses, and six seconds after the connection (`CONFIG_WAIT`): a guess is better than nothing.
+  knows whether the details card will stand beside it. Both end for good with the first attempt
+  that is over (a device that waits for approval comes back to an attempt without failures every four
+  seconds), when the server refuses, and six seconds after the connection (`CONFIG_WAIT`): a guess is better
+  than nothing. That time runs for servers that are not on the window too: their rows are in its list.
 - The window opens before it is known which server is opened (`App::resume` runs after the first
-  frame). It is empty until then (`Phase::Starting`), not the form "Connect to your server". Where the
-  system may ask for the token (Keychain) the form comes after 0.6 s and says what is waited for.
+  frame). It is empty until then (`Phase::Starting`), not the form "Connect to your server". After 0.6 s
+  the form comes all the same: the system may ask for the token (Keychain), or another app hold the files.
 - What this device keeps of an SSH server goes by the address in the saved list
   (`pull_sharing::address`), never by `Main::origin`: that is a door on this
   computer with another port at each start.

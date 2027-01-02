@@ -204,7 +204,9 @@ fn the_first_start_corrects_nothing_it_has_shown() {
             assert!(stays, "{words} at {rect:?} in {size:?}: {last:?}");
         }
         if size.0 > 1_000.0 {
-            assert!(find(&runtime, "limits").is_some());
+            for came in ["limits", "machine-server", "sign-claude"] {
+                assert!(find(&runtime, came).is_some(), "{came}");
+            }
         }
     }
 }
@@ -267,24 +269,133 @@ fn the_message_field_comes_at_its_place_with_the_first_list() {
     }
 }
 
+/// What wakes the window by itself, and polls.
+fn poll(runtime: &mut Runtime<App>) {
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(runtime);
+}
+
+/// A machine that has to approve this device first is asked again every four seconds, and a press on
+/// "Retry now" counts no failure either: what was shown when the first attempt was over stays.
+#[test]
+fn what_is_shown_after_the_first_attempt_stays_while_it_is_tried_again() {
+    let mut runtime = scene("limits-plain");
+    let view = main_of(&runtime).view.clone();
+    never_seen(&mut runtime);
+    let attempt = |runtime: &mut Runtime<App>, state: State| {
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.view.connection = state;
+        poll(runtime);
+    };
+    // The very first one: nothing is over yet, however often the window wakes.
+    for _ in 0..2 {
+        attempt(&mut runtime, State::Connecting { failures: 0 });
+        assert!(find(&runtime, "composer").is_none());
+    }
+    for _ in 0..2 {
+        let reason = "Approve this device on the machine.".into();
+        attempt(
+            &mut runtime,
+            State::Waiting {
+                failures: 0,
+                reason,
+            },
+        );
+        let waits = at(&runtime, "composer").rect;
+        attempt(&mut runtime, State::Connecting { failures: 0 });
+        assert_eq!(at(&runtime, "composer").rect, waits);
+    }
+    // The same of the model, in a thread whose server has not said its configuration.
+    show(&mut runtime, &view);
+    attempt(&mut runtime, State::Connecting { failures: 0 });
+    assert!(find(&runtime, "model").is_some());
+}
+
+/// The list of models has no button yet, and nothing in it: its key does nothing.
+#[test]
+fn the_key_of_the_models_waits_for_the_configuration() {
+    let mut runtime = scene("limits-plain");
+    let view = main_of(&runtime).view.clone();
+    let config = main_of(&runtime).server_config().value().clone();
+    never_seen(&mut runtime);
+    show(&mut runtime, &view);
+    settle(&mut runtime);
+    let toggle = |runtime: &mut Runtime<App>| {
+        runtime.update(|app, tx| {
+            let main = app.main_mut().expect("the main screen");
+            main.run_command("modelPicker.toggle", talia_native::scenes::NOW, tx);
+        });
+        settle(runtime);
+    };
+    toggle(&mut runtime);
+    assert!(main_of(&runtime).menu().is_none());
+    runtime.update(|app, _| app.main_mut().expect("the main screen").set_config(&config));
+    toggle(&mut runtime);
+    assert!(main_of(&runtime).menu().is_some());
+}
+
+/// With "Usage limits" first all of the card waits for them: it does not say that nothing is chosen.
+#[test]
+fn a_card_that_waits_from_its_first_row_on_does_not_ask_what_to_show() {
+    let mut runtime = scene("limits-plain");
+    let view = main_of(&runtime).view.clone();
+    never_seen(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let first = main.card_order()[0];
+        main.move_card_block("usage", first);
+    });
+    show(&mut runtime, &view);
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).card_order()[0], "usage");
+    assert!(find(&runtime, "card-surface").is_some());
+    assert!(find(&runtime, "card-choose").is_none());
+}
+
+/// Rows of a server that is not on the window are in its list too: their signs come as well.
+#[test]
+fn a_server_beside_the_shown_one_is_not_waited_for_longer() {
+    let mut runtime = scene_timed("limits-plain", goes_on);
+    never_seen(&mut runtime);
+    runtime.update(|app, _| {
+        app.put_aside_scripted("there");
+        app.screen = Screen::Main(Box::new(Main::new(Server::Scripted(Vec::new()))));
+        app.name_scripted("here");
+    });
+    let waits = |runtime: &mut Runtime<App>| {
+        poll(runtime);
+        let there = runtime.state.scripted_aside("there").expect("its screen");
+        there.waits_for_config()
+    };
+    assert!(waits(&mut runtime));
+    wait(&mut runtime, 5.5);
+    assert!(waits(&mut runtime));
+    wait(&mut runtime, 1.0);
+    assert!(!waits(&mut runtime));
+}
+
 /// A server that is connected and says neither its list nor its configuration, as one that is much
 /// older: what is known is shown after six seconds, and not before.
 #[test]
 fn nothing_stays_empty_when_the_server_does_not_speak() {
-    let mut runtime = scene_timed("limits-plain", goes_on);
+    // By the real clock, which Rune holds the timers against, it is long until this one.
+    fn ahead() -> i64 {
+        talia_native::clock() + 3_600_000 + goes_on() - talia_native::scenes::NOW
+    }
+    let mut runtime = scene_timed("limits-plain", ahead);
     let view = main_of(&runtime).view.clone();
-    let poll = |runtime: &mut Runtime<App>, seconds: f64| {
-        wait(runtime, seconds);
-        runtime.update(|app, tx| {
-            talia_native::app::poll(app, 0.0, tx);
-        });
-        settle(runtime);
-    };
     never_seen(&mut runtime);
-    poll(&mut runtime, 0.0);
-    poll(&mut runtime, 5.5);
+    poll(&mut runtime);
+    // The window wakes for it by itself: nothing else is due so soon.
+    let wakes = runtime.next_wake().expect("a timer").as_secs();
+    assert!((3_600..=3_606).contains(&wakes), "in {wakes} s");
+    wait(&mut runtime, 4.0);
+    poll(&mut runtime);
     assert!(find(&runtime, "composer").is_none());
-    poll(&mut runtime, 1.0);
+    wait(&mut runtime, 2.5);
+    poll(&mut runtime);
     assert!(find(&runtime, "composer").is_some());
     show(&mut runtime, &view);
     settle(&mut runtime);
