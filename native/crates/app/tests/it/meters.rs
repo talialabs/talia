@@ -380,23 +380,21 @@ fn a_server_beside_the_shown_one_is_not_waited_for_longer() {
 /// older: what is known is shown after six seconds, and not before.
 #[test]
 fn nothing_stays_empty_when_the_server_does_not_speak() {
-    // By the real clock, which Rune holds the timers against, it is long until this one.
-    fn ahead() -> i64 {
-        talia_native::clock() + 3_600_000 + goes_on() - talia_native::scenes::NOW
-    }
-    let mut runtime = scene_timed("limits-plain", ahead);
+    let mut runtime = scene_timed("limits-plain", goes_on);
     let view = main_of(&runtime).view.clone();
     never_seen(&mut runtime);
     poll(&mut runtime);
-    // The window wakes for it by itself: nothing else is due so soon.
-    let wakes = runtime.next_wake().expect("a timer").as_secs();
-    assert!((3_600..=3_606).contains(&wakes), "in {wakes} s");
+    // The window wakes for it by itself.
+    let due = runtime.state.wakes_next_at().expect("a time to wake at");
+    let left = due - goes_on();
+    assert!((1..=6_000).contains(&left), "in {left} ms");
     wait(&mut runtime, 4.0);
     poll(&mut runtime);
     assert!(find(&runtime, "composer").is_none());
     wait(&mut runtime, 2.5);
     poll(&mut runtime);
     assert!(find(&runtime, "composer").is_some());
+    assert_eq!(runtime.state.wakes_next_at(), None, "once is enough");
     show(&mut runtime, &view);
     settle(&mut runtime);
     assert!(find(&runtime, "model").is_some());

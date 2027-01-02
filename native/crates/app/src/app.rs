@@ -1621,6 +1621,12 @@ impl App {
             .min()
     }
 
+    /// For tests: Rune's next timer may be another one, which is due earlier.
+    #[doc(hidden)]
+    pub fn wakes_next_at(&self) -> Option<Millis> {
+        self.next_change()
+    }
+
     /// When "Checked 5m ago" on the open providers page reads differently.
     fn providers_checked_changes(&self, front: &Main) -> Option<Millis> {
         let open = front.settings_page() == Some(settings::Page::Providers);
