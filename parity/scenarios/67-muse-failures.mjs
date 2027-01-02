@@ -1,7 +1,7 @@
 // What goes wrong in a thread of Muse Code: the model fails after one try again,
 // the quota is used up, Muse dies in the middle of an answer. The thread goes on
 // after each, and after the server was restarted.
-import { openThread, sendMessage, turnEnds, watchThread } from "./shared/flows.mjs";
+import { openThread, sendMessage, turnIsKept, watchThread } from "./shared/flows.mjs";
 import { asked, MUSE } from "./shared/muse.mjs";
 
 export default {
@@ -15,7 +15,7 @@ export default {
     const { threadId, thread } = await openThread(t);
     const turn = async (name, text, ordinal, status = "completed") => {
       await sendMessage(t, threadId, name, text);
-      await turnEnds(thread, status, ordinal);
+      await turnIsKept(thread, status, ordinal);
       await t.settle();
     };
 
@@ -30,7 +30,7 @@ export default {
     await t.connect("reconnect");
     const after = await watchThread(t, threadId, "thread after restart");
     await sendMessage(t, threadId, "after", "PARITY RECALL");
-    await turnEnds(after, "completed", 6);
+    await turnIsKept(after, "completed", 6);
     await t.settle();
     await after.close();
     t.record("what muse was asked", asked(t));

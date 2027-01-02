@@ -58,7 +58,7 @@
  },
  {
   "step": "its result comes back",
-  "answer": "Delegated task \"A task there\" [completed] (…<end>):\nHello from the parity CLI.\n\nThis is the second paragraph."
+  "answer": "Delegated task \"A task there\" [completed] (…<end>):\nHello from the parity CLI.\nThis is the second line."
  },
  {
   "step": "its status",
@@ -84,7 +84,7 @@
    "model": "claude-sonnet-4-6",
    "executedModel": "claude-sonnet-4-6",
    "options": [],
-   "summary": "Hello from the parity CLI.\n\nThis is the second paragraph.",
+   "summary": "Hello from the parity CLI.\nThis is the second line.",
    "resultContextTransferId": null,
    "hasPendingQuestion": false,
    "pendingApproval": null,
@@ -328,7 +328,7 @@
    "model": "claude-sonnet-4-6",
    "executedModel": "claude-sonnet-4-6",
    "options": [],
-   "summary": "Hello from the parity CLI.\n\nThis is the second paragraph.",
+   "summary": "Hello from the parity CLI.\nThis is the second line.",
    "resultContextTransferId": null,
    "hasPendingQuestion": false,
    "pendingApproval": null,

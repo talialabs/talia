@@ -5,7 +5,15 @@
 //
 //   PARITY RUN       thinking, a comment, a command with output, a final answer
 //   PARITY ITEMS     an edit, a read and a tool of an extension
-//   PARITY HOLD      a comment, a command that goes on, then nothing until it is aborted
+//   PARITY HOLD      a comment, a command that goes on, then nothing until it is aborted.
+//                    The abort is answered at once, and the run ends once the server asks
+//                    for the state: its Stop is then ahead of the end
+//   PARITY HOLD OUT  the same, but the run ends at once, and the abort is answered when
+//                    the server has read the usage: the end is then ahead of its Stop.
+//                    The real Pi writes the end and the answer in this order, but with
+//                    nothing between them, and which one a server handles first is chance
+//   PARITY STEPS     with RUN, ITEMS or HOLD: each call waits for `$PARITY_SANDBOX/pi.step`,
+//                    which the scenario writes once it saw what was before the call
 //   PARITY STEER     waits for a second prompt and answers with it
 //   PARITY ASK       asks whether a command may run, and says what the answer was
 //   PARITY QUESTION  asks the user to pick, and says what was picked
@@ -29,7 +37,7 @@
 // `PARITY WAIT` in any of them holds the turn back until the scenario creates
 // `$PARITY_SANDBOX/pi.go`. Sessions are files under HOME, as Pi keeps them.
 // Every start and command is written to `$PARITY_SANDBOX/pi.log`.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -203,9 +211,15 @@ const say = (text) => {
   end();
 };
 // A call starts a moment after what was said before it: items are listed by when
-// they started, and in the same millisecond by their ids.
+// they started, and in the same millisecond by their ids. A busy server may read
+// both in one millisecond all the same, so `PARITY STEPS` waits for the scenario.
+let inSteps = false;
 const toolStart = async (id, name, input) => {
-  await delay(10);
+  const step = join(sandbox, "pi.step");
+  if (inSteps) {
+    while (!existsSync(step)) await delay(20);
+    rmSync(step);
+  } else await delay(10);
   send({ type: "tool_execution_start", toolCallId: id, toolName: name, args: input });
 };
 const toolEnd = (id, name, text, isError = false, details) =>
@@ -218,6 +232,11 @@ const toolEnd = (id, name, text, isError = false, details) =>
   });
 
 let settle;
+/** How a run that holds ends when it is aborted: "behind" its Stop or "ahead" of it. */
+let holding;
+/** What goes on once the server asks for the state, or for the usage. */
+let onState;
+let onStats;
 const waiting = new Map();
 const ask = (request) =>
   new Promise((resolve) => {
@@ -270,6 +289,7 @@ async function tools() {
 let turns = 0;
 async function run(text) {
   streaming = true;
+  inSteps = text.includes("PARITY STEPS");
   turns += 1;
   const call = (name) => `call-${name}-${turns}`;
   let aborted = false;
@@ -327,7 +347,9 @@ async function run(text) {
     say("Holding until interrupted.");
     const id = call("bash");
     await toolStart(id, "bash", { command: "sleep 600" });
+    holding = text.includes("PARITY HOLD OUT") ? "ahead" : "behind";
     await stopped;
+    holding = undefined;
     toolEnd(id, "bash", "Command aborted", true);
     begin();
     end("aborted");
@@ -540,6 +562,12 @@ async function compact(request) {
 function handle(request) {
   switch (request.type) {
     case "get_state":
+      if (onState !== undefined) {
+        onState();
+        onState = undefined;
+        // The run writes its end first.
+        return void setImmediate(handle, request);
+      }
       return reply(request, {
         model,
         thinkingLevel,
@@ -594,11 +622,19 @@ function handle(request) {
     case "get_messages":
       return reply(request, { messages: session.entries.map((entry) => entry.message) });
     case "get_session_stats":
-      return reply(request, { contextUsage: { contextWindow: model.contextWindow, tokens: 1_234 } });
+      reply(request, { contextUsage: { contextWindow: model.contextWindow, tokens: 1_234 } });
+      onStats?.();
+      onStats = undefined;
+      return;
     case "clear_queue":
       return reply(request, { steering: queued.splice(0), followUp: [] });
     case "abort":
-      settle?.();
+      if (holding === "ahead") {
+        onStats = () => reply(request);
+        return settle();
+      }
+      if (holding === "behind") onState = settle;
+      else settle?.();
       return reply(request);
     case "compact":
       return void compact(request);
