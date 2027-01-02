@@ -14,15 +14,16 @@ use talia_native::workflows_scenes;
 use talia_native_client::commits::pulls::{Linked, PullRef};
 use talia_native_client::navigate::FIND;
 use talia_native_client::tabs::Where;
-use talia_native_client::{Action, Call, Event};
+use talia_native_client::{Action, Call, Event, News};
 
 use crate::forks::side_faults::{
     ASIDE, asked, hear_snapshot, item, open_aside, request, side_choice,
 };
 use crate::navigate::{command, follows, given_up, press};
 use crate::palette_rest::{open_and_pick, rows};
+use crate::send_flow::time_goes_on;
 use crate::window::{actions, main_of};
-use crate::{beside, runs_under, scene, scene_in, settle};
+use crate::{FRAME, SIZE, beside, goes_on, runs_under, scene, scene_in, settle};
 
 const SIDE: Option<&str> = Some(ASIDE);
 const FIELD: &str = "side-field-thread-aside";
@@ -263,6 +264,57 @@ fn find_in_a_side_chat_steps_through_its_hits_and_escape_gives_the_field_back() 
     let chat = main_of(&runtime).side_chat(ASIDE).expect("the side chat");
     assert_eq!(chat.field.text, "ab");
     assert_eq!(crate::window::stops_of(&runtime, ASIDE).len(), 0);
+}
+
+/// The answer of the find is heard together with more of what the chat's agent writes: it goes to the
+/// hit, and not along to the end.
+#[test]
+fn a_hit_in_a_side_chat_wins_over_what_its_agent_writes() {
+    let mut runtime = with(scene_in("turns", SIZE, goes_on));
+    let goes = |runtime: &mut Runtime<App>| {
+        for _ in 0..60 {
+            time_goes_on(runtime);
+            runtime.frame(FRAME);
+        }
+    };
+    focus(&mut runtime, SIDE);
+    stroke(&mut runtime, command('f'));
+    typed(&mut runtime, "lamp");
+    goes(&mut runtime);
+    let (number, call) = finds(&runtime).pop().expect("the server is asked");
+    assert_eq!(call.payload["threadId"], ASIDE);
+    assert!(
+        runtime.find("side-answer-1").is_none(),
+        "it reads at the end"
+    );
+    let answer = json!({"snapshotSequence": 1, "totalMatches": 1, "activeIndex": 0,
+        "match": {"entryId": "side-answer-1", "runId": null, "occurrence": 0},
+        "navigation": [{"entryId": "side-answer-1", "runId": null, "startIndex": 0, "count": 1}]});
+    let text = "It is lit at dusk.\n\n".repeat(4);
+    let more = json!({"text": text, "streaming": true});
+    let mut snapshot = said(20, &[item("more", "assistant_message", more)], &json!([]));
+    snapshot["snapshotSequence"] = json!(101);
+    let follow = { actions(&runtime).iter().rev() }.find_map(|action| match action {
+        Action::Follow { number, follow } if follow.payload["threadId"] == ASIDE => Some(*number),
+        _ => None,
+    });
+    let follow = follow.expect("the side chat is followed");
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Answered {
+            number,
+            answer: Ok(answer),
+        });
+        main.heard(Event::Streamed {
+            number: follow,
+            news: News::Values(vec![snapshot]),
+        });
+        tx.request_poll();
+    });
+    goes(&mut runtime);
+    assert!(runtime.find("side-answer-1").is_some(), "it is in sight");
+    assert_eq!(drawn(&runtime, "thread-find-hit"), [1, 0]);
+    assert!(main_of(&runtime).side_away(ASIDE));
 }
 
 #[test]

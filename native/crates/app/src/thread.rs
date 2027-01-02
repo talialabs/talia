@@ -337,6 +337,7 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
                 main.lines.stands(tx, &laid, rect);
             }
         })
+        .on_wheel(navigate_view::hears_wheel(pane, spot.timeline.clone()))
         .on_at_bottom_if(move |app: &mut App, end| navigate_view::at_end(app, pane, end))
         .on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
             let by_hand = matches!(at.source, ScrollSource::Direct | ScrollSource::Momentum);

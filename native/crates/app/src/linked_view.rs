@@ -449,6 +449,10 @@ fn conversation(dark: bool, read: &Read, (pane, place): (PaneId, &str), revision
         .grow(1.0)
         .min_h(0.0)
         .scroll(ScrollSpec { stick_bottom: true })
+        .on_wheel(crate::navigate_view::hears_wheel(
+            pane,
+            spot.timeline.clone(),
+        ))
         .on_layout_tx(move |app: &mut App, rect: [f32; 4], tx: &mut Tx| {
             if let Some(main) = app.main_with_mut(pane) {
                 main.lines.stands(tx, &laid, rect);

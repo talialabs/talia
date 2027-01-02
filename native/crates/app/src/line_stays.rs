@@ -17,7 +17,9 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use rune::{El, ScrollAnchor, ScrollPos, ScrollSource, Spring, TextHit, Transition, Tx, el};
+use rune::{
+    El, ScrollAnchor, ScrollPos, ScrollSource, Spring, TextHit, Transition, Tx, WheelEvent, el,
+};
 use talia_native_client::thread::agent::Alone;
 use talia_native_client::thread::{Item, RunStatus, RunTimes, ThreadView};
 use talia_native_client::time::Millis;
@@ -84,6 +86,9 @@ struct Line {
     set_out: Millis,
     /// It glides to where its end went ([`Lines::follow`]).
     glide: Glide,
+    /// Something else has asked for another place since the last drawing: a wheel that goes up, a hit.
+    /// Where it stands is known only after the next one, and a glide would take its place.
+    taken: bool,
     /// What was in it at the last look for that.
     had: Option<Had>,
     held: Option<Held>,
@@ -223,6 +228,7 @@ impl Lines {
                     grew: 0,
                     set_out: 0,
                     glide: Glide::No,
+                    taken: false,
                     had: None,
                     held: None,
                     row: None,
@@ -240,6 +246,7 @@ impl Lines {
             line.at = [0.0; 2];
             line.grew = 0;
             line.glide = Glide::No;
+            line.taken = false;
             line.had = None;
             line.held = None;
             line.row = None;
@@ -267,7 +274,19 @@ impl Lines {
         let Some(line) = lines.find(|line| line.spot.timeline == timeline) else {
             return false;
         };
+        line.taken = true;
         std::mem::take(&mut line.glide) != Glide::No && line.under > AT_END
+    }
+
+    /// A wheel was turned over it: who goes up wins over what the agent says in the same frame. Only
+    /// that is noted here, for it may be a block of code that scrolls.
+    pub(crate) fn wheel(&mut self, pane: PaneId, timeline: &str, event: &WheelEvent) {
+        let mut lines = self.0.get_mut(&pane).into_iter().flatten();
+        if event.dy > 0.0
+            && let Some(line) = lines.find(|line| line.spot.timeline == timeline)
+        {
+            line.taken = true;
+        }
     }
 
     /// `has`: what is in the conversation now, called once for every drawing and before it. Who is at
@@ -297,7 +316,8 @@ impl Lines {
         let came = before.is_some_and(|before| has.goes_on_from(&before));
         // One that was asked to and had nowhere to go is at its end as well.
         let waits = matches!(line.glide, Glide::No | Glide::Asked(_)) && line.under <= AT_END;
-        let sets_out = came && free && waits;
+        let taken = std::mem::take(&mut line.taken);
+        let sets_out = came && free && waits && !taken;
         let glides = matches!(line.glide, Glide::Asked(_) | Glide::Goes(_));
         let timeline = || spot.timeline.clone();
         if ground.held {
@@ -306,6 +326,11 @@ impl Lines {
                 tx.release_stick_bottom(timeline());
                 line.glide = Glide::Waits;
             }
+            return Along::Rests;
+        }
+        if taken && line.glide == Glide::Waits {
+            // Whether it has gone up is heard by then.
+            tx.request_poll();
             return Along::Rests;
         }
         if ground.still && line.glide == Glide::Waits {
@@ -464,6 +489,7 @@ impl Lines {
             line.rests = false;
             line.to_end = to_end;
             line.glide = Glide::No;
+            line.taken = true;
             line.held = None;
         }
     }

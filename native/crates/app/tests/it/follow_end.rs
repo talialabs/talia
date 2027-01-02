@@ -3,15 +3,15 @@
 
 use std::sync::Arc;
 
-use rune::{ElementInfo, Key, KeyEvent, Mods, RenderTier, Runtime, TouchPhase};
+use rune::{ElementInfo, Key, KeyEvent, Mods, RenderTier, Runtime, TouchPhase, WheelEvent};
 use serde_json::{Value, json};
 use talia_native::app::{self, App};
 use talia_native_client::thread::{Item, Kind, RunStatus, Status, ThreadView};
 
 use crate::forks::side_faults::{ASIDE, item, open_aside};
-use crate::send_flow::{aside_says, server_says, time_goes_on};
+use crate::send_flow::{aside_says, comes, server_says, time_goes_on};
 use crate::window::main_of;
-use crate::{FRAME, SIZE, goes_on, scene_in, settle};
+use crate::{FRAME, SIZE, goes_on, later, scene_in, settle};
 
 const NARROW: (f32, f32) = (400.0, 860.0);
 /// It stands before what comes, and is what one watches.
@@ -386,6 +386,42 @@ fn a_wheel_that_goes_down_leaves_nobody_behind() {
     says(&mut runtime, "three", WORDS);
     let all = film(&mut runtime, DONE);
     glides("after the wheel", before, &all, 0);
+}
+
+/// One notch up, in the very frame that hears the next words: who scrolls up stays there, and is
+/// offered the way to the end. Also when the wheel has just been turned down.
+#[test]
+fn a_notch_up_wins_over_words_that_come_with_it() {
+    for (notch, downs) in [(true, 0), (false, 0), (true, 4), (false, 4)] {
+        let what = format!("a notch: {notch}, after {downs} down");
+        let mut runtime = writes("scroll-writes", SIZE);
+        runtime.set_wheel_glide(notch);
+        let turns = |runtime: &mut Runtime<App>, by: f32| {
+            let mut event = WheelEvent::new(0.0, by * 60.0).at(SIZE.0 / 2.0, 400.0);
+            event.notch = notch;
+            event.ticks = Some(by);
+            runtime.wheel_event(event);
+        };
+        for _ in 0..downs {
+            turns(&mut runtime, -1.0);
+            film(&mut runtime, 1);
+        }
+        let before = top(&runtime, MARK);
+        later(FRAME);
+        turns(&mut runtime, 1.0);
+        comes(&mut runtime, |thread, _| more(thread, "one", WORDS));
+        runtime.frame(FRAME);
+        let mut all = vec![before, top(&runtime, MARK)];
+        all.extend(watch(&mut runtime, DONE));
+        let goes_up = all.windows(2).any(|two| two[1] < two[0] - 0.6);
+        assert!(!goes_up, "{what}: {all:?}");
+        assert!(all[DONE] > before + 30.0, "{what}: {all:?}");
+        assert!(main_of(&runtime).navigate.away, "{what}");
+
+        // And what comes then moves nothing.
+        says(&mut runtime, "two", CODE);
+        stands(&what, &watch(&mut runtime, DONE));
+    }
 }
 
 /// A finger that is put down, or a field that the keyboard goes to, ends the glide without a word:

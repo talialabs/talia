@@ -360,12 +360,20 @@ pub(crate) fn server_says(
     runtime: &mut Runtime<App>,
     say: impl FnOnce(&mut ThreadView, &mut ThreadRow),
 ) {
+    comes(runtime, say);
+    runtime.update(|app, tx| {
+        app::poll(app, 0.0, tx);
+    });
+}
+
+/// The same, and the next frame hears it, after what was pressed and turned.
+pub(crate) fn comes(runtime: &mut Runtime<App>, say: impl FnOnce(&mut ThreadView, &mut ThreadRow)) {
     runtime.update(|app, tx| {
         let main = app.main_mut().expect("paired");
         let mut view = main.view.clone();
         say_in(&mut view, say);
         main.show_at_once(view);
-        app::poll(app, 0.0, tx);
+        tx.request_poll();
     });
 }
 

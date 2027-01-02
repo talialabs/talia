@@ -579,6 +579,7 @@ fn conversation(
         .on_at_bottom_if(move |app: &mut App, end| {
             navigate_view::side_at_end(app, pane, &of_end, end)
         })
+        .on_wheel(navigate_view::hears_wheel(pane, spot.timeline.clone()))
         .on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
             let by_hand = matches!(at.source, ScrollSource::Direct | ScrollSource::Momentum);
             let now = app.time();

@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use rune::{
     Align, El, Key, KeyEvent, Mods, PointerEvent, ScrollAnchor, ScrollPos, Side, TextHighlight,
-    Transition, Tx, col, el, icon, row, text,
+    Transition, Tx, WheelEvent, col, el, icon, row, text,
 };
 use rune_kit::markdown::Highlight;
 use rune_kit::{Case, Markdown, TextInput};
@@ -104,6 +104,11 @@ fn show_in(main: &mut Main, side: Option<&str>, tx: &mut Tx) {
         main.lines.leave(main.pane(), scroll == Scroll::End);
     }
     let timeline = side.map_or_else(|| main.scroll_key(), |side| side_timeline(main, side));
+    if let Some(side) = side
+        && main.lines.stops(main.pane(), &timeline)
+    {
+        main.side_sees(side, None, Some(true));
+    }
     match scroll {
         Scroll::End => tx.scroll_to_bottom(timeline),
         Scroll::Place(left) => {
@@ -218,6 +223,22 @@ pub(crate) fn heads(
         let timeline = main.scroll_key();
         main.lines.heads(tx, pane, &timeline, at, by_hand, now) && main.sees_end(false)
     })
+}
+
+/// Hears a wheel over the conversation `timeline` and lets it scroll ([`Lines::wheel`]).
+///
+/// [`Lines::wheel`]: crate::line_stays::Lines::wheel
+pub(crate) fn hears_wheel(
+    pane: PaneId,
+    timeline: String,
+) -> impl Fn(&mut App, WheelEvent, &mut Tx) -> bool {
+    move |app, event, tx| {
+        if let Some(main) = app.main_with_mut(pane) {
+            main.lines.wheel(pane, &timeline, &event);
+        }
+        tx.live_only();
+        false
+    }
 }
 
 /// The same of a side chat. Nothing it draws goes by them.
