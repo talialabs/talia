@@ -111,12 +111,16 @@ impl Main {
     /// The page in the pane, or in the place of all of them.
     #[must_use]
     pub fn page(&self) -> Option<Page> {
-        { self.pages.open.or_else(|| self.tab_page()) }
+        self.pages.open.or_else(|| self.pane_page())
+    }
+
+    /// The page in the pane, also while another lies over all of them.
+    pub(crate) fn pane_page(&self) -> Option<Page> {
+        self.tab_page().or_else(|| {
             // An empty side pane is its thread's, as what is opened in it will be.
-            .or_else(|| {
-                let whole = self.on_new_tab() && self.empty_panel_of().is_none();
-                whole.then_some(Page::NewTab)
-            })
+            let whole = self.on_new_tab() && self.empty_panel_of().is_none();
+            whole.then_some(Page::NewTab)
+        })
     }
 
     /// This device has no button for it in the sidebar. The page opens by all its other ways.

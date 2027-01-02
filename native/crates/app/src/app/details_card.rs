@@ -100,11 +100,12 @@ struct Load {
 impl Main {
     /// The pane whose conversation the card is about, also one that is yet to begin: that of the
     /// thread the keyboard is with, a terminal or a diff of it included, or else the only
-    /// conversation on the screen.
+    /// conversation on the screen. The usage lies over it as the settings do: without the card under
+    /// it the conversation would be wide there, and slide back when the usage closes.
     pub(crate) fn card_pane(&self) -> Option<PaneId> {
         let talks = |main: &Self| {
             main.held().is_none()
-                && main.page().is_none()
+                && main.pane_page().is_none()
                 && !main.on_new_tab()
                 && main.thread_row().is_some()
         };
@@ -190,6 +191,10 @@ impl Main {
     /// and without a place there it is opened over the window and closed. False where no
     /// conversation is on the screen.
     pub fn toggle_card(&mut self) -> bool {
+        // Nobody would see it change under the usage.
+        if self.covers_panes() {
+            return false;
+        }
         let Some(pane) = self.card_pane() else {
             return false;
         };

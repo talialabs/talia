@@ -288,7 +288,8 @@ pub(crate) fn into_card(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     let floats = app.main().is_some_and(|main| {
-        let pane = main.card_pane();
+        // What lies over the panes lies over the card too.
+        let pane = main.card_pane().filter(|_| !main.covers_panes());
         pane.and_then(|pane| main.with_pane(pane, Main::card_floats)) == Some(true)
     });
     // Not from a list or a dialog over the card: a floated list has the path of what draws it.
