@@ -7770,7 +7770,8 @@ Side chats and the panes of subagents and linked threads fold as the setting say
   What failed is a `late::Lost`: it keeps the number of the connection it was asked over, since the client gives up old requests only
   after it told of the new one. The next connection asks once more for what another try can help, in panes without a conversation too.
   The button that loads more, its "Loading" and its "Retry" are one button with one key; when it goes, the keyboard is on what holds it
-  (`late::to_place`, `late::holds`).
+  (`late::to_place`, `late::holds`). That shows the ring only if the button was pressed with a key, which is kept from the press on
+  (`late::leaving`, `Main::late_by_keys`): the answer may come much later. Images and their large view do the same.
 - What a forge or a tracker said is not shown in these places: it can hold a command line, a token or a path in more shapes than a filter
   knows. `Unloaded::of_host` tells one of a fixed set of causes from the tag, the reason, the HTTP status or a known phrase, and says it in
   this app's words; where none fits, that the host gave no reason that can be shown here. Most errors arrive as their sentence only, so the

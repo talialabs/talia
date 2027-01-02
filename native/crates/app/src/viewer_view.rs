@@ -540,27 +540,27 @@ fn failed(main: &Main, open: &Open, room: Room) -> El {
     let told = { main.viewed_stand() }.and_then(|stand| late::told(what, &stand));
     let (words, retry) = told.map_or_else(Default::default, |told| (told.words, told.retry));
     let retry = retry.map(|asked| {
-        late::retry(dark.paint(), what, asked, Main::view_again).on_focus_change(
-            |app: &mut App, has: bool, tx: &mut Tx| {
-                // Also where it is not nowhere: Rune gives it to the next button when this one goes.
-                let Some(main) = app.main().filter(|main| !has && main.viewer().is_some()) else {
-                    return;
-                };
-                match main.viewed_stand() {
-                    // It was lost with the connection.
-                    None if main.viewer().is_some_and(|open| open.tile().unreached()) => {
-                        tx.focus_when_shown_in("preview", "look-again", true);
-                    }
-                    // The picture, as soon as it is there.
-                    None => tx.focus_when_shown_in("preview", AREA, true),
-                    Some(stand) => {
-                        if stand.away || stand.why.is_some_and(|why| !why.again) {
-                            tx.focus_when_shown_in("preview", "close-preview", true);
-                        }
+        let button = late::retry(dark.paint(), what, asked, Main::view_again);
+        late::leaving(button, |main, has, tx| {
+            // Also where it is not nowhere: Rune gives it to the next button when this one goes.
+            if has || main.viewer().is_none() {
+                return;
+            }
+            let ring = main.late_by_keys;
+            match main.viewed_stand() {
+                // It was lost with the connection.
+                None if main.viewer().is_some_and(|open| open.tile().unreached()) => {
+                    tx.focus_when_shown_in("preview", "look-again", ring);
+                }
+                // The picture, as soon as it is there.
+                None => tx.focus_when_shown_in("preview", AREA, ring),
+                Some(stand) => {
+                    if stand.away || stand.why.is_some_and(|why| !why.again) {
+                        tx.focus_when_shown_in("preview", "close-preview", ring);
                     }
                 }
-            },
-        )
+            }
+        })
     });
     said(&words, room).gap(12.0).children(retry).role("alert")
 }

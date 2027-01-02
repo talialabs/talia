@@ -308,19 +308,37 @@ pub(crate) fn line(look: &Look, key: impl Into<String>, told: &Told, retry: Opti
 /// As high as its button, so that the line stays as it is when that goes.
 pub(crate) const LINE: f32 = 24.0;
 
+/// A button that leaves the keyboard to something else when it goes, which `moved` does: it is told
+/// whether the button has the keyboard now. What gets it shows the ring (`Main::late_by_keys`) only
+/// if the button was pressed with the keys, however long ago that was, or only reached with them.
+pub(crate) fn leaving(button: El, moved: impl Fn(&mut Main, bool, &mut Tx) + 'static) -> El {
+    button
+        .chain_on_press(|app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.late_by_keys = tx.by_keys();
+            }
+        })
+        .on_focus_change(move |app: &mut App, has: bool, tx: &mut Tx| {
+            let Some(main) = app.main_mut() else {
+                return;
+            };
+            if has {
+                main.late_by_keys = tx.focus_visible();
+            }
+            moved(main, has, tx);
+        })
+}
+
 /// A "Retry" that leaves the keyboard to what has the key `place` when it goes. `offers`: whether it
 /// is there still.
 pub(crate) fn to_place(retry: El, place: &str, offers: impl Fn(&Main) -> bool + 'static) -> El {
     let place = place.to_owned();
-    retry.on_focus_change(move |app: &mut App, has: bool, tx: &mut Tx| {
-        let Some(main) = app.main_mut() else {
-            return;
-        };
+    leaving(retry, move |main, has, tx| {
         if has {
             main.late_tried = Some(place.clone());
         } else if !offers(main) {
             // The button went, and Rune may have given the keyboard to the next one.
-            pane_view::focus_when_shown(main, tx, &place, true);
+            pane_view::focus_when_shown(main, tx, &place, main.late_by_keys);
         }
     })
 }
@@ -385,19 +403,14 @@ pub(crate) fn retry_image(paint: Paint, what: What, asked: bool, (key, place): (
     let (key, tried) = (key.to_owned(), key.to_owned());
     let (place, there) = (place.to_owned(), place.to_owned());
     let press = move |main: &mut Main| main.try_picture(&tried, &there);
-    retry(paint, what, asked, press).on_focus_change(
-        move |app: &mut App, has: bool, tx: &mut Tx| {
-            let Some(main) = app.main_mut() else {
-                return;
-            };
-            if has {
-                main.seen_mut().set_tried(&place);
-            } else if !main.offers_picture(&key) {
-                // The button went, and Rune may have given the keyboard to the next one.
-                pane_view::focus_when_shown(main, tx, &place, true);
-            }
-        },
-    )
+    leaving(retry(paint, what, asked, press), move |main, has, tx| {
+        if has {
+            main.seen_mut().set_tried(&place);
+        } else if !main.offers_picture(&key) {
+            // The button went, and Rune may have given the keyboard to the next one.
+            pane_view::focus_when_shown(main, tx, &place, main.late_by_keys);
+        }
+    })
 }
 
 /// A box of at least this size has room for all that is said, a smaller one for a sign and "Retry":

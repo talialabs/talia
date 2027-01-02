@@ -404,8 +404,11 @@ pub(crate) fn file(look: &Look, main: &Main, tab: &Code, file: &File) -> Option<
             (None, _) => (Told::plain("Loading image\u{2026}"), None),
         };
         let line = late::line(look, "pull-picture-late", &told, retry);
-        let room = media::stands(row()).min_h(late::LINE).items_center();
-        late::holds(main, room, &place).key(place).child(line)
+        // No wider than the panel, so that the words wrap and the button stays in reach.
+        let room = media::stands(row()).max_w_full().min_h(late::LINE);
+        late::holds(main, room.items_center(), &place)
+            .key(place)
+            .child(line.min_w(0.0).shrink())
     };
     let shown = col()
         .key(element.clone())
