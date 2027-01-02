@@ -7,7 +7,7 @@ use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::App;
 use crate::app::handoff_request::{Form, List};
-use crate::handoff_card::opens;
+use crate::handoff_card::{opens, waits};
 use crate::link_level_view;
 use crate::look::Look;
 use crate::sign_in_view::words;
@@ -57,11 +57,21 @@ pub(crate) fn access_list(item: &str, form: &Form, look: &Look) -> Select {
     opens(list.label(ACCESS_NAME), item, form, List::Access)
 }
 
-/// "Link and move", where the card is on a machine that is not linked.
-pub(crate) fn button(item: &str, form: &Form, off: bool, look: &Look) -> Option<El> {
+/// "Link and move", where the card is on a machine that is not linked. `away`: why it cannot now.
+pub(crate) fn button(
+    item: &str,
+    form: &Form,
+    off: bool,
+    away: Option<&str>,
+    look: &Look,
+) -> Option<El> {
     form.link.chosen.as_ref()?;
+    let label = "Link and move";
+    if let Some(away) = away {
+        return Some(waits(look, label, Variant::Default, away).key("move"));
+    }
     let item = item.to_owned();
-    let button = Button::new("Link and move")
+    let button = Button::new(label)
         .variant(Variant::Default)
         .size(Size::Compact)
         .disabled(off || form.link_destination().is_none())

@@ -336,6 +336,10 @@ impl App {
         let Some((thread, machine, project)) = form.link_destination() else {
             return;
         };
+        // No code is made on the other machine either.
+        if main.no_answer_now().is_some() {
+            return main.say_no_answer();
+        }
         let (thread, machine) = (thread.to_owned(), machine.to_owned());
         let project = project.map(str::to_owned);
         let access = form.access().to_owned();

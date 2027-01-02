@@ -7629,8 +7629,9 @@ at its end while a pill stands there.
   send an answer is greyed with the words of Stop and Send (`Main::no_answer_now`); choosing and writing go
   on, but for a choice that would send by itself: that of the only or last question with one choice. Words that
   would decline an approval stay in their field (`Main::message_would_answer_now`). Nothing is queued: an approval kept for minutes could be for something that is over. T3 Code sends
-  nothing then either. The cards for a secret and for a link wait in the same way, and what is typed in
-  them stays. A side chat says "Reconnecting" in its line "Context from …", and a thread beside a
+  nothing then either. The cards for a secret, for a link and for a move to another machine wait in the
+  same way, and what is typed or chosen in them stays. A greyed button says the reason alone, without its keys
+  (`Button::unavailable` of the parts). A side chat says "Reconnecting" in its line "Context from …", and a thread beside a
   workflow's run says it in its bar.
 - The conversation has a line for each ("Waits for your approval"), which opens it and answers nothing.
   Other answers than Decline and Approve are in a menu over the window. "Why am I being asked this?"

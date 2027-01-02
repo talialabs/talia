@@ -427,7 +427,8 @@ impl Main {
                 ask = form.asked.as_ref().map(|asked| asked.thread.clone());
             }
         });
-        if let Some(thread) = ask {
+        // Without a connection the list keeps what was offered.
+        if let Some(thread) = ask.filter(|_| self.no_answer_now().is_none()) {
             self.ask_machines(item.to_owned(), &thread);
         }
     }
@@ -487,6 +488,9 @@ impl Main {
         if self.card_busy(item) || !self.handoff_cards.allowed() {
             return;
         }
+        if self.no_answer_now().is_some() {
+            return self.say_no_answer();
+        }
         let (Some(asked), Some((machine, project))) = (&form.asked, form.destination(known)) else {
             return;
         };
@@ -502,6 +506,9 @@ impl Main {
         };
         if self.card_busy(item) || !self.handoff_cards.allowed() {
             return;
+        }
+        if self.no_answer_now().is_some() {
+            return self.say_no_answer();
         }
         let Some(asked) = &form.asked else { return };
         let thread = asked.thread.clone();

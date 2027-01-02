@@ -701,6 +701,28 @@ fn a_sign_alone_says_its_name_to_the_pointer() {
     assert_eq!(shown(&runtime), [off(), off()]);
 }
 
+/// The keys of one that cannot be used now do nothing: they are not said with the reason, and are
+/// seen where they were, so that the button keeps its size.
+#[test]
+fn one_that_is_unavailable_says_the_reason_without_its_keys() {
+    let mut runtime = window("dark");
+    change(&mut runtime, |page| {
+        (page.keys, page.keys_seen) = (Some("enter"), true);
+        page.help = Some("It is off");
+    });
+    let help = |runtime: &Runtime<Page>| found(runtime, "words").help.unwrap_or_default();
+    let wide = |runtime: &Runtime<Page>| found(runtime, "words").rect[2];
+    let (said, before) = (help(&runtime), wide(&runtime));
+    assert!(
+        said.starts_with("It is off") && said != "It is off",
+        "{said}"
+    );
+    change(&mut runtime, |page| page.unavailable = true);
+    assert_eq!(help(&runtime), "It is off");
+    assert_eq!(described(&runtime)[0].as_deref(), Some("It is off"));
+    assert!((wide(&runtime) - before).abs() < 0.01);
+}
+
 /// The place that asks for the button often knows only afterwards why it is off, or its keys.
 #[test]
 fn a_help_that_is_set_on_the_built_button_is_read_aloud_too() {

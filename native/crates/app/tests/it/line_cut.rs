@@ -573,6 +573,10 @@ fn an_approval_is_answered_once_the_line_is_back() {
         line(&mut runtime, false);
         settle(&mut runtime);
         assert!(is_off(&runtime, "approve") && is_off(&runtime, "decline"));
+        let all = runtime.elements();
+        for one in ["approve", "decline"] {
+            assert_eq!(keyed(&all, one)[0].help.as_deref(), Some(WHY), "{one}");
+        }
         press(&mut runtime);
         assert_eq!(answers(&runtime), [0; 3], "{key:?}");
         let said = toasted(&runtime).map(|(title, _)| title);
@@ -1016,6 +1020,41 @@ fn a_link_waits_for_the_line() {
     runtime.click("answer-link");
     settle(&mut runtime);
     assert_eq!(calls_of(&runtime, LINK), 1);
+}
+
+/// The card of a move to another machine likewise. The machine that is chosen stays chosen.
+#[test]
+fn a_move_to_another_machine_waits_for_the_line() {
+    let moves = ["threadHandoff.start", "threadHandoff.cancel"];
+    for scene in ["handoff-card-named", "handoff-card-links"] {
+        let mut runtime = scene_in(scene, SIZE, goes_on);
+        stands(&mut runtime);
+        assert!(!is_off(&runtime, "move") && !is_off(&runtime, "not-now"));
+        let before = card_parts(&runtime, "/handoff/");
+        assert!(before.len() > 3, "{scene}");
+        line(&mut runtime, false);
+        settle(&mut runtime);
+        let moved = moved(&before, &card_parts(&runtime, "/handoff/"));
+        assert!(moved.is_empty(), "{scene}: {moved:#?}");
+        for key in ["move", "not-now"] {
+            assert!(is_off(&runtime, key), "{scene}: {key}");
+            let all = runtime.elements();
+            let button = keyed(&all, key)[0];
+            assert_eq!(button.help.as_deref(), Some(WHY), "{scene}: {key}");
+            assert!(button.focusable, "{scene}: {key}");
+            runtime.click(key);
+            settle(&mut runtime);
+        }
+        for call in moves {
+            assert_eq!(calls_of(&runtime, call), 0, "{scene}: {call}");
+        }
+        line(&mut runtime, true);
+        stands(&mut runtime);
+        assert!(!is_off(&runtime, "move"), "{scene}");
+        runtime.click("not-now");
+        settle(&mut runtime);
+        assert_eq!(calls_of(&runtime, moves[1]), 1, "{scene}");
+    }
 }
 
 /// A thread beside a workflow's run says it in the bar over it, which is there already.

@@ -2431,6 +2431,18 @@ fn the_last_two_buttons_of_a_notice_stay_together() {
     }
 }
 
+/// The same where the notice stands over a card, with all of its words.
+#[test]
+fn the_last_two_buttons_of_a_notice_over_a_card_stay_together() {
+    for scene in ["offline-secret", "offline-link", "offline-link-dark"] {
+        let mut runtime = sized(scene, (400.0, 860.0));
+        crate::stands(&mut runtime);
+        let apart = middle(&runtime, scene, "pair-again") - middle(&runtime, scene, "retry");
+        assert!(apart.abs() < 2.0, "{scene}: {apart} apart");
+        buttons_of_the_pill(&runtime, scene);
+    }
+}
+
 /// Where the parts of a bar have no room for the names of their accounts, a list under it has them.
 #[test]
 fn three_accounts_are_named_on_a_narrow_usage_page() {
@@ -2466,6 +2478,7 @@ fn the_search_for_an_agent_has_room_in_a_narrow_window() {
             .map(|key| place_of(&runtime, scene, key));
         assert!(search[2] >= 199.0, "{width}: {search:?}");
         assert_eq!(manual[1] < search[1] + search[3], beside, "{width}");
+        // Never one of them alone under the field.
         assert!((manual[1] - local[1]).abs() < 0.5, "{width}");
         let row = place_of(&runtime, scene, "registry-search-row");
         for one in [search, manual, local] {

@@ -154,8 +154,14 @@ impl Said {
     }
 
     /// One that does not stand in front: all of it.
-    pub(crate) fn below(mut self, look: &Look) -> El {
-        let ends = std::mem::take(&mut self.ends);
+    pub(crate) fn below(mut self, look: &Look, room: f32) -> El {
+        let mut ends = std::mem::take(&mut self.ends);
+        // Here too the last does not go to a line of its own, where two have room.
+        if room >= TWO_BESIDE && ends.len() > 2 {
+            let last_two = ends.split_off(ends.len() - 2);
+            let last = row().key("last-ends").gap(4.0).items_center();
+            ends.push(last.children(last_two));
+        }
         let title = row()
             .gap(8.0)
             .items_center()

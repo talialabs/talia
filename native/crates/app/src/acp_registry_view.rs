@@ -161,11 +161,16 @@ pub(crate) fn search(look: &Look, main: &Main) -> Vec<El> {
         .key("registry-search-row")
         .gap(8.0)
         .items_center()
-        // In a narrow window the buttons go under the field.
+        // In a narrow window the buttons go under the field, both together.
         .flex_wrap()
         .child(col().grow(1.0).min_w(SEARCH).child(field))
-        .child(typed("registry-manual", "Enter manually", false))
-        .child(typed("registry-local", "Local ACP command", true));
+        .child(
+            row()
+                .key("registry-typed")
+                .gap(8.0)
+                .child(typed("registry-manual", "Enter manually", false))
+                .child(typed("registry-local", "Local ACP command", true)),
+        );
     let mut rows = vec![divider(look), line];
     let wrong = registry.prepare_error.as_ref();
     if let Some(words) = wrong.or(registry.search_error.as_ref()) {

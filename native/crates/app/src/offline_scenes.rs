@@ -10,7 +10,7 @@ use talia_native_client::thread::RunStatus;
 use crate::app::App;
 use crate::scenes::{Scene, show, thread_of, user};
 use crate::spread_scenes::not_reached;
-use crate::{link_scenes, navigate_scenes, secret_scenes};
+use crate::{handoff_request_scenes, link_scenes, navigate_scenes, secret_scenes};
 
 /// A thread on screen while its server is away, in the middle of a turn.
 pub(crate) fn away(app: &mut App, dark: bool, connection: Connection) {
@@ -207,6 +207,12 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("offline-link-dark", |app| {
         cut_over(app, true, link_scenes::asked);
+    }),
+    ("offline-handoff", |app| {
+        cut_over(app, false, handoff_request_scenes::named);
+    }),
+    ("offline-handoff-dark", |app| {
+        cut_over(app, true, handoff_request_scenes::named);
     }),
     ("offline-run-thread", |app| {
         cut_over(app, false, navigate_scenes::found_twice);
