@@ -661,7 +661,7 @@ fn card(runtime: &Runtime<App>, thread: &str) -> [f32; 4] {
     found.expect("the thread's row").rect
 }
 
-fn pinned(runtime: &Runtime<App>, thread: &str) -> bool {
+pub(crate) fn pinned(runtime: &Runtime<App>, thread: &str) -> bool {
     let card = format!("{thread}/card/");
     let elements = runtime.elements();
     let mut marks = elements.iter().filter(|one| one.path.ends_with("/unpin"));

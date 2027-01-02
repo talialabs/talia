@@ -15,7 +15,7 @@ use talia_native_client::{Action, Event, NOT_CONNECTED, NOT_REACHED, Refusal, St
 use talia_native_testing::{Home, Server};
 
 use crate::drag::hold;
-use crate::one_list::{pair_both, serve, started};
+use crate::one_list::{pair_both, pinned, serve, started};
 use crate::server::until;
 use crate::threads::{choose, on_a_real_server, right_click, row_of};
 use crate::tidy::pick;
@@ -384,10 +384,10 @@ fn a_row_dragged_before_the_answer_of_another_is_told_after_it() {
         ("t5", "t4", "t2", None, "thread.active.reorder"),
         ("t4", "t2", "t1", Some(Verb::Pin), "thread.pin"),
     ] {
+        // As it is drawn: the servers' rows do not have the drop yet.
         let stands = |runtime: &Runtime<App>| {
             assert!(is_above(runtime, over, thread) && is_above(runtime, thread, onto));
-            let row = main_of(runtime).view.shell.thread(thread);
-            row.expect("the thread").pinned
+            assert_eq!(pinned(runtime, thread), verb.is_some(), "{thread}");
         };
         let (mut runtime, list, said) = dragged_before_the_answer(thread, onto);
         assert_eq!(said, verb, "{thread}");
@@ -397,7 +397,7 @@ fn a_row_dragged_before_the_answer_of_another_is_told_after_it() {
         let settled = |row: &mut ThreadRow| *row = row.clone().settled();
         news(&mut runtime, &list, 13, settled);
         assert_eq!(kinds(&runtime)[1], command);
-        assert_eq!(stands(&runtime), verb.is_some());
+        stands(&runtime);
 
         // A refusal is an answer too: the other goes back, and this one goes where it was let go.
         let (mut runtime, _, said) = dragged_before_the_answer(thread, onto);
@@ -406,7 +406,7 @@ fn a_row_dragged_before_the_answer_of_another_is_told_after_it() {
         answer(&mut runtime, number, refused("", "It is busy."));
         assert_eq!(t3(&runtime).section, Section::Active);
         assert_eq!(kinds(&runtime)[1], command);
-        assert_eq!(stands(&runtime), verb.is_some());
+        stands(&runtime);
     }
 }
 
