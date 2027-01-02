@@ -341,14 +341,16 @@ impl Lined {
                 } else {
                     InlineAlign::TextCenter
                 };
-                let mut picture = draw(one);
+                let picture = draw(one);
                 // Boxes of one line of words touch those of the next line.
                 let apart = align == InlineAlign::TextCenter
                     && one.told.as_ref().is_some_and(|said| said.own);
                 let high = if apart { size.1 + GAP } else { size.1 };
-                if apart {
-                    picture = el().size(size.0, high).py(GAP / 2.0).child(picture);
-                }
+                // The same holds it in every state, by a key: what stands in it, or a picture before
+                // it that comes or goes, does not move it in the tree.
+                let held = el().key(format!("held-{}", one.at)).size(size.0, high);
+                let held = if apart { held.py(GAP / 2.0) } else { held };
+                let picture = held.child(picture);
                 let slot = InlineBox::new(size.0, high).align(align);
                 let words = mark.before.end..mark.after.start;
                 if words.is_empty() {

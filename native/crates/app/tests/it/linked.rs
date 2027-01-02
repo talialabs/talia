@@ -226,29 +226,29 @@ fn earlier_turns_and_whole_items_are_asked_over_the_link() {
     assert!(calls(&runtime, "orchestration.getTurnItem").is_empty());
 
     // It says why it does not come, and "Retry" asks for it once more.
-    let refusal = Refusal {
+    let refused = |reason: &str, message: &str| Refusal {
         tag: "PeerLinkThreadReadError".to_owned(),
-        text: json!({"reason": "rejected", "label": "Tide",
-            "message": "Tide refused the read. Link it again."})
-        .to_string(),
+        text: json!({"reason": reason, "label": "Tide", "message": message}).to_string(),
     };
-    heard(
-        &mut runtime,
-        Event::Answered {
-            number: asked[0].0,
-            answer: Err(refusal),
-        },
+    let (number, answer) = (
+        asked[0].0,
+        Err(refused("unreachable", "Tide did not answer.")),
     );
-    assert!(says(
-        &runtime,
-        "Couldn't load output: Tide refused the read. Link it again."
-    ));
+    heard(&mut runtime, Event::Answered { number, answer });
+    let why = "Couldn't load output: Tide did not answer.";
+    assert!(says(&runtime, why));
     assert_eq!(calls(&runtime, "peerLinks.threadItem").len(), 1);
     let retry = named(&runtime, "Retry loading output");
     press(&mut runtime, &retry);
     let asked = calls(&runtime, "peerLinks.threadItem");
     assert_eq!(asked.len(), 2);
     assert_eq!(asked[1].1["itemId"], "far-command");
+    // Its link may have been revoked there: no second try brings it, as in the web app.
+    let words = "Tide refused the read. Link it again.";
+    let (number, answer) = (asked[1].0, Err(refused("rejected", words)));
+    heard(&mut runtime, Event::Answered { number, answer });
+    assert!(says(&runtime, &format!("Couldn't load output: {words}")));
+    assert!(!says(&runtime, "Retry loading output"));
 }
 
 #[test]

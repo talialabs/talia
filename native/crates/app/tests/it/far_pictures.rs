@@ -340,17 +340,19 @@ fn empty_on_screen(runtime: &Runtime<App>, height: f32) -> Vec<String> {
         .collect()
 }
 
-#[test]
-fn a_picture_that_a_side_chat_shows_does_not_wait_for_room() {
-    const FOUR_OF_THEM: [&str; 4] = ["four-0", "four-1", "four-2", "four-3"];
+const FOUR_OF_THEM: [&str; 4] = ["four-0", "four-1", "four-2", "four-3"];
+
+fn four_pictures() -> Vec<Value> {
     let picture = |id: &str| {
         json!({"type": "image", "id": id, "name": "shot.png", "mimeType": "image/png",
             "sizeBytes": 20_000})
     };
-    let pictures: Vec<Value> = FOUR_OF_THEM.map(picture).into();
-    // The message with them, and so much after it that it is above the screen.
-    let its = pictures.clone();
-    let mut runtime = opened_with(FAR, TALL, move |sent| {
+    FOUR_OF_THEM.map(picture).into()
+}
+
+/// A message with four pictures, and so much after it that it is above the screen.
+fn four_far_above() -> Runtime<App> {
+    opened_with(FAR, TALL, move |sent| {
         let message = |id: String, pictures: Vec<Value>| {
             let mut one = sent.clone();
             one.id = id.clone();
@@ -361,24 +363,58 @@ fn a_picture_that_a_side_chat_shows_does_not_wait_for_room() {
             Arc::new(one)
         };
         let later = (0..16).map(|at| message(format!("later-{at}"), Vec::new()));
-        let first = message("four".to_owned(), its);
+        let first = message("four".to_owned(), four_pictures());
         std::iter::once(first).chain(later).collect()
-    });
-    let of_four = |runtime: &Runtime<App>| {
-        let mut asked = pictures_asked(runtime);
-        asked.retain(|id| id.starts_with("four-"));
-        asked.sort_unstable();
-        asked
-    };
-    assert!(of_four(&runtime).is_empty(), "it is far above the screen");
-    // A fork shows what its thread has, and it stands in the panel with all four in sight.
-    open_aside(&mut runtime);
+    })
+}
+
+/// Which of the four were asked for.
+fn of_four(runtime: &Runtime<App>) -> Vec<String> {
+    let mut asked = pictures_asked(runtime);
+    asked.retain(|id| id.starts_with("four-"));
+    asked.sort_unstable();
+    asked
+}
+
+/// A fork shows what its thread has, and it stands in the panel with all four in sight.
+fn fork_shows_four(runtime: &mut Runtime<App>) {
+    open_aside(runtime);
     let shown = json!({"id": "four", "type": "user_message", "runId": "run", "nodeId": "node",
         "ordinal": 1, "status": "completed", "messageId": "four", "text": "Look.",
-        "attachments": pictures});
-    hear(&mut runtime, &[shown], &json!([]));
+        "attachments": four_pictures()});
+    hear(runtime, &[shown], &json!([]));
+}
+
+#[test]
+fn a_picture_that_a_side_chat_shows_does_not_wait_for_room() {
+    let mut runtime = four_far_above();
+    assert!(of_four(&runtime).is_empty(), "it is far above the screen");
+    fork_shows_four(&mut runtime);
     // Three is as many as may be on their way for the conversation; the server says nothing.
     assert_eq!(of_four(&runtime), FOUR_OF_THEM);
+}
+
+/// The conversation has them too, where their message is far above the screen, also when it was
+/// scrolled there and back while the side chat stood beside it.
+#[test]
+fn a_picture_that_a_side_chat_shows_is_asked_for_by_the_next_connection() {
+    for scrolled in [false, true] {
+        let mut runtime = four_far_above();
+        fork_shows_four(&mut runtime);
+        if scrolled {
+            for by in [20_000.0, -20_000.0] {
+                wheel(&mut runtime, by);
+                later(10.0);
+                settle(&mut runtime);
+            }
+        }
+        all_refused(&mut runtime, "", "The disk does not answer.");
+        let before = of_four(&runtime).len();
+        breaks(&mut runtime);
+        assert_eq!(of_four(&runtime).len(), before);
+        comes_back(&mut runtime);
+        assert_eq!(of_four(&runtime).len(), before + 4, "{scrolled}");
+    }
 }
 
 #[test]
@@ -563,14 +599,14 @@ fn a_new_connection_asks_for_what_failed_as_for_a_thread_that_opens() {
     let mut runtime = opened_in(FAR, FOUR);
     for _ in 0..40 {
         all_refused(&mut runtime, "", "The disk does not answer.");
-        wheel(&mut runtime, -500.0);
+        wheel(&mut runtime, 500.0);
     }
     all_refused(&mut runtime, "", "The disk does not answer.");
     let mut every = asked(&runtime);
     every.sort_unstable();
     every.dedup();
     assert_eq!(every.len(), PICTURES, "{every:?}");
-    wheel(&mut runtime, 20_000.0);
+    wheel(&mut runtime, -20_000.0);
     later(10.0);
     let before = asked(&runtime).len();
     breaks(&mut runtime);
@@ -583,7 +619,7 @@ fn a_new_connection_asks_for_what_failed_as_for_a_thread_that_opens() {
     assert!(new.iter().all(|at| *at >= 18), "{new:?}");
     // And the others as they come into sight.
     for _ in 0..40 {
-        wheel(&mut runtime, -500.0);
+        wheel(&mut runtime, 500.0);
         all_served(&mut runtime);
     }
     let mut new = asked(&runtime)[before..].to_vec();

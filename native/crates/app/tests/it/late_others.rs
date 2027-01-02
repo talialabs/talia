@@ -128,6 +128,39 @@ fn images_of_messages_and_steps_do_the_same() {
     }
 }
 
+/// A low or a narrow one has only the sign, and "Retry" in its menu.
+#[test]
+fn an_image_without_room_for_retry_has_it_in_its_menu() {
+    for (name, file) in [("before.png", "before.png"), ("after.png", "after.png")] {
+        let mut runtime = scene_in("late-tiles-small", (1360.0, 2000.0), || scenes::NOW);
+        let place = labelled(&runtime, &lost(name)).expect(name);
+        let inside = |one: &ElementInfo| one.path.starts_with(&format!("{}/", place.path));
+        let [x, y, wide, high] = place.rect;
+        for one in runtime.elements().iter().filter(|one| inside(one)) {
+            let [left, top, width, height] = one.rect;
+            assert!(left >= x && left + width <= x + wide, "{name}: {one:?}");
+            assert!(top >= y && top + height <= y + high, "{name}: {one:?}");
+        }
+        assert!(labelled(&runtime, &retry(name)).is_none(), "{name}");
+        let before = files(&runtime, file);
+        let middle = (x + wide / 2.0, y + high / 2.0);
+        let press = |runtime: &mut Runtime<App>| {
+            runtime.secondary_down(middle.0, middle.1);
+            runtime.secondary_up(middle.0, middle.1);
+            settle(runtime);
+            main_of(runtime).small_menu_entries()
+        };
+        let entries = press(&mut runtime);
+        assert!(entries.contains(&"Retry".to_owned()), "{entries:?}");
+        runtime.click_by_role("menuitem", "Retry");
+        settle(&mut runtime);
+        assert_eq!(files(&runtime, file), before + 1, "{name}");
+        // Not a second time while it is under way.
+        let entries = press(&mut runtime);
+        assert!(!entries.contains(&"Retry".to_owned()), "{entries:?}");
+    }
+}
+
 /// The server said that it is not there: asking again would say the same.
 #[test]
 fn an_image_that_is_gone_has_no_retry() {
@@ -316,6 +349,13 @@ fn what_is_left_of_an_image_has_the_keyboard_of_its_retry() {
         settle(&mut runtime);
         breaks(&mut runtime);
         assert!(is_on_what_is_left(&runtime, image), "{image}");
+        // It is asked for again by itself, and the keyboard stays where it is.
+        let place = held(&runtime);
+        comes_back(&mut runtime);
+        assert_eq!(held(&runtime), place, "{image}");
+        assert!(is_on_what_is_left(&runtime, image), "{image}");
+        refused(&mut runtime, "", WHY);
+        assert_eq!(held(&runtime), place, "{image}");
     }
 }
 
@@ -549,8 +589,10 @@ fn an_image_of_known_size_that_failed_is_as_large_as_it() {
     let of = |image: &str| labelled(&runtime, &lost(image)).expect(image).rect;
     let [_, _, wide, high] = of("The harbour");
     assert_eq!((wide, high), (300.0, 190.0));
+    // Both stand in one line, the one beside the other.
     let (before, after) = (of("Before"), of("After"));
-    assert!(after[1] >= before[1] + before[3]);
+    assert!(after[0] >= before[0] + before[2], "{before:?} {after:?}");
+    assert!((after[1] - before[1]).abs() < 1.0, "{before:?} {after:?}");
     // In a narrow thread what it says and its button are in sight.
     let runtime = scene_in("late-images-sized", (400.0, 2000.0), || scenes::NOW);
     let [x, _, wide, _] = labelled(&runtime, &retry("The harbour"))
@@ -743,7 +785,7 @@ fn a_diff_that_comes_leaves_the_keyboard_on_its_own_card() {
         let diff = "@@ -1 +1 @@\n-dark\n+lit\n";
         let whole = json!({"item": {"id": item, "type": "file_change", "runId": "run",
             "nodeId": "node", "ordinal": 1, "status": "running", "fileName": "src/x.rs",
-            "diff": diff}});
+            "diffStr": diff}});
         answer(&mut runtime, number, Ok(whole));
         assert!(labelled(&runtime, label).is_none(), "{label}");
         assert_eq!(held(&runtime), both[1 - at], "{item}");

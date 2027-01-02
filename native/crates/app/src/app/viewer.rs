@@ -340,6 +340,12 @@ pub(crate) fn attached_key(id: &str) -> String {
     format!("{ATTACHED}{id}")
 }
 
+/// The name under which a side chat's picture of a sent message is on the screen. The conversation
+/// has the same picture, and may have scrolled it away.
+pub(crate) fn beside_name(id: &str) -> String {
+    format!("\0sent beside:{id}")
+}
+
 pub(crate) fn is_attached(key: &str) -> bool {
     key.starts_with(ATTACHED)
 }
@@ -1425,6 +1431,11 @@ impl Main {
         !stand.away && stand.why.is_some_and(|why| why.again)
     }
 
+    /// Whether that is not pressed yet.
+    pub(crate) fn may_retry_picture(&self, key: &str) -> bool {
+        self.offers_picture(key) && !self.picture_stand(key).asked
+    }
+
     /// Asks for the picture under `key` once more.
     pub(crate) fn retry_picture(&mut self, key: &str) {
         if let Some(id) = key.strip_prefix(ATTACHED) {
@@ -1441,7 +1452,8 @@ impl Main {
     /// The server is there again: what could not be got and may be now is asked for, and so are the
     /// `stale` ones of [`Main::reask_written`]. As when they were asked for first: what is in sight
     /// in its order, as far as the line has room, and the rest of the conversation once it comes
-    /// into sight. What stands beside the conversation, or in an opened step, waits for nothing.
+    /// into sight. What stands beside the conversation, or in an opened step, waits for nothing, also
+    /// where it is a picture that the conversation has far away.
     pub(super) fn pictures_reconnected(&mut self, stale: Vec<String>) {
         self.seen.once.clear();
         let failed = { self.seen.lost.iter() }
@@ -1466,13 +1478,24 @@ impl Main {
             }
         }
         for key in far {
-            if again.remove(&key) {
+            if !again.remove(&key) {
+                continue;
+            }
+            if self.is_seen_beside(&key) {
+                self.retry_picture(&key);
+            } else {
                 self.unask_picture(&key);
             }
         }
         for key in again {
             self.retry_picture(&key);
         }
+    }
+
+    /// Whether a side chat shows this picture of a sent message, which the conversation has too.
+    fn is_seen_beside(&self, key: &str) -> bool {
+        let id = key.strip_prefix(ATTACHED);
+        id.is_some_and(|id| self.seen.sees(&beside_name(id)))
     }
 
     /// Nobody has asked for the picture under `key`: it is got when it comes into sight, or when

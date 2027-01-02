@@ -10,7 +10,7 @@ use talia_native_client::thread::{Kind, Older, RunStatus, Status, ToolKind};
 use talia_native_client::unloaded::Unloaded;
 use talia_native_client::{Action, Event, Refusal};
 
-use crate::app::viewer::Origin;
+use crate::app::viewer::{Origin, tool_key};
 use crate::app::{App, Main, Server};
 use crate::late_scenes::{disconnect, refold};
 use crate::scenes::{Scene, answer, approval_of_a_change, give, item, show, thread_of, tool, user};
@@ -36,6 +36,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("late-tiles", |app| tiles(app, false)),
     ("late-tiles-dark", |app| tiles(app, true)),
+    ("late-tiles-small", |app| small(app, false)),
+    ("late-tiles-small-dark", |app| small(app, true)),
     ("late-tiles-away", |app| {
         asked(app, false);
         disconnect(app);
@@ -181,6 +183,24 @@ fn tiles(app: &mut App, dark: bool) {
     asked(app, dark);
     if let Some(main) = app.main_mut() {
         refuse(main, "", WHY);
+        main.seen_mut().rest();
+    }
+    refold(app);
+}
+
+/// The same where the steps' images are known to be a low one and a narrow one: no button fits in.
+fn small(app: &mut App, dark: bool) {
+    tiles(app, dark);
+    if let Some(main) = app.main_mut() {
+        for one in main.gallery() {
+            if let Origin::Viewed { path, .. } = &one.origin {
+                let size = match path.contains("before") {
+                    true => (300, 20),
+                    false => (40, 160),
+                };
+                main.learn_shape(&tool_key(&one.origin), size);
+            }
+        }
         main.seen_mut().rest();
     }
     refold(app);

@@ -93,7 +93,10 @@ pub(crate) fn in_sight_of(
 /// The pictures of a sent message, or one that is shown apart from it: got once `shown` is
 /// seen. `beside` names the side chat or subagent that shows it, none in the conversation.
 pub(crate) fn sent_in_sight(main: &Main, shown: El, beside: Option<&str>, ids: Vec<String>) -> El {
-    let names: Vec<_> = ids.iter().map(|id| viewer::attached_key(id)).collect();
+    let mut names: Vec<_> = ids.iter().map(|id| viewer::attached_key(id)).collect();
+    if beside.is_some() {
+        names.extend(ids.iter().map(|id| viewer::beside_name(id)));
+    }
     // The margin is measured in the conversation's list only.
     let shown = match beside {
         None => viewer::sent_when_near(main, shown, &ids),
@@ -284,8 +287,8 @@ fn missing(
     let again = told
         .retry
         .map(|asked| late::retry_image(look.paint(), name, asked, (key, at)));
-    // For the keyboard, which was on "Retry".
-    let holds = told.retry.is_none() && main.seen().is_tried(at);
+    // For the keyboard, which was on "Retry". It stays here while the next connection asks again.
+    let holds = main.seen().is_tried(at);
     let shown = late::in_box(look, place, size, &told, again);
     (if holds { shown.focusable(true) } else { shown }, true)
 }
@@ -433,7 +436,7 @@ impl Bare {
         };
         stands(room)
             .key(of.place)
-            .focusable(of.tried && told.retry.is_none())
+            .focusable(of.tried)
             .role("group")
             .label(told.words.as_str())
             .fill(self.fill)

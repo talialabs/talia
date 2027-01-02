@@ -15,7 +15,7 @@ use talia_native_client::send::Picture;
 use talia_native_client::thread::{Item, Kind, Status, ToolKind};
 use talia_native_client::{Action, Beside, Event, Refusal, shortcuts};
 
-use crate::window::{actions, main_of};
+use crate::window::{actions, image, main_of};
 use crate::{FRAME, scene, settle};
 
 fn click(runtime: &mut Runtime<App>, key: &str) {
@@ -165,7 +165,8 @@ fn a_picture_that_cannot_be_got_says_so_and_a_blocked_one_is_never_asked_for() {
 #[test]
 fn the_pictures_of_a_tools_open_row_open_large() {
     let mut runtime = scene("tool-pictures");
-    click(&mut runtime, "tool-picture-1");
+    let second = image(&runtime, 1);
+    click(&mut runtime, &second);
     main_mut(&mut runtime, serve);
     let viewer = main_of(&runtime).viewer().expect("a viewer");
     assert_eq!(viewer.at, 1);
@@ -460,11 +461,13 @@ fn the_pictures_a_line_of_steps_looked_at_stand_under_it() {
     pictured(&mut runtime, "Preview before.png");
     pictured(&mut runtime, "Preview curves.png");
     // The one a step under way is opening has a place and is not asked for.
-    assert!(runtime.find("viewed-picture-2").is_some());
+    let coming = image(&runtime, 2);
+    assert!(runtime.find(&coming).is_some());
     assert!(!says(&runtime, "Preview next.png"));
     assert_eq!(times(&runtime, "curves.png"), 1);
     assert_eq!(times(&runtime, "next.png"), 0);
-    click(&mut runtime, "viewed-picture-1");
+    let second = image(&runtime, 1);
+    click(&mut runtime, &second);
     main_mut(&mut runtime, serve);
     let viewer = main_of(&runtime).viewer().expect("a viewer");
     let names: Vec<&str> = { viewer.entries.iter() }
@@ -476,18 +479,19 @@ fn the_pictures_a_line_of_steps_looked_at_stand_under_it() {
 #[test]
 fn a_picture_a_step_looked_at_waits_in_the_room_it_will_have() {
     let mut runtime = scene("viewed-strip");
-    let room = |runtime: &Runtime<App>, key: &str| {
+    let room = |runtime: &Runtime<App>, at: usize| {
+        let path = image(runtime, at);
         let elements = runtime.elements();
-        let found = { elements.iter() }.find(|one| one.key.as_deref() == Some(key));
-        let [_, _, wide, high] = found.unwrap_or_else(|| panic!("no {key}")).rect;
+        let found = { elements.iter() }.find(|one| one.path == path);
+        let [_, _, wide, high] = found.expect("the image").rect;
         (wide.round(), high.round())
     };
     // Nobody knows the size of this one: 16:9.
-    let (wide, high) = room(&runtime, "viewed-picture-2");
+    let (wide, high) = room(&runtime, 2);
     assert!((wide - 280.0).abs() < 1.0 && (high - 157.5).abs() < 1.0);
     // This one is a square, which is known once it was decoded.
     let start = std::time::Instant::now();
-    while room(&runtime, "viewed-picture-0") != (160.0, 160.0) {
+    while room(&runtime, 0) != (160.0, 160.0) {
         assert!(start.elapsed().as_secs() < 20, "never there");
         std::thread::yield_now();
         main_mut(&mut runtime, |_| ());
@@ -496,7 +500,7 @@ fn a_picture_a_step_looked_at_waits_in_the_room_it_will_have() {
     go_and_come_back(&mut runtime);
     // It is not to be had now, so this is what is kept of its size.
     main_mut(&mut runtime, |main| refuse(main, answered));
-    assert_eq!(room(&runtime, "viewed-picture-0"), (160.0, 160.0));
+    assert_eq!(room(&runtime, 0), (160.0, 160.0));
 }
 
 #[test]
@@ -506,7 +510,8 @@ fn a_side_chats_pictures_are_its_own() {
     let threads = asked_for(&runtime, "threadId");
     assert!(!threads.is_empty() && threads.iter().all(|one| one == "aside"));
     pictured(&mut runtime, "Preview The two curves");
-    click(&mut runtime, "picture");
+    runtime.click_by_role("button", "Preview The two curves");
+    settle(&mut runtime);
     main_mut(&mut runtime, serve);
     let viewer = main_of(&runtime).viewer().expect("a viewer");
     let names: Vec<&str> = { viewer.entries.iter() }

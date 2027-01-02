@@ -246,8 +246,8 @@ pub(crate) fn retry_image(paint: Paint, alt: &str, asked: bool, (key, place): (&
 /// A box of at least this size has room for all that is said, a smaller one for a sign and "Retry":
 /// what it says is its name and its help.
 const ROOMY: (f32, f32) = (200.0, 120.0);
-/// A narrower one is only its sign.
-const LEAST: f32 = 72.0;
+/// A narrower or lower one is only its sign. "Retry" is in the picture's menu too.
+const LEAST: (f32, f32) = (72.0, 44.0);
 
 /// What fills the place of a picture of this size that is not here.
 pub(crate) fn in_box(
@@ -266,6 +266,6 @@ pub(crate) fn in_box(
         return place.child(held.child(sign).child(said).children(retry));
     }
     let held = col().gap(4.0).items_center().child(sign);
-    let held = held.children(retry.filter(|_| wide >= LEAST));
+    let held = held.children(retry.filter(|_| wide >= LEAST.0 && high >= LEAST.1));
     place.help(told.words.as_str()).child(held)
 }

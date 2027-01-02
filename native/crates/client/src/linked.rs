@@ -173,12 +173,15 @@ fn item_failure(refusal: &Refusal, via: &str, label: &str) -> String {
     }
 }
 
-/// A shown server without a name is "this machine", also where a sentence starts with it.
+/// A shown server without a name is "this machine" or "this server", also where a sentence starts
+/// with it.
 fn capital(words: String) -> String {
-    match words.strip_prefix("this machine") {
-        Some(rest) => format!("This machine{rest}"),
-        None => words,
+    for nameless in ["machine", "server"] {
+        if let Some(rest) = words.strip_prefix(&format!("this {nameless}")) {
+            return format!("This {nameless}{rest}");
+        }
     }
+    words
 }
 
 /// The thread is not on its machine any more.
