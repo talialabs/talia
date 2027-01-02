@@ -150,10 +150,20 @@ impl Main {
         };
         databases.held.insert(key.clone(), held);
         let of = key.clone();
-        self.get_bytes(key, Some(largest(large)), move |main, bytes| match bytes {
-            Ok(bytes) => main.open_sqlite(&of, number, bytes),
-            Err(why) => main.keep_sqlite(&of, number, Got::Unread(why)),
-        });
+        let asked = key.clone();
+        let wanted = move |main: &Self| {
+            let held = main.file_tools.databases.held.get(&asked);
+            held.is_some_and(|held| held.number == number)
+        };
+        self.get_bytes(
+            key,
+            Some(largest(large)),
+            wanted,
+            move |main, bytes| match bytes {
+                Ok(bytes) => main.open_sqlite(&of, number, bytes),
+                Err(why) => main.keep_sqlite(&of, number, Got::Unread(why)),
+            },
+        );
     }
 
     fn open_sqlite(&mut self, key: &Key, number: u64, bytes: Arc<[u8]>) {

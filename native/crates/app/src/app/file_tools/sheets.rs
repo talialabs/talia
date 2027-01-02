@@ -555,7 +555,11 @@ impl Main {
             left,
         };
         sheets.held.insert(key.clone(), held);
-        self.get_bytes(key, Some(largest(large)), move |main, bytes| {
+        let wanted = move |main: &Self| {
+            let mut held = main.file_tools.sheets.held.values();
+            held.any(|held| held.number == number)
+        };
+        self.get_bytes(key, Some(largest(large)), wanted, move |main, bytes| {
             // Nothing is read for a tab that is gone or has asked again.
             let mut held = main.file_tools.sheets.held.values_mut();
             let Some(held) = held.find(|held| held.number == number) else {

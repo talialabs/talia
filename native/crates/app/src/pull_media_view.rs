@@ -136,8 +136,14 @@ fn missed(look: &Look, main: &Main, keys: &[Key], over: usize, place: &str) -> V
         };
         let (keys, all) = &mut groups[group];
         match (&mut all.why, stand.why) {
+            // Each is a sentence of the one line.
             (Some(all), Some(why)) if !all.why.contains(&why.why) => {
-                all.why = format!("{} {}", all.why, why.why);
+                let end = if all.why.ends_with(['.', '!', '?', '…']) {
+                    ""
+                } else {
+                    "."
+                };
+                all.why = format!("{}{end} {}", all.why, why.why);
             }
             (Some(_), _) => {}
             (all, why) => *all = why,

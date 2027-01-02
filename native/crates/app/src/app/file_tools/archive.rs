@@ -200,7 +200,12 @@ impl Main {
         };
         archives.held.insert(key.clone(), held);
         let of = key.clone();
-        self.get_bytes(key, None, move |main, bytes| match bytes {
+        let asked = key.clone();
+        let wanted = move |main: &Self| {
+            let held = main.file_tools.archives.held.get(&asked);
+            held.is_some_and(|held| held.number == number)
+        };
+        self.get_bytes(key, None, wanted, move |main, bytes| match bytes {
             Ok(bytes) => main.unpack(&of, number, bytes.to_vec()),
             Err(why) => main.keep_archive(&of, number, Got::Unread(why)),
         });

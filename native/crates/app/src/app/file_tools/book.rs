@@ -211,7 +211,12 @@ impl Main {
         let number = books.count();
         books.held.insert(key.clone(), Held::new(number, large));
         let of = key.clone();
-        self.get_bytes(key, Some(largest(large)), move |main, bytes| {
+        let asked = key.clone();
+        let wanted = move |main: &Self| {
+            let held = main.file_tools.books.held.get(&asked);
+            held.is_some_and(|held| held.number == number)
+        };
+        self.get_bytes(key, Some(largest(large)), wanted, move |main, bytes| {
             let held = main.file_tools.books.held.get_mut(&of);
             let Some(held) = held.filter(|held| held.number == number) else {
                 return;

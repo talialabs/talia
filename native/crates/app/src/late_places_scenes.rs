@@ -5,7 +5,7 @@
 use serde_json::{Value, json};
 use talia_native_client::events::Author;
 use talia_native_client::thread::{Kind, RunStatus, Status};
-use talia_native_client::{Action, Event, Refusal, pull_code, pull_talk};
+use talia_native_client::{Action, Event, Refusal, pull_code, pull_talk, unloaded};
 
 use crate::app::pull_code::Tab;
 use crate::app::right::Surface;
@@ -130,6 +130,7 @@ fn database(app: &mut App, dark: bool) {
 fn pull_images(app: &mut App, dark: bool) {
     pull_media_scenes::open(app, dark);
     let Some(main) = app.main_mut() else { return };
+    pull_media_scenes::ask(main);
     // The server has no login for the host, and the web does not give them either.
     let mut done = 0;
     loop {
@@ -138,17 +139,22 @@ fn pull_images(app: &mut App, dark: bool) {
             return;
         };
         let got = { actions.iter().skip(done) }.filter_map(|action| match action {
-            Action::Fetch { number, .. } => Some(*number),
+            Action::Fetch { number, source, .. } => Some((
+                *number,
+                format!("{source:?}").contains(pull_media_scenes::ATTACHED),
+            )),
             _ => None,
         });
-        let got: Vec<u64> = got.collect();
+        let got: Vec<(u64, bool)> = got.collect();
         if done == actions.len() {
             return;
         }
         done = actions.len();
-        for number in got {
+        // One is given only to who is signed in, the others' host does not answer.
+        for (number, private) in got {
+            let tag = if private { unloaded::FILE_GONE } else { "" };
             let file = Err(Refusal {
-                tag: String::new(),
+                tag: tag.to_owned(),
                 text: "HTTP 503 from pictures.invalid".to_owned(),
             });
             main.heard(Event::Fetched { number, file });

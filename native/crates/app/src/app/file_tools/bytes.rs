@@ -67,17 +67,20 @@ impl Main {
 
     /// Gets the file of `key`, of no more than `largest` bytes where that is said. One that was on
     /// its way as the connection broke is refused only after the next one is there, so it is asked
-    /// for once more then.
+    /// for once more then, if it is `wanted` still: its tab can be closed by now.
     pub(in crate::app) fn get_bytes(
         &mut self,
         key: &Key,
         largest: Option<usize>,
+        wanted: impl Fn(&Self) -> bool + 'static,
         then: impl FnOnce(&mut Self, Result<Arc<[u8]>, Unread>) + 'static,
     ) {
         let of = key.clone();
         self.get_bytes_once(key, largest, move |main, got| match got {
             Err(why) if why.lost().is_some_and(|lost| main.asks_anew(lost)) => {
-                main.get_bytes_once(&of, largest, then);
+                if wanted(main) {
+                    main.get_bytes_once(&of, largest, then);
+                }
             }
             got => then(main, got),
         });

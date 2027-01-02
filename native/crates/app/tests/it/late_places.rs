@@ -281,7 +281,16 @@ fn images_of_a_pull_request_say_why_and_one_press_gets_those_of_a_text() {
     let mut runtime = scene_in("late-pull-images", (1360.0, 2000.0), || scenes::NOW);
     settle(&mut runtime);
     // The two of the comment in one line, and the changed file in its own place.
-    assert!(with_words(&runtime, "Couldn't load 2 images: ").is_some());
+    let both = with_words(&runtime, "Couldn't load 2 images: ").and_then(|line| line.text);
+    let both = both.expect("one line for both");
+    // Two causes are two sentences.
+    for why in [
+        "HTTP 503 from pictures.invalid",
+        "Its host gives it only to who is signed in",
+    ] {
+        assert!(both.contains(why), "{both}");
+    }
+    assert!(!both.contains("invalid Its"), "{both}");
     assert!(with_words(&runtime, "Couldn't load the image “lamp.png”: ").is_some());
     let before = actions(&runtime).len();
     let button = labelled(&runtime, "Retry loading 2 images").expect("Retry");
@@ -360,6 +369,51 @@ fn the_keyboard_goes_past_a_button_that_loads_more() {
 }
 
 /// The client refuses what was on its way only after it told of the next connection.
+/// How often the address of the file `name` was asked for.
+fn asked_for(runtime: &Runtime<App>, name: &str) -> usize {
+    calls(runtime, "assets.createUrl", |of| {
+        let path = of["resource"]["path"].as_str().unwrap_or_default();
+        path.ends_with(name)
+    })
+}
+
+/// Opens a file; the line breaks while it is on its way, and comes back.
+fn opens_over_a_broken_line(path: &str, name: &str) -> Runtime<App> {
+    crate::still::forget();
+    let mut runtime = scene_in("light", (1360.0, 900.0), || scenes::NOW);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_surface(Surface::File(path.to_owned()));
+    });
+    settle(&mut runtime);
+    assert_eq!(asked_for(&runtime, name), 1, "{name}");
+    breaks(&mut runtime);
+    comes_back(&mut runtime);
+    runtime
+}
+
+/// The client gives up what was asked for over the line that broke.
+fn gives_up(runtime: &mut Runtime<App>, name: &str) {
+    let number = { actions(runtime).iter() }.find_map(|action| match action {
+        Action::Call { number, call } if call.method == "assets.createUrl" => {
+            let path = call.payload["resource"]["path"].as_str();
+            path.is_some_and(|path| path.ends_with(name))
+                .then_some(*number)
+        }
+        _ => None,
+    });
+    let number = number.expect("a request");
+    runtime.update(move |app, _| {
+        let answer = Err(Refusal {
+            tag: NOT_REACHED.to_owned(),
+            text: "The connection broke.".to_owned(),
+        });
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Answered { number, answer });
+    });
+    settle(runtime);
+}
+
 #[test]
 fn a_file_on_its_way_as_the_line_broke_is_asked_for_over_the_next_one() {
     for (path, name) in [
@@ -367,41 +421,27 @@ fn a_file_on_its_way_as_the_line_broke_is_asked_for_over_the_next_one() {
         ("art/lamp.png", "lamp.png"),
         ("docs/manual.pdf", "manual.pdf"),
     ] {
-        crate::still::forget();
-        let mut runtime = scene_in("light", (1360.0, 900.0), || scenes::NOW);
+        let mut runtime = opens_over_a_broken_line(path, name);
+        gives_up(&mut runtime, name);
+        assert_eq!(asked_for(&runtime, name), 2, "{name}");
+        assert!(with_words(&runtime, "Couldn't load").is_none(), "{name}");
+    }
+}
+
+#[test]
+fn a_file_whose_tab_was_closed_meanwhile_is_not_asked_for_again() {
+    for (path, name) in [
+        ("data/tides.db", "tides.db"),
+        ("data/harbour.zip", "harbour.zip"),
+        ("docs/harbour.docx", "harbour.docx"),
+    ] {
+        let mut runtime = opens_over_a_broken_line(path, name);
         runtime.update(|app, _| {
             let main = app.main_mut().expect("the main screen");
-            main.open_surface(Surface::File(path.to_owned()));
+            main.close_surface(&Surface::File(path.to_owned()).id());
         });
         settle(&mut runtime);
-        let asked = |runtime: &Runtime<App>| {
-            calls(runtime, "assets.createUrl", |of| {
-                let path = of["resource"]["path"].as_str().unwrap_or_default();
-                path.ends_with(name)
-            })
-        };
-        assert_eq!(asked(&runtime), 1, "{name}");
-        breaks(&mut runtime);
-        comes_back(&mut runtime);
-        let number = { actions(&runtime).iter() }.find_map(|action| match action {
-            Action::Call { number, call } if call.method == "assets.createUrl" => {
-                let path = call.payload["resource"]["path"].as_str();
-                path.is_some_and(|path| path.ends_with(name))
-                    .then_some(*number)
-            }
-            _ => None,
-        });
-        let number = number.expect("a request");
-        runtime.update(move |app, _| {
-            let answer = Err(Refusal {
-                tag: NOT_REACHED.to_owned(),
-                text: "The connection broke.".to_owned(),
-            });
-            let main = app.main_mut().expect("the main screen");
-            main.heard(Event::Answered { number, answer });
-        });
-        settle(&mut runtime);
-        assert_eq!(asked(&runtime), 2, "{name}");
-        assert!(with_words(&runtime, "Couldn't load").is_none(), "{name}");
+        gives_up(&mut runtime, name);
+        assert_eq!(asked_for(&runtime, name), 1, "{name}");
     }
 }

@@ -792,7 +792,8 @@ impl Main {
         let near = key.0.is_empty() || loopback(pull_sharing::address(self));
         let is_large = near || self.pdf.large.contains(key);
         let most = largest(is_large);
-        self.get_bytes(key, Some(most), move |main, bytes| {
+        let wanted = move |main: &Self| main.pane_of_pdf(number).is_some();
+        self.get_bytes(key, Some(most), wanted, move |main, bytes| {
             main.in_pdf(number, |main| {
                 let status = match bytes {
                     Ok(bytes) if bytes.is_empty() => Status::Refused(Refused::Damaged),
@@ -851,13 +852,17 @@ impl Main {
     /// Runs something in the pane that holds the document of this number, whichever pane is
     /// worked for. Nothing runs when the document was left.
     fn in_pdf(&mut self, number: u64, run: impl FnOnce(&mut Self)) {
+        if let Some(pane) = self.pane_of_pdf(number) {
+            self.in_pane(pane, run);
+        }
+    }
+
+    fn pane_of_pdf(&self, number: u64) -> Option<super::PaneId> {
         let holds = |main: &Self| {
             let held = main.doc.as_ref().is_some_and(|doc| doc.number == number);
             held.then(|| main.pane())
         };
-        if let Some(pane) = self.of_all_panes(holds).into_iter().flatten().next() {
-            self.in_pane(pane, run);
-        }
+        self.of_all_panes(holds).into_iter().flatten().next()
     }
 
     fn close_pdf(&mut self) {
