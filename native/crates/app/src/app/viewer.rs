@@ -340,12 +340,6 @@ pub(crate) fn attached_key(id: &str) -> String {
     format!("{ATTACHED}{id}")
 }
 
-/// The name under which a side chat's picture of a sent message is on the screen. The conversation
-/// has the same picture, and may have scrolled it away.
-pub(crate) fn beside_name(id: &str) -> String {
-    format!("\0sent beside:{id}")
-}
-
 pub(crate) fn is_attached(key: &str) -> bool {
     key.starts_with(ATTACHED)
 }
@@ -469,6 +463,27 @@ impl Seen {
     /// What came for it cannot be shown.
     pub(super) fn unreadable(&mut self, key: &str) {
         self.says(key, Unloaded::for_good(UNREADABLE));
+    }
+
+    /// The pane no longer shows the thread `beside`: what that names is asked for no more.
+    pub(super) fn leaves(&mut self, beside: &str) {
+        let Self {
+            wanted,
+            files,
+            answers,
+            lost,
+            ..
+        } = self;
+        wanted.retain(|key, (of, _)| {
+            let stays = of.as_deref() != Some(beside);
+            if !stays {
+                files.remove(key);
+                answers.remove(key);
+                lost.remove(key);
+            }
+            stays
+        });
+        self.version += 1;
     }
 
     fn says(&mut self, key: &str, why: Unloaded) {
@@ -1449,11 +1464,24 @@ impl Main {
         }
     }
 
+    /// The pictures of the pane, when there is news or the server is there `again`. A side chat has a
+    /// pane of its own, with its own pictures.
+    pub(super) fn tend_pictures(&mut self, again: bool) {
+        self.load_pictures();
+        let stale = self.reask_written(again);
+        if !again {
+            return;
+        }
+        self.pictures_reconnected(stale);
+        if (self.viewer.open.as_ref()).is_some_and(|open| open.pane == self.pane()) {
+            self.viewed_reconnected();
+        }
+    }
+
     /// The server is there again: what could not be got and may be now is asked for, and so are the
     /// `stale` ones of [`Main::reask_written`]. As when they were asked for first: what is in sight
     /// in its order, as far as the line has room, and the rest of the conversation once it comes
-    /// into sight. What stands beside the conversation, or in an opened step, waits for nothing, also
-    /// where it is a picture that the conversation has far away.
+    /// into sight. What stands beside the conversation, or in an opened step, waits for nothing.
     pub(super) fn pictures_reconnected(&mut self, stale: Vec<String>) {
         self.seen.once.clear();
         let failed = { self.seen.lost.iter() }
@@ -1478,24 +1506,13 @@ impl Main {
             }
         }
         for key in far {
-            if !again.remove(&key) {
-                continue;
-            }
-            if self.is_seen_beside(&key) {
-                self.retry_picture(&key);
-            } else {
+            if again.remove(&key) {
                 self.unask_picture(&key);
             }
         }
         for key in again {
             self.retry_picture(&key);
         }
-    }
-
-    /// Whether a side chat shows this picture of a sent message, which the conversation has too.
-    fn is_seen_beside(&self, key: &str) -> bool {
-        let id = key.strip_prefix(ATTACHED);
-        id.is_some_and(|id| self.seen.sees(&beside_name(id)))
     }
 
     /// Nobody has asked for the picture under `key`: it is got when it comes into sight, or when

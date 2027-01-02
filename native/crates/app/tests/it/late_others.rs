@@ -40,7 +40,7 @@ fn retry(image: &str) -> String {
 }
 
 /// How often the files with this end of their name, or the attachment of this id, were asked for.
-fn files(runtime: &Runtime<App>, name: &str) -> usize {
+pub(crate) fn files(runtime: &Runtime<App>, name: &str) -> usize {
     let asked = actions(runtime).iter().filter(|action| {
         let Action::Call { call, .. } = action else {
             return false;

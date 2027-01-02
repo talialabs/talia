@@ -16,7 +16,8 @@ use talia_native_client::{Action, Beside, Event, NOT_REACHED, Refusal};
 
 use crate::conversation::{pictures_asked, sent_in, twelve_pictures};
 use crate::forks::side_faults::{hear, open_aside};
-use crate::late_others::{breaks, comes_back, refused as all_refused};
+use crate::late_others::{breaks, comes_back, files, refused as all_refused};
+use crate::side_navigate::push;
 use crate::window::{actions, main_of};
 use crate::{goes_on, later, scene_in, settle};
 
@@ -414,6 +415,36 @@ fn a_picture_that_a_side_chat_shows_is_asked_for_by_the_next_connection() {
         assert_eq!(of_four(&runtime).len(), before);
         comes_back(&mut runtime);
         assert_eq!(of_four(&runtime).len(), before + 4, "{scrolled}");
+    }
+}
+
+/// A side chat in the panel, in a tab and in the panel again: each time another pane has it, with
+/// its own pictures, and those that failed there come with the next connection.
+#[test]
+fn what_failed_in_a_side_chat_is_asked_for_where_it_went() {
+    let mut runtime = four_far_above();
+    open_aside(&mut runtime);
+    let sent = json!({"id": "four", "type": "user_message", "runId": "run", "nodeId": "node",
+        "ordinal": 1, "status": "completed", "messageId": "four", "text": "Look.",
+        "attachments": four_pictures()});
+    let answer = json!({"id": "named", "type": "assistant_message", "runId": "run",
+        "nodeId": "node", "ordinal": 2, "status": "completed", "messageId": "named",
+        "text": "![The chart](/srv/pics/aside.png)", "streaming": false});
+    hear(&mut runtime, &[sent, answer], &json!([]));
+    for way in [None, Some("to-tab"), Some("to-panel")] {
+        if let Some(way) = way {
+            push(&mut runtime, way);
+            settle(&mut runtime);
+        }
+        let asked = |runtime: &Runtime<App>| (of_four(runtime).len(), files(runtime, "aside.png"));
+        let (sent, named) = asked(&runtime);
+        assert!(sent >= 4 && named >= 1, "{way:?}: {sent} {named}");
+        all_refused(&mut runtime, "", "The disk does not answer.");
+        assert_eq!(asked(&runtime), (sent, named), "{way:?}: not by itself");
+        breaks(&mut runtime);
+        assert_eq!(asked(&runtime), (sent, named), "{way:?}: no connection");
+        comes_back(&mut runtime);
+        assert_eq!(asked(&runtime), (sent + 4, named + 1), "{way:?}");
     }
 }
 

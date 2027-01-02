@@ -93,10 +93,7 @@ pub(crate) fn in_sight_of(
 /// The pictures of a sent message, or one that is shown apart from it: got once `shown` is
 /// seen. `beside` names the side chat or subagent that shows it, none in the conversation.
 pub(crate) fn sent_in_sight(main: &Main, shown: El, beside: Option<&str>, ids: Vec<String>) -> El {
-    let mut names: Vec<_> = ids.iter().map(|id| viewer::attached_key(id)).collect();
-    if beside.is_some() {
-        names.extend(ids.iter().map(|id| viewer::beside_name(id)));
-    }
+    let names: Vec<_> = ids.iter().map(|id| viewer::attached_key(id)).collect();
     // The margin is measured in the conversation's list only.
     let shown = match beside {
         None => viewer::sent_when_near(main, shown, &ids),

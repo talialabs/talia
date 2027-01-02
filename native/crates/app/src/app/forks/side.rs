@@ -935,7 +935,11 @@ impl Main {
             if !self.forks.side.following.contains_key(thread) {
                 self.follow_side(thread.clone());
             }
-            self.in_pane(*pane, |main| main.side_rows(thread));
+            self.in_pane(*pane, |main| {
+                main.side_rows(thread);
+                // Another pane has it once it went to a tab, and none of its pictures.
+                main.load_pictures();
+            });
         }
         // A hit may be in a fold, which opens and comes by here again.
         for (pane, thread) in &shown {
@@ -1078,7 +1082,10 @@ impl Main {
             }
         }
         self.refold_side();
-        self.reask_written(false);
+        // The pane that shows it knows which files it names.
+        self.every_pane(|main| {
+            main.reask_written(false);
+        });
         self.load_pictures();
         // What waits in the side chat ends a full screen.
         self.sync_full();

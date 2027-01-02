@@ -7764,7 +7764,7 @@ Side chats and the panes of subagents and linked threads fold as the setting say
   view it is on the picture, on "Try again" or on "Close", and of a diff on the button of its own card.
 - A new connection asks for images as a thread that opens does (`Main::pictures_reconnected`): in sight first, no more at a time than the
   line has room for, and those far away when they come into sight. What stands beside the thread or in an opened step is asked for at once,
-  also a side chat's picture that the thread has far away (`viewer::beside_name`).
+  also a side chat's: it has a pane of its own, with its own pictures (`Main::tend_pictures`).
 - A linked thread says "earlier turns", as its button does. The
   button of a diff is named by its file, as an approval can have several.
 - The task list's row names the step under way, or the next one: "Tasks 1/3 · Fill the oil".
