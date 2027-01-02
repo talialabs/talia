@@ -44,7 +44,7 @@ export const REAL = {
   titleModel: "claude-haiku-4-5",
 };
 
-const HELLO = "This is the second paragraph.";
+const HELLO = "This is the second line.";
 
 /** What is in the conversation; the last one, as the message before may say the same. */
 const said = (page, text) => page.getByRole("region", { name: "Conversation" }).getByText(text).last();

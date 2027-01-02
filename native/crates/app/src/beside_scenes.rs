@@ -33,6 +33,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
                 to_tabs(main);
             }
         });
+        // That scene has put "Reef" aside, whose threads are in the list: it is saved here too.
+        app.machines.known.push(known("env-reef", "Reef"));
     }),
     ("two-servers-turns", |app| {
         both(app, |app| scenes::long(app, 40), |_| ());

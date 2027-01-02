@@ -311,6 +311,40 @@ fn lands(runtime: &mut Runtime<App>, way: &str) {
     }
 }
 
+/// The details lie under the usage as under the settings: the conversation does not get their room
+/// meanwhile, and does not slide back beside them.
+#[test]
+fn what_the_usage_covered_stands_at_once_when_it_closes() {
+    for (shown, size) in [
+        ("light", (1440.0, 900.0)),
+        ("dark", (1100.0, 800.0)),
+        ("light", (400.0, 800.0)),
+    ] {
+        let mut runtime = crate::scene_in(shown, size, || scenes::NOW);
+        let before = places(&runtime);
+        for cross in [true, false] {
+            let way = format!("{shown} {size:?} {cross}");
+            let open = |app: &mut App, tx: &mut rune::Tx| {
+                let main = app.main_mut().expect("the main screen");
+                assert!(main.run_command("usage.open", 0, tx));
+            };
+            runtime.update(open);
+            settle(&mut runtime);
+            assert!(main_of(&runtime).covers_panes(), "{way}");
+            // Its key does nothing that nobody sees.
+            assert!(!main_mut(&mut runtime).toggle_card(), "{way}");
+            if cross {
+                runtime.click("close-usage");
+            } else {
+                runtime.key(KeyEvent::from(Key::Escape));
+            }
+            lands(&mut runtime, &way);
+            assert!(!main_of(&runtime).covers_panes(), "{way}");
+            same_parts(&before, &places(&runtime), &way);
+        }
+    }
+}
+
 /// By a key, by a button and by what an answer leads to, in a wide window and in a narrow one.
 #[test]
 fn a_side_panel_opens_and_closes_at_once() {

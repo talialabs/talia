@@ -39,7 +39,11 @@
 //   PARITY SUGGEST <text>  after the turn, predict that <text> is said next,
 //                  if it was started to predict
 //   /compact       compact the conversation, as Claude Code's own command does
-//   anything else  answer in two paragraphs
+//   PARITY PARAGRAPHS  answer in two paragraphs, the second a while after the
+//                  first, so that a server stores the first by itself
+//   anything else  answer in two lines. No paragraph of it ends while it is
+//                  streamed: a server would show that one at once, and store it
+//                  only if the whole answer is not there yet, which is chance
 //
 // A message that tells of a delegated task's result is answered with the result.
 //
@@ -334,9 +338,10 @@ async function say(block, deltas, stopReason, apart = false, pace = 0) {
   });
   stream({ type: "content_block_start", index: 0, content_block: empty });
   await gap();
-  for (const delta of deltas) {
+  for (const [at, delta] of deltas.entries()) {
+    // Not after the last: a server shows a held rest by itself when nothing comes for 800 ms.
+    if (pace && at > 0) await delay(pace);
     stream({ type: "content_block_delta", index: 0, delta });
-    if (pace) await delay(pace);
   }
   await gap();
   assistant(id, [block]);
@@ -561,7 +566,7 @@ async function turn(prompt) {
   const delegated = /PARITY (DELEGATE|BRANCH) ([\s\S]*)/.exec(said);
   const call = /PARITY CALL (\w+) ([\s\S]*)/.exec(said);
   const words = /PARITY SAY ([\s\S]*)/.exec(said)?.[1];
-  const word = /PARITY (ASK|SERVE|HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT|SERVERS|WORKFLOW|AGENT|BACKGROUND|MONITOR|WAKEUP|CRON|ELICIT|APP|STREAM)\b/.exec(said)?.[1];
+  const word = /PARITY (ASK|SERVE|HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT|SERVERS|WORKFLOW|AGENT|BACKGROUND|MONITOR|WAKEUP|CRON|ELICIT|APP|STREAM|PARAGRAPHS)\b/.exec(said)?.[1];
   if (prompt.trim() === "/compact") {
     await compact("manual");
     const message = { role: "user", content: "<local-command-stdout>Compacted </local-command-stdout>" };
@@ -723,9 +728,13 @@ async function turn(prompt) {
   } else if (words) {
     await text(words);
     await finish(words);
+  } else if (word === "PARAGRAPHS") {
+    const parts = ["This is the first paragraph.\n\n", "This is the second paragraph."];
+    await say({ type: "text", text: parts.join("") }, parts.map((part) => ({ type: "text_delta", text: part })), "end_turn", false, 500);
+    await finish(parts.join(""));
   } else {
-    await text("Hello from the parity CLI.\n\n", "This is the second paragraph.");
-    await finish("Hello from the parity CLI.\n\nThis is the second paragraph.");
+    await text("Hello from the parity CLI.\n", "This is the second line.");
+    await finish("Hello from the parity CLI.\nThis is the second line.");
   }
 }
 

@@ -2579,6 +2579,9 @@ counted from its lines, not measured (scene `usage-pointed`).
   and "Refreshing…" stands beside "Spend", where it moves nothing; after a failed read they stay, faded, with the
   reason above them, but not when the session may not read them. Unlike the web app the page does not say
   `maxStaleMs`: it would show a minute's old figures without a mark.
+- Under it the details card and the buttons of the corner stay drawn, as under the settings
+  (`Main::pane_page`, not `Main::page`). Without the card the conversation was wide there, and slid back for a
+  third of a second when the usage closed.
 - It stands in the place of the panes as the settings do (`usage_view::view`, `Main::panes_covered` is true for both),
   and only one of the two is open: opening one leaves the other. Escape, Back, the cross and the key that opened it leave
   it, and so does what is opened from the list of the threads (`App::leave_settings_for`). The keyboard goes to the page
@@ -3867,7 +3870,8 @@ thread and the width of the list stay.
   Until then the effort cannot be changed, and the card's limits are grey with
   the time they were read, of another day only the day. The limits of an account that goes through a hub or
   has quotas of another source are not kept: more is shown of them than what the
-  account says of itself.
+  account says of itself. Of an account without limits only the kind of reason is kept, so that the row
+  "Limits: Unavailable" does not push the card down later; the provider's words may have an address in them.
 - What this device keeps of an SSH server goes by the address in the saved list
   (`pull_sharing::address`), never by `Main::origin`: that is a door on this
   computer with another port at each start.
@@ -7609,6 +7613,8 @@ at its end while a pill stands there.
   itself), the turn at work, what an earlier turn left running, and for 12 seconds after a turn seen
   here what that turn changed. Nothing without a connection. A step is named only once it has gone on
   for 1.5 s; "Waiting on 2 subagents" where nothing else moves.
+- After those 12 seconds the pill goes by itself, and its room stays until the next turn
+  (`Main::was_told_of_turn`): without it the whole conversation went down by 36 points with nobody at it.
 - Open it has the background's lines with Details and Stop, the task list, the step, the commands, the
   changed files and up to four subagents with their state and time. A press beside it closes it.
 - Which task list (`client/thread/task_line.rs`, answers in `tests/upstream/composer_tasks.mjs`) is the
