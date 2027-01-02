@@ -1582,15 +1582,18 @@ fn for_the_account(app: &mut App, dark: bool, why: &HttpError) {
 
 /// A real server, for the comparison with the web app (`native/looks`): the session of this home
 /// folder, the thread `TALIA_LOOKS_THREAD` open, and the time stopped at `TALIA_LOOKS_NOW`
-/// (milliseconds). Without that time it does nothing, so that drawing every scene never connects
-/// to anyone's server.
+/// (milliseconds), from where it goes on with `TALIA_LOOKS_GOES_ON`. Without that time it does
+/// nothing, so that drawing every scene never connects to anyone's server.
 #[cfg(feature = "tooling")]
 fn live(app: &mut App) {
     let set = |name| std::env::var(name).ok();
     let Some(now) = set("TALIA_LOOKS_NOW").and_then(|now| now.parse().ok()) else {
         return;
     };
-    app.stop_time(now);
+    match set("TALIA_LOOKS_GOES_ON") {
+        Some(_) => app.time_from(now),
+        None => app.stop_time(now),
+    }
     // A picture starts no server.
     app.here.config = None;
     app.resume();

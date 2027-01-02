@@ -1255,6 +1255,20 @@ impl App {
         self.now = (self.clock)();
     }
 
+    /// Has the clock go on from `now`, for what changes by the time alone.
+    #[cfg(feature = "tooling")]
+    pub(crate) fn time_from(&mut self, now: Millis) {
+        static FROM: std::sync::OnceLock<(Millis, std::time::Instant)> = std::sync::OnceLock::new();
+        let _ = FROM.set((now, std::time::Instant::now()));
+        self.clock = || {
+            let Some((from, began)) = FROM.get() else {
+                return 0;
+            };
+            from + Millis::try_from(began.elapsed().as_millis()).unwrap_or(0)
+        };
+        self.now = (self.clock)();
+    }
+
     /// After the first frame: goes on with the session of the last time.
     pub fn resume(&mut self) {
         sweep_copies(&self.store);
