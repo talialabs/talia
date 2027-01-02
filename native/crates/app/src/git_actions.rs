@@ -807,8 +807,8 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
             .cross("commit-close", &icons::CLOSE)
             // What was typed or chosen is not lost by a press beside it.
             .closes_outside(nothing_done)
-            .build(look.paint())
-            .on_key(commits_by_key),
+            .on_key(commits_by_key)
+            .build(look.paint()),
     );
     if open {
         layers.extend(branches(look, dialog.new_branch, &branch, default));

@@ -1131,8 +1131,11 @@ fn the_prices_of_models_can_be_reached_in_a_narrow_window() {
     let inside = |at: [f32; 4]| at[0] >= table[0] && at[0] + at[2] <= table[0] + table[2] + 0.5;
     assert!(!inside(add(&narrow)), "nothing is out of sight");
     assert!(bar(&narrow), "nothing says that there is more");
-    narrow.update(|_, tx| tx.focus("prices-add", true));
-    settle(&mut narrow);
+    // It has the keyboard as the dialog opens: away from it, and back.
+    for key in ["price-model:claude-sonnet-5-5-act", "prices-add"] {
+        narrow.update(move |_, tx| tx.focus(key, true));
+        settle(&mut narrow);
+    }
     assert!(inside(add(&narrow)), "{:?} in {table:?}", add(&narrow));
 
     crate::still::forget();

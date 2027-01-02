@@ -366,8 +366,9 @@ fn the_key_of_a_commit_is_heard_from_every_button_of_the_dialog() {
         settle(&mut runtime);
         let mac = cfg!(target_os = "macos");
         let mods = rune::Mods {
-            cmd: mac,
+            cmd: true,
             ctrl: !mac,
+            logo: mac,
             ..rune::Mods::default()
         };
         runtime.key(rune::KeyEvent {
