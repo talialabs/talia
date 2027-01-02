@@ -273,7 +273,7 @@ impl Main {
             let words = match (paused, compacting) {
                 (true, _) => "Waiting for you".to_owned(),
                 (_, true) => "Compacting context".to_owned(),
-                _ => self.work_words(now),
+                _ => self.work_words(self.counted_at(now)),
             };
             return Some(Face {
                 about: About::Work,
@@ -698,7 +698,7 @@ impl Main {
         let held = { self.pill.typed.filter(|_| self.pill.held) }.map(|at| at + TYPED_FOR);
         let old = self.just_ended(now).and_then(|(_, until)| until);
         let counts = self.pill_face(now).is_some_and(|face| face.since.is_some());
-        let second = counts.then(|| now - now % 1_000 + 1_000);
+        let second = (counts && self.is_connected()).then(|| now - now % 1_000 + 1_000);
         { named.into_iter().chain(old) }
             .chain(second)
             .chain(held)

@@ -5,17 +5,19 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use rune::{ElementInfo, Runtime};
+use rune::{ElementInfo, PhysicalKeyCode, Runtime};
 use serde_json::json;
 use talia_native::app::pill::About;
 use talia_native::app::pill_notices::Over;
 use talia_native::app::{App, Main};
+use talia_native_client::Action;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::thread::{Item, Kind, ThreadView};
 
-use crate::forks::side_faults::{ASIDE, open_aside};
+use crate::answer_keys::stroke;
+use crate::forks::side_faults::{ASIDE, item, open_aside};
 use crate::send_flow::{aside_says, keyed, newest, time_goes_on, turn_runs, type_in};
-use crate::window::main_of;
+use crate::window::{actions, main_of};
 use crate::{FRAME, SIZE, goes_on, later, scene_in, settle};
 
 const NARROW: (f32, f32) = (400.0, 860.0);
@@ -197,6 +199,7 @@ fn a_short_cut_is_not_seen() {
     };
     let before = stop(&runtime);
     assert!(works(&runtime) && before.is_some());
+    let mut stood = None;
     for is in [false, true] {
         line(&mut runtime, is);
         for at in 0..30 {
@@ -204,6 +207,13 @@ fn a_short_cut_is_not_seen() {
             runtime.frame(FRAME);
             assert!(works(&runtime), "{is}, frame {at}");
             assert_eq!(stop(&runtime), before, "{is}, frame {at}");
+            // Nobody knows that it works on meanwhile.
+            let told = main_of(&runtime).counted_at(goes_on());
+            if is {
+                assert_eq!(told, goes_on(), "frame {at}");
+            } else {
+                assert_eq!(*stood.get_or_insert(told), told, "frame {at}");
+            }
         }
     }
     // For longer nobody knows whether it works.
@@ -213,6 +223,59 @@ fn a_short_cut_is_not_seen() {
     time_goes_on(&mut runtime);
     settle(&mut runtime);
     assert!(says_away(main_of(&runtime)) && main_of(&runtime).work_face(goes_on()).is_none());
+}
+
+/// Escape does what the button does: nothing while the line is cut, in the thread and in a side chat.
+#[test]
+fn no_key_stops_a_turn_without_the_line() {
+    let stops = |runtime: &Runtime<App>| {
+        let asks = |action: &&Action| match action {
+            Action::Call { call, .. } => call.payload["type"] == "thread.stop",
+            _ => false,
+        };
+        actions(runtime).iter().filter(asks).count()
+    };
+    for aside in [false, true] {
+        let mut runtime = scene_in("tools", SIZE, goes_on);
+        let (field, button) = match aside {
+            false => ("message".to_owned(), "stop"),
+            true => (format!("side-field-{ASIDE}"), "side-stop"),
+        };
+        if aside {
+            open_aside(&mut runtime);
+            aside_says(&mut runtime, 100, &[], &json!([]));
+            settle(&mut runtime);
+        }
+        runtime.click(&field);
+        type_in(&mut runtime, "And the door?");
+        settle(&mut runtime);
+        runtime.key(rune::KeyEvent::from(rune::Key::Enter));
+        settle(&mut runtime);
+        if aside {
+            let theirs = json!({"messageId": "theirs", "createdBy": "user", "runId": "run",
+                "inputIntent": "turn_start", "text": "Count the gulls", "attachments": [],
+                "status": "completed"});
+            let runs = json!([{"id": "run", "status": "running",
+                "startedAt": "2026-12-21T11:58:00.000Z"}]);
+            let theirs = item("theirs", "user_message", theirs);
+            aside_says(&mut runtime, 101, &[theirs], &runs);
+        } else {
+            let message = newest(&runtime);
+            turn_runs(&mut runtime, &message);
+        }
+        settle(&mut runtime);
+        for (is, expected) in [(false, 0), (true, 1)] {
+            line(&mut runtime, is);
+            settle(&mut runtime);
+            assert_eq!(
+                keyed(&runtime.elements(), button).len(),
+                1,
+                "{button}, {is}"
+            );
+            stroke(&mut runtime, PhysicalKeyCode::Escape, false);
+            assert_eq!(stops(&runtime), expected, "{button}, {is}");
+        }
+    }
 }
 
 /// A side chat has no pill: its line stays, and only its time goes.

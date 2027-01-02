@@ -894,7 +894,7 @@ fn action(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
     let queues = main.follow_up_queues_of(side, main.command_held);
     let blocked = main.keys_block_at(&Place::side(thread));
     let connected = matches!(main.view.connection, Connection::Connected { .. });
-    let can = stops || open && written && connected && blocked.is_none();
+    let can = connected && (stops || open && written && blocked.is_none());
     let (key, name, sign) = if stops {
         ("side-stop", stop_words(main, thread), &icons::STOP)
     } else if editing {
@@ -920,6 +920,7 @@ fn action(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
     let button = round(key, name, sign, (fill, ink)).aria_disabled(!can);
     let button = match blocked.filter(|_| !stops) {
         Some(why) => button.help(why),
+        None if stops && !connected => button.help(composer::RECONNECTING),
         None if follows => button.help(composer::follows_help(main, side)),
         None => button,
     };
@@ -949,8 +950,13 @@ fn stop_words(main: &Main, thread: &str) -> &'static str {
 
 /// Stops the turn that waits for an answer. It is quieter than what sends that.
 fn stop(look: &Look, main: &Main, thread: &str) -> El {
-    let inks = (look.text.alpha(0.08), look.text);
+    let connected = matches!(main.view.connection, Connection::Connected { .. });
+    let ink = if connected { look.text } else { look.muted };
+    let inks = (look.text.alpha(0.08), ink);
     let button = round("side-stop", stop_words(main, thread), &icons::STOP, inks);
+    if !connected {
+        return button.aria_disabled(true).help(composer::RECONNECTING);
+    }
     let thread = thread.to_owned();
     button.on_press(crate::keys::meant(move |app, _| {
         if let Some(main) = app.main_mut() {

@@ -214,6 +214,14 @@ impl Main {
         }
     }
 
+    /// Up to when the time of what works is told. Without a connection nobody knows whether it still
+    /// works, and so it stands where it was when the line went.
+    #[must_use]
+    pub fn counted_at(&self, now: Millis) -> Millis {
+        let went = self.offline.away.filter(|_| !self.is_connected());
+        went.map_or(now, |went| went.min(now))
+    }
+
     /// For a scene: it is away since then.
     pub(crate) fn away_since(&mut self, since: Millis) {
         self.offline.away = Some(since);

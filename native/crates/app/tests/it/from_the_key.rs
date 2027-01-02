@@ -26,7 +26,7 @@ use crate::send_flow::{
 use crate::threads::wait_out_a_double_click;
 use crate::turns::reached;
 use crate::window::{actions, main_of};
-use crate::{FRAME, SIZE, goes_on, scene_in, settle};
+use crate::{FRAME, SIZE, goes_on, later, scene_in, settle};
 
 /// The pill has come by then, and its words can be read.
 const COMES: usize = 20;
@@ -372,19 +372,30 @@ fn a_message_that_went_into_the_turn_of_another_takes_its_time() {
     counts_on(&mut runtime, 10, began, "theirs");
 }
 
-/// Without a connection nobody knows whether it works. With one again it counts from the key.
+/// Without a connection nobody knows whether it works: for the moment in which that is not spoken
+/// of the pill stays and its time stands, and then it goes. With one again it counts from the key.
 #[test]
 fn it_counts_on_after_a_line_that_broke() {
     let (mut runtime, message) = sent_in("tools");
     let since = works_since(&runtime).expect("at work");
     counts_on(&mut runtime, 4, since, "before");
     connected(&mut runtime, false);
+    let told = |runtime: &Runtime<App>| main_of(runtime).counted_at(goes_on());
+    frame(&mut runtime);
+    let stood = told(&runtime);
+    for at in 0..10 {
+        frame(&mut runtime);
+        assert_eq!(works_since(&runtime), Some(since), "frame {at}");
+        assert_eq!(told(&runtime), stood, "frame {at}");
+    }
+    later(2.0);
     for _ in 0..10 {
         frame(&mut runtime);
         assert_eq!(works_since(&runtime), None);
     }
     connected(&mut runtime, true);
     counts_on(&mut runtime, 4, since, "back");
+    assert_eq!(told(&runtime), goes_on());
     turn_runs(&mut runtime, &message);
     counts_on(&mut runtime, 10, since, "runs");
 }

@@ -524,8 +524,10 @@ impl Main {
         running.next().map(|run| run.id.as_str())
     }
 
+    /// What the button does, Escape and the key of `thread.stop`. Not without a connection, as the
+    /// button says then.
     pub fn stop(&mut self, now: Millis) {
-        if self.turn_stopping(now) {
+        if !self.is_connected() || self.turn_stopping(now) {
             return;
         }
         let Some(thread) = self.thread_id().map(str::to_owned) else {

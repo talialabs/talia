@@ -271,7 +271,7 @@ fn closed(look: &Look, main: &Main, face: &Face, open: bool, now: Millis) -> El 
         _ if face.rests => None,
         _ => Some(look.resting_spinner(15.0, look.muted)),
     };
-    let time = face.since.map(|since| elapsed_seconds(now - since));
+    let time = { face.since }.map(|since| elapsed_seconds(main.counted_at(now) - since));
     let told = (about == About::Work && main.fresh_armed()).then_some("Starts fresh next");
     let changed = { main.changed_now() }.filter(|_| about == About::Changed);
     // What the user has to do and what else runs stand in full in the opened pill.
@@ -402,7 +402,7 @@ fn notice(
     let about = face.about;
     let time = face
         .since
-        .map(|since| counted(look, elapsed_seconds(now - since)));
+        .map(|since| counted(look, elapsed_seconds(main.counted_at(now) - since)));
     let label = if open { "Hide details" } else { "Show details" };
     let turn = turns.then(|| {
         presses(el().key("pill-line"))
@@ -584,9 +584,10 @@ fn more(
         _ if commands || own.is_some() => WIDE,
         _ => NARROW,
     };
-    let rows = turn_rows(look, main, now, None, behind);
+    let counted_at = main.counted_at(now);
+    let rows = turn_rows(look, main, counted_at, None, behind);
     let background = own.map(|own| {
-        let line = background_view::line(look, main, now, &own);
+        let line = background_view::line(look, main, counted_at, &own);
         ("background".to_owned(), line)
     });
     let sections = [
