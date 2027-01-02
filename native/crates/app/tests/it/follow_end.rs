@@ -534,7 +534,7 @@ fn a_side_chat_glides_too() {
         .collect();
     said.push(answer("mark", MARK));
     aside_says(&mut runtime, 100, &said, &runs);
-    settle(&mut runtime);
+    watch(&mut runtime, DONE);
     let before = top(&runtime, MARK);
     said.push(answer("next", WORDS));
     aside_says(&mut runtime, 101, &said, &runs);
