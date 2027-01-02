@@ -36,7 +36,9 @@ pub fn header(app: &App, main: &Main, dark: bool, thread: &str) -> El {
     };
     let (state, took) = told.map_or((None, None), |(item, told)| {
         let live = told.state.is_live();
-        let until = if live { Some(app.now) } else { item.completed };
+        // Without a connection nobody knows whether it still runs.
+        let now = main.counted_at(app.now);
+        let until = if live { Some(now) } else { item.completed };
         let took = item.started.zip(until);
         let took = took.map(|(from, to)| elapsed(to - from));
         (Some(told.state.label().to_owned()), took)
@@ -88,6 +90,7 @@ pub fn header(app: &App, main: &Main, dark: bool, thread: &str) -> El {
                 .min_w(0.0)
                 .truncate(),
         )
+        .children(super::reconnecting(look, main))
         .children(state.map(small))
         .children(took.map(small))
         .children(stop)

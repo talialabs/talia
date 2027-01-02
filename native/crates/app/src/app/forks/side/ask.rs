@@ -382,10 +382,16 @@ impl Main {
     /// A choice of the question. One of one choice goes on by itself, at `now` and a little, so
     /// that a second click does not choose from the question after it.
     pub fn side_pick(&mut self, thread: &str, value: &str, now: Millis) {
-        let Some((_, ask, question, mut answer)) = self.side_asked(thread) else {
+        let Some((asked, ask, question, mut answer)) = self.side_asked(thread) else {
             return;
         };
         if ask.responding || self.side_deleting(thread) {
+            return;
+        }
+        if Self::pick_sends(question, ask.index, asked.questions.len())
+            && self.no_answer_now().is_some()
+        {
+            self.say_no_answer();
             return;
         }
         let typed = std::mem::take(&mut answer.custom).trim().to_owned();
@@ -438,6 +444,10 @@ impl Main {
         let (id, request) = (question.id.clone(), asked.request.clone());
         let next = ask.index + 1;
         let last = next >= asked.questions.len();
+        if last && self.no_answer_now().is_some() {
+            self.say_no_answer();
+            return;
+        }
         let mut given = ask.answers.clone();
         let of_one = (!last).then(|| id.clone());
         given.insert(id, answer);
@@ -525,7 +535,7 @@ impl Main {
 
     /// Takes the question away without an answer.
     pub fn side_dismiss(&mut self, thread: &str) {
-        if self.side_deleting(thread) {
+        if self.side_deleting(thread) || self.no_answer_now().is_some() {
             return;
         }
         let typed = (self.side_chat(thread)).map_or_else(String::new, |chat| written(&chat.field));

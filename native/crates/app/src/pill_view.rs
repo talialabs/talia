@@ -55,6 +55,18 @@ const BEHIND: f32 = 35.0;
 /// It is never lower than this, whatever the pane's height.
 const LEAST: f32 = 96.0;
 
+/// The notice of a lost connection comes over what is asked where there is so much room for it. It
+/// scrolls in what there is, so its own size never moves it from there.
+const AWAY: f32 = 100.0;
+
+/// Over the heading of a new thread it has this much room: its line with three buttons is 94 high in
+/// a narrow pane. Where there is less it stands over the field and the page makes room.
+const OVER_HEADING: f32 = 120.0;
+/// So much of what is opened can be seen over that heading at least.
+const LITTLE: f32 = 24.0;
+/// How far it stands over that heading.
+const OFF_HEADING: f32 = 10.0;
+
 /// A name longer than this is cut.
 const LONGEST: f32 = 280.0;
 
@@ -114,7 +126,12 @@ pub(crate) fn view(app: &App, cx: &Frame, main: &Main, dark: bool) -> El {
                 (About::Notice(_), Some(said)) => {
                     notice(look, main, said, face, open, turns, app.now)
                 }
-                _ => closed(look, main, face, open, app.now),
+                _ => {
+                    let unseen = open && asks(face.about) && !away_over(main, sizes);
+                    let away = main.connection_banner().filter(|_| unseen);
+                    let away = away.map(|said| said.title);
+                    closed(look, main, face, open, away, app.now)
+                }
             });
         (named, content)
     });
@@ -241,10 +258,19 @@ pub(crate) fn room(look: &Look, main: &Main) -> f32 {
     }
 }
 
-/// Its one line, which opens and closes it.
-fn closed(look: &Look, main: &Main, face: &Face, open: bool, now: Millis) -> El {
+/// Its one line, which opens and closes it. `away`: there is no connection, and no room to say so
+/// above. Its sign says it then, as anything beside the words would move them.
+fn closed(
+    look: &Look,
+    main: &Main,
+    face: &Face,
+    open: bool,
+    away: Option<String>,
+    now: Millis,
+) -> El {
     let about = face.about;
     let sign = match about {
+        _ if away.is_some() => Some(icon(&icons::CLOUD, 14.0).color(look.waiting)),
         About::Approval => Some(icon(&icons::GUARDED, 14.0).color(look.waiting)),
         About::Asked => Some(icon(&icons::QUESTION, 14.0).color(look.working)),
         About::Card => Some(
@@ -309,6 +335,10 @@ fn closed(look: &Look, main: &Main, face: &Face, open: bool, now: Millis) -> El 
                 }
             }),
     };
+    let line = match away {
+        Some(away) => line.help(away),
+        None => line,
+    };
     let line = line
         .key("pill-line")
         .h(HIGH)
@@ -349,6 +379,17 @@ fn closed(look: &Look, main: &Main, face: &Face, open: bool, now: Millis) -> El 
 const TO_END: f32 = 26.0;
 const BESIDE: f32 = 3.0;
 
+/// The key of its line, which wraps in a narrow pane.
+fn line_key(main: &Main) -> String {
+    format!("{}-foot-line", main.pill_key())
+}
+
+/// The room that line takes with what is around it, as it was laid out last.
+fn line_room(main: &Main) -> f32 {
+    let line = rune::memo::layout_size(&line_key(main));
+    ROOM - HIGH + line.map_or(HIGH, |[_, high]| high.max(HIGH))
+}
+
 /// The line, and beside it the way to the end for one who has scrolled up; an approval there says
 /// so itself.
 fn foot(look: &Look, main: &Main, line: El) -> El {
@@ -382,6 +423,7 @@ fn foot(look: &Look, main: &Main, line: El) -> El {
         // as high as one line.
         .child(
             col()
+                .key(line_key(main))
                 .min_w(0.0)
                 .max_w((room(look, main) - taken).max(1.0))
                 .child(line),
@@ -488,14 +530,13 @@ fn more(
         .filter(|over| face.about != About::Notice(*over))
         .filter_map(|over| Some((over, notices_over_view::said(app, look, main, over)?)))
         .map(|(over, said)| (over, said.below(look)));
-    // What is asked stays where it is when the connection goes: the notice of that comes over it. In
-    // a low pane it would push it out of sight, and comes under it as the others do.
-    let asked = matches!(face.about, About::Approval | About::Asked | About::Card);
-    let fits = sizes.all.is_none_or(|all| all <= highest(main));
+    // What is asked stays where it is when the connection goes: the notice of that comes over it, or
+    // in a low pane to the end of what scrolls.
     let (away, others): (Vec<_>, Vec<_>) =
-        others.partition(|(over, _)| *over == Over::Away && asked && fits);
+        others.partition(|(over, _)| *over == Over::Away && asks(face.about));
     let bare = |parts: Vec<(Over, El)>| parts.into_iter().map(|(_, part)| part);
     let (away, others) = (named("away", bare(away)), named("other", bare(others)));
+    let (away, sizes) = (away.into_iter().next(), (away_over(main, sizes), sizes));
     let whole = whole.map(|whole| ("whole".to_owned(), whole));
     if face.about == About::Approval {
         let approval = approval::in_pill(look, main);
@@ -503,9 +544,8 @@ fn more(
             look,
             main,
             WIDEST.min(room),
-            { away.into_iter() }
-                .chain(named("approval", approval))
-                .chain(others),
+            (away, sizes),
+            named("approval", approval).into_iter().chain(others),
         );
     }
     if face.about == About::Asked {
@@ -518,9 +558,8 @@ fn more(
             look,
             main,
             wide.min(room),
-            { away.into_iter() }
-                .chain(named("question", question))
-                .chain(others),
+            (away, sizes),
+            named("question", question).into_iter().chain(others),
         );
     }
     if face.about == About::Card {
@@ -542,8 +581,8 @@ fn more(
                 .child(card.key("card"));
             (format!("card:{item}"), card)
         });
-        let sections = away.into_iter().chain(card).chain(others);
-        return opened(look, main, WIDEST.min(room), sections);
+        let sections = card.into_iter().chain(others);
+        return opened(look, main, WIDEST.min(room), (away, sizes), sections);
     }
     if face.about == About::ForUser {
         let (user, own) = main.background_lines();
@@ -559,7 +598,7 @@ fn more(
         });
         let behind = others.into_iter().chain(work).collect();
         let to_do = action_view::in_pill(look, main);
-        return standing(look, main, WIDEST.min(room), to_do, behind, sizes);
+        return standing(look, main, WIDEST.min(room), to_do, (away, behind), sizes);
     }
     // What the user left for later, behind the news.
     let later = main.to_do_in_pill().map(|(request, need)| {
@@ -586,7 +625,7 @@ fn more(
     let behind = work.filter(|_| alone || matches!(face.about, About::Notice(_)));
     if matches!(face.about, About::Notice(_)) && behind.is_none() {
         let sections = whole.into_iter().chain(others).chain(later);
-        return opened(look, main, WIDEST.min(room), sections);
+        return opened(look, main, WIDEST.min(room), (None, sizes), sections);
     }
     let (_, own) = main.background_lines();
     let commands = main.doing().is_some_and(|doing| !doing.commands.is_empty());
@@ -610,7 +649,7 @@ fn more(
         .chain(later)
         .chain(background)
         .chain(sections.into_iter().flatten());
-    opened(look, main, wide.min(room), sections)
+    opened(look, main, wide.min(room), (None, sizes), sections)
 }
 
 /// What the turn does, a row for each thing. `listed`: the work whose list stands over these rows,
@@ -699,13 +738,59 @@ fn line(look: &Look) -> El {
     el().h(1.0).mx(10.0).fill(look.text.alpha(0.09))
 }
 
-/// What is above the line, each part with a line under it.
-fn opened(look: &Look, main: &Main, wide: f32, sections: impl Iterator<Item = Part>) -> El {
+/// Something is asked of the user, whose buttons stay under the hand.
+fn asks(about: About) -> bool {
+    matches!(
+        about,
+        About::Approval | About::Asked | About::Card | About::ForUser
+    )
+}
+
+/// How high what is asked is as it was laid out last, without the notice of a lost connection.
+fn asked_high(main: &Main, sizes: Sizes) -> Option<f32> {
+    let all = sizes.all?;
+    Some(match main.to_do_in_pill() {
+        Some(_) => all + sizes.foot + sizes.behind,
+        None => all,
+    })
+}
+
+/// Whether the notice of a lost connection has room over what is asked.
+fn away_over(main: &Main, sizes: Sizes) -> bool {
+    asked_high(main, sizes).is_none_or(|high| highest(main) - high >= AWAY)
+}
+
+/// That notice over what is asked, in the room there is.
+fn over_asked(look: &Look, main: &Main, (name, away): Part, sizes: Sizes) -> El {
+    let taken = asked_high(main, sizes).unwrap_or(0.0);
+    scrolls("pill-away", (highest(main) - taken).max(AWAY))
+        .child(col().key(name).shrink_by(0.0).child(away).child(line(look)))
+}
+
+/// What is above the line, each part with a line under it. `away`: the notice of a lost connection,
+/// and whether it has room over them. Without that it is found at their end, and what scrolls gets
+/// no higher for it.
+fn opened(
+    look: &Look,
+    main: &Main,
+    wide: f32,
+    (away, (over, sizes)): (Option<Part>, (bool, Sizes)),
+    sections: impl Iterator<Item = Part>,
+) -> El {
     let part = |(name, section): Part| col().key(name).child(section).child(line(look));
     let [all, ..] = parts(main);
-    let rest = scrolls("pill-more", highest(main))
-        .child(col().key(all).shrink_by(0.0).children(sections.map(part)));
-    col().w(wide).child(rest)
+    let (above, under) = if over { (away, None) } else { (None, away) };
+    let high = match (&under, sizes.all) {
+        (Some(_), Some(all)) => highest(main).min(all),
+        _ => highest(main),
+    };
+    let rest = scrolls("pill-more", high)
+        .child(col().key(all).shrink_by(0.0).children(sections.map(part)))
+        .children(under.map(part).map(|under| under.shrink_by(0.0)));
+    col()
+        .w(wide)
+        .children(above.map(|away| over_asked(look, main, away, sizes)))
+        .child(rest)
 }
 
 fn scrolls(key: impl Into<String>, high: f32) -> El {
@@ -715,15 +800,16 @@ fn scrolls(key: impl Into<String>, high: f32) -> El {
 }
 
 /// The same for what the user has to do: its words, and under them what is pressed and written,
-/// which stays where it is while the words scroll in a low window. `behind` steps back under both.
+/// which stays where it is while the words scroll in a low window. `behind` steps back under both,
+/// and `away` is as in [`opened`].
 /// The parts stand where they are whatever fits, so that the field keeps the caret.
 fn standing(
     look: &Look,
     main: &Main,
     wide: f32,
     to_do: Option<(El, El)>,
-    behind: Vec<Part>,
-    sizes: Sizes,
+    (away, behind): (Option<Part>, Vec<Part>),
+    (over, sizes): (bool, Sizes),
 ) -> El {
     let part = |(name, section): Part| col().key(name).child(section).child(line(look));
     let [all, foot, under] = parts(main);
@@ -734,14 +820,21 @@ fn standing(
     let aside = if apart.is_empty() { 0.0 } else { sizes.behind };
     let room = (high - sizes.foot - aside).max(WORDS);
     // What scrolls ends at a line.
-    let cut = sizes.all.is_some_and(|all| all > room + 0.5);
-    let rest = scrolls("pill-more", room).child(
-        col()
-            .key(all)
-            .shrink_by(0.0)
-            .children(words)
-            .children(scrolled.into_iter().map(part)),
-    );
+    let (above, more) = if over { (away, None) } else { (None, away) };
+    let cut = more.is_some() || sizes.all.is_some_and(|all| all > room + 0.5);
+    let room = match (&more, sizes.all) {
+        (Some(_), Some(all)) => room.min(all),
+        _ => room,
+    };
+    let rest = scrolls("pill-more", room)
+        .child(
+            col()
+                .key(all)
+                .shrink_by(0.0)
+                .children(words)
+                .children(scrolled.into_iter().map(part)),
+        )
+        .children(more.map(part).map(|more| more.shrink_by(0.0)));
     let answer = col()
         .key(foot)
         .shrink_by(0.0)
@@ -753,7 +846,37 @@ fn standing(
             .shrink_by(0.0)
             .child(col().shrink_by(0.0).children(apart.into_iter().map(part)))
     });
-    col().w(wide).child(rest).child(answer).children(apart)
+    col()
+        .w(wide)
+        .children(above.map(|away| over_asked(look, main, away, sizes)))
+        .child(rest)
+        .child(answer)
+        .children(apart)
+}
+
+/// The key of what stands over the field of a new thread, which the pill stands over.
+pub(crate) fn heading_key(main: &Main) -> String {
+    format!("{}-heading", main.pill_key())
+}
+
+/// The room over the heading of a new thread, where that is enough for the pill. There it moves
+/// nothing when it comes and goes: between the heading and the field it would part the two.
+fn over_heading(main: &Main) -> Option<f32> {
+    main.draft_page()?;
+    let [_, heading] = rune::memo::layout_size(&heading_key(main))?;
+    let free = main.navigate.size.1 - heading;
+    (free >= OVER_HEADING).then_some(free)
+}
+
+/// The pill of a new thread, if it stands over the heading.
+pub(crate) fn above_heading(app: &App, cx: &Frame, main: &Main, dark: bool) -> Option<El> {
+    over_heading(main)?;
+    Some(
+        col()
+            .key("over-heading")
+            .pb(OFF_HEADING)
+            .child(view(app, cx, main, dark)),
+    )
 }
 
 /// How high it opens: in a low pane its first lines would lie over the pane's edge.
@@ -763,11 +886,14 @@ fn highest(main: &Main) -> f32 {
     if wide <= 0.0 {
         return f32::MAX;
     }
+    if let Some(free) = over_heading(main) {
+        return (free - line_room(main) - OFF_HEADING - OVER).max(LITTLE);
+    }
     // Over the field of a new thread the closed pill stands below what was measured.
     let closed = if main.draft_page().is_some() {
-        0.0
+        line_room(main) - ROOM
     } else {
-        ROOM
+        line_room(main)
     };
     (high - closed - 24.0).max(LEAST)
 }

@@ -7622,6 +7622,14 @@ at its end while a pill stands there.
   only rides along. A machine that is away is one line; its countdown and reason are in the opened pill.
   Their buttons take a press only in a pill that stands still. The goal stays in the field, as it is no
   notice. No "Disconnect server": this app cannot switch a server off without forgetting it.
+- **A cut line moves nothing** (`tests/it/line_cut.rs` looks at every frame). On the page of a new thread the
+  notice stands over the heading, in room that is free there; only a low pane (`pill_view::OVER_HEADING`) has it
+  over the field. Over an approval, a question or a card that is open, it stands above that; without
+  room (`AWAY`) it goes to the end of what scrolls, and the line shows the cloud. While the line is cut, whatever would
+  send an answer is greyed with the words of Stop and Send (`Main::no_answer_now`); choosing and writing go
+  on, but for a choice that would send by itself: that of the only or last question with one choice. Words that
+  would decline an approval stay in their field (`Main::message_would_answer_now`). Nothing is queued: an approval kept for minutes could be for something that is over. T3 Code sends
+  nothing then either. A side chat says "Reconnecting" in its line "Context from …".
 - The conversation has a line for each ("Waits for your approval"), which opens it and answers nothing.
   Other answers than Decline and Approve are in a menu over the window. "Why am I being asked this?"
   reads the server's `fullAccessOverride`.

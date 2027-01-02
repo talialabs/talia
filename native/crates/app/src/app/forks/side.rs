@@ -602,6 +602,9 @@ impl Main {
             self.notify(Notice::error(format!("Side chat not started. {why}")));
             return;
         }
+        if self.message_would_answer_now(Some(thread)) {
+            return;
+        }
         // Its words stay until the one before is with the server.
         if self.would_overtake(thread) {
             self.notify(Notice::warning("Not sent").text(BEFORE_IT));

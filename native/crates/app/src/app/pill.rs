@@ -18,6 +18,7 @@ use talia_native_parts::surface::Surface;
 use talia_native_client::wire::Question;
 
 use super::fold::Whole;
+use super::notices::Notice;
 use super::pill_notices::Over;
 use super::{App, Ask, Main, Screen, pill_asks};
 
@@ -161,6 +162,19 @@ impl Main {
         row.is_none_or(|row| row.runs_under.is_none())
     }
 
+    /// Why no answer can be given now: it would not reach the server, and is not kept either, as an
+    /// approval of minutes ago may be for something that is over (T3 Code sends none then too).
+    pub(crate) fn no_answer_now(&self) -> Option<&'static str> {
+        (!self.is_connected()).then_some(crate::composer::RECONNECTING)
+    }
+
+    /// Says so of a press that came all the same: by a key, or just before the line went.
+    pub(super) fn say_no_answer(&mut self) {
+        if let Some(why) = self.no_answer_now() {
+            self.notify(Notice::warning(why));
+        }
+    }
+
     pub(crate) fn is_connected(&self) -> bool {
         matches!(self.view.connection, Connection::Connected { .. })
     }
@@ -183,6 +197,11 @@ impl Main {
     /// Whether the conversation leaves room for the pill at its end. A turn has it also while the
     /// pill may not say that it works: until the notice of the lost connection comes into it.
     pub(crate) fn has_pill_room(&self, now: Millis) -> bool {
+        self.navigate.room_stays || self.needs_pill_room(now)
+    }
+
+    /// Whether the pill is there, or about to be.
+    pub(super) fn needs_pill_room(&self, now: Millis) -> bool {
         let Whole {
             working,
             compacting,

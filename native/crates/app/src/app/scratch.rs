@@ -73,6 +73,15 @@ impl App {
         }
     }
 
+    /// It could start without a project but for the server on the window, which is away. The way to
+    /// that keeps its place until it is back.
+    pub(crate) fn scratch_is_away(&self) -> bool {
+        self.scratch_server().is_none() && {
+            let shown = self.main();
+            shown.is_some_and(|main| !main.is_connected() && main.scratch_root().is_some())
+        }
+    }
+
     /// The new thread that is open goes on without a project.
     pub(crate) fn go_without_project(&mut self, tx: &mut Tx) {
         let Some(server) = self.scratch_server().map(str::to_owned) else {

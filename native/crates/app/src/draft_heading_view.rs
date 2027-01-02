@@ -13,7 +13,7 @@ use crate::find_view::{Line, line_key, project_lines};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::palette_view::keys_of;
 use crate::project_setup_view::icon as project_icon;
-use crate::{composer, glance_view, icons, new_thread, pane_view, starts_view, tidy_view};
+use crate::{ask, composer, glance_view, icons, new_thread, pane_view, starts_view, tidy_view};
 
 /// The button with the project's name.
 pub(crate) const PICKER: &str = "draft-project";
@@ -92,7 +92,8 @@ pub(crate) fn view(app: &App, look: &Look, main: &Main, draft: &Draft, room: f32
     let under = if without {
         Some(picker(SMALL_MEDIUM))
     } else {
-        app.scratch_server().map(|_| start_without(look, main))
+        let away = app.scratch_is_away();
+        (away || app.scratch_server().is_some()).then(|| start_without(look, main, away))
     };
     // Where the groups are off the thread starts in none.
     let on = thread_groups::enabled(main.server_config().value());
@@ -196,7 +197,8 @@ fn picker(
     pane_view::opens(main, starts_view::mark_of(Menu::Project), button)
 }
 
-fn start_without(look: &Look, main: &Main) -> El {
+/// `away`: it cannot be pressed until the server is back.
+fn start_without(look: &Look, main: &Main, away: bool) -> El {
     let button = row()
         .key(NONE)
         .role("button")
@@ -207,12 +209,17 @@ fn start_without(look: &Look, main: &Main) -> El {
         .h(24.0)
         .radius(6.0)
         .items_center()
-        .hover_fill(look.hover)
         .child(
             text("or start without a project")
                 .font(SMALL)
                 .color(look.muted),
-        )
+        );
+    if away {
+        let button = button.aria_disabled(true).opacity(0.5);
+        return ask::reached(button).help(composer::RECONNECTING);
+    }
+    let button = button
+        .hover_fill(look.hover)
         .on_press(|app: &mut App, tx: &mut Tx| {
             app.go_without_project(tx);
             composer::focus_shown(app, tx);

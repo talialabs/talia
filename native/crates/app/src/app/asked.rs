@@ -138,6 +138,10 @@ impl Main {
         if self.asks_for_approval(request).is_none() {
             return;
         }
+        if self.no_answer_now().is_some() {
+            self.say_no_answer();
+            return;
+        }
         if let Some((clock, wait)) = key {
             if !self.approval_settled(request, clock, wait) {
                 return;
@@ -149,6 +153,25 @@ impl Main {
             && self.side_asking(request).is_none();
         self.compose_after = last.then(|| request.to_owned());
         self.decide(request, decision);
+    }
+
+    /// A message that would decline an approval cannot go now, and the press has said why. Nothing
+    /// was taken out of the field. `side` is the side chat it is written in.
+    pub(super) fn message_would_answer_now(&mut self, side: Option<&str>) -> bool {
+        if self.no_answer_now().is_none() {
+            return false;
+        }
+        let waits = match side {
+            Some(side) => self.side_items(side).any(|kind| {
+                matches!(kind, Kind::Approval(approval)
+                    if approval.waiting.pending && approval.waiting.reply != Reply::Lost)
+            }),
+            None => { self.approvals() }.any(|one| one.waiting.reply != Reply::Lost),
+        };
+        if waits {
+            self.say_no_answer();
+        }
+        waits
     }
 
     /// What Return (`approve`) or Escape would answer: the approval of the open thread that stands
@@ -454,11 +477,17 @@ impl Main {
 
     /// A click on a choice. One of one choice goes on by itself, at `now` and a little.
     pub fn pick(&mut self, value: &str, now: Millis) {
-        let (Some((_, ask, question)), Some(mut answer)) = (self.asks(), self.answer()) else {
+        let (Some((asked, ask, question)), Some(mut answer)) = (self.asks(), self.answer()) else {
             return;
         };
         // What is being dictated is an answer too.
         if ask.responding || self.dictating_answer() {
+            return;
+        }
+        if Self::pick_sends(question, ask.index, asked.questions.len())
+            && self.no_answer_now().is_some()
+        {
+            self.say_no_answer();
             return;
         }
         let typed = answer.custom.trim().to_owned();
@@ -477,6 +506,12 @@ impl Main {
             let after = "It is in the message field now.";
             self.notify(Notice::info("Your typed text was set aside").text(after));
         }
+    }
+
+    /// A press on a choice of this question is all there is to do: the answers go by it.
+    /// `index` is its place among the `count` questions of the request.
+    pub(crate) fn pick_sends(question: &Question, index: usize, count: usize) -> bool {
+        question.multi_select != Some(true) && index + 1 >= count
     }
 
     /// Half an answer has made way for a choice, and waits with the message.
@@ -500,6 +535,11 @@ impl Main {
         }
         let (thread, request) = (ask.thread.clone(), asked.request.clone());
         let last = ask.index + 1 >= asked.questions.len();
+        // What was chosen and written stays in the question.
+        if last && self.no_answer_now().is_some() {
+            self.say_no_answer();
+            return;
+        }
         let one = (!last).then(|| question.id.clone());
         if self.answer_is_held(&thread, &request, one.as_deref()) {
             return;
@@ -593,6 +633,9 @@ impl Main {
             return;
         };
         if self.side_answers_it(&asked.request) {
+            return;
+        }
+        if self.no_answer_now().is_some() {
             return;
         }
         let (thread, request) = (ask.thread.clone(), asked.request.clone());

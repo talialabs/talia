@@ -626,9 +626,11 @@ fn actions(approval: &Approval, drawn: &Drawn) -> El {
     let (look, main) = (drawn.look, drawn.main);
     let card = &drawn.aside.card;
     let lost = approval.waiting.reply == Reply::Lost;
-    let off = drawn.aside.decided || lost;
+    // Without a connection they keep their place, and the keyboard.
+    let away = { main.no_answer_now() }.filter(|_| !lost && !drawn.aside.decided);
+    let off = drawn.aside.decided || lost || away.is_some();
     // Beside a thread what was pressed keeps the keyboard until the card goes: one sees where it is.
-    let stays = drawn.aside.decided && drawn.beside.is_some();
+    let stays = drawn.aside.decided && drawn.beside.is_some() || away.is_some();
     let disabled = lost || drawn.aside.decided && drawn.beside.is_none();
     let wide = drawn.is_wide();
     let buttons = approval.buttons();
@@ -658,7 +660,7 @@ fn actions(approval: &Approval, drawn: &Drawn) -> El {
                 .icon_color(look.waiting),
             (None, _) => button,
         };
-        let button = match help {
+        let button = match away.map(str::to_owned).or(help) {
             Some(help) => button.help(help),
             None => button,
         };
@@ -671,7 +673,9 @@ fn actions(approval: &Approval, drawn: &Drawn) -> El {
             false => button.shrink(),
         };
         let button = match (wide, off, drawn.in_pill) {
+            (false, ..) if away.is_some() => button,
             (false, ..) => button.on_press(act).press_on_return(),
+            (true, true, _) if away.is_some() => ask::reached(button),
             (true, true, _) => button,
             (true, false, true) => ask::reached(button).on_press(pill_view::once_still(act)),
             (true, false, false) => ask::reached(button).on_press(act),
@@ -714,25 +718,29 @@ fn actions(approval: &Approval, drawn: &Drawn) -> El {
         let words = "More approval options";
         let button = IconButton::new(&icons::DOTS, words)
             .variant(Variant::GhostMuted)
-            .help(words)
+            .help(away.unwrap_or(words))
             .disabled(disabled)
             .unavailable(stays)
             .build(look.paint())
             .key("more")
             .shrink_by(0.0);
+        // The same element whether it can be pressed or not, or it would lose the keyboard.
+        let button = if off && away.is_none() {
+            button
+        } else {
+            ask::reached(button)
+        };
+        let menu = Menu::new(trigger.clone()).trigger(button).open(card.more);
         if off {
-            return button;
+            return menu.build_trigger(&look.kit);
         }
         let request = request.clone();
-        Menu::new(trigger.clone())
-            .trigger(ask::reached(button))
-            .open(card.more)
-            .on_toggle(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.card(&request, |card| card.more = !card.more);
-                }
-            })
-            .build_trigger(&look.kit)
+        menu.on_toggle(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.card(&request, |card| card.more = !card.more);
+            }
+        })
+        .build_trigger(&look.kit)
     });
     let decline =
         { buttons.decline.as_ref() }.map(|one| answer(one, "decline", Variant::Secondary));
@@ -846,6 +854,9 @@ pub(crate) fn menus(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             let mut item = MenuItem::new(approval_text::line(&one.label, LINE))
                 .key(format!("option:{}", one.decision.wire()))
                 .wrap(true);
+            if let Some(away) = main.no_answer_now() {
+                item = item.aria_disabled(true).help(away).a11y_description(away);
+            }
             if let Some(warning) = &one.warning {
                 item = item
                     .icon(&icons::WARNING)

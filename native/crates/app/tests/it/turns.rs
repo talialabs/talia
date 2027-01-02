@@ -899,11 +899,15 @@ fn the_pill_of_a_new_thread_opens_within_its_pane() {
         let above = main_of(&runtime).navigate.size.1;
         let shown = runtime.elements();
         let more = { shown.iter() }.find(|one| one.key.as_deref() == Some("pill-more"));
-        (above, more.expect("the opened pill").rect[3])
+        let more = more.expect("the opened pill").rect;
+        let pane = { shown.iter() }.find(|one| one.key.as_deref() == Some("above"));
+        (above, more[3], more[1] - pane.expect("its room").rect[1])
     };
-    let (above, high) = height(SIZE.1);
-    assert!((high - (above - 24.0)).abs() < 1.0, "{high} of {above}");
-    let (above, high) = height(200.0);
+    // Over the heading, up to a little under the pane's edge.
+    let (above, high, under) = height(SIZE.1);
+    assert!(high > above / 2.0, "{high} of {above}");
+    assert!((0.0..24.0).contains(&under), "{under}");
+    let (above, high, _) = height(200.0);
     assert!(above < 96.0, "{above}");
     assert!((high - 96.0).abs() < 1.0, "{high} of {above}");
 }
