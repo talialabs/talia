@@ -18,18 +18,18 @@ talia is a free, open source desktop app for Claude Code, Codex, Antigravity, Op
 ## How fast it is
 
 <!-- benchmarks: site/benchmarks.mjs writes this -->
-| Both apps on the same Macs, 1 January 2027 | talia | T3 Code |
+| Both apps on the same Macs, 2 January 2027 | talia | T3 Code |
 | --- | ---: | ---: |
-| Memory while four agents answer | **140 MB** | 871 MB |
-| Start, until the list and a page show | **1.00 s** | 4.30 s |
-| Start, until nothing changes any more | **1.68 s** | 5.39 s |
-| Open a thread of 30,000 items | **262 ms** | 673 ms |
-| Processor at rest | **0.6 %** | 3.3 % |
-| Words found in a thread of 30,000 items | **1.46 s** | 2.29 s |
+| Memory while four agents answer | **137 MB** | 900 MB |
+| Start, until the list and a page show | **1.04 s** | 3.51 s |
+| Start, until nothing changes any more | **1.85 s** | 5.07 s |
+| Open a thread of 30,000 items | **256 ms** | 638 ms |
+| Processor at rest | **0.7 %** | 2.5 % |
+| Words found in a thread of 30,000 items | **1.43 s** | 2.44 s |
 
-T3 Code is clearly better in none of the 188 numbers we compare on Mac and Linux, and eight have no clear winner. They are 74 different measurements, most of them in two or three setups. We promise: everything in talia will become faster and smoother than in T3 Code.
+T3 Code is clearly better in none of the 189 numbers we compare on Mac and Linux, and eight have no clear winner. They are 75 different measurements, most of them in two or three setups. We promise: everything in talia will become faster and smoother than in T3 Code.
 
-<sub>The middle of twelve rounds with invented data, on three virtual Macs of GitHub’s (M1, 3 cores): talia 0.1.0-rehearsal.82 and T3 Code 0.1.19-nightly.20261231.7098. The agents are played by a script, and their own memory is not counted. [Every number, and how it is taken](https://talialabs.dev/benchmarks). [How to repeat it](bench/apps/README.md).</sub>
+<sub>The middle of twelve rounds with invented data, on three virtual Macs of GitHub’s (M1, 3 cores): talia 0.2.1 and T3 Code 0.1.19-nightly.20270102.7157. The agents are played by a script, and their own memory is not counted. [Every number, and how it is taken](https://talialabs.dev/benchmarks). [How to repeat it](bench/apps/README.md).</sub>
 <!-- /benchmarks -->
 
 ## What it does
