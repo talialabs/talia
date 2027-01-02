@@ -1,200 +1,41 @@
-# Measures the released talia and the released T3 Code as a person uses them (bench/apps/README.md): on a Mac, on Linux, and
-# on Linux with the server behind a network, as on another machine.
-# By hand: gh workflow run bench-apps.yml -R talialabs/talia [-f talia=v0.2.4] [-f t3=v0.1.19-nightly.…] [-f machines=3] [-f rounds=4] [-f only=open,scroll] [-f where=linux]
-# Without versions it takes the newest of each. A push to ci-cmd/bench-apps tries it with one round on one machine.
+# Trial, not part of the work: who scrolls up wins.
 name: Bench apps
-
 on:
-  workflow_dispatch:
-    inputs:
-      talia: { description: "Tag of talia, or nothing for the newest", default: "" }
-      t3: { description: "Tag of T3 Code, or nothing for the newest nightly", default: "" }
-      machines: { description: "How many machines of each setup, at most 5", type: choice, options: ["1", "2", "3", "4", "5"], default: "3" }
-      rounds: { description: "Rounds on each of them, an even number so that both apps are first equally often", default: "4" }
-      only: { description: "Groups of tests, or nothing for all", default: "" }
-      where: { description: "Which setup", type: choice, options: [all, mac, linux, linux-remote], default: all }
   push:
-    branches: ["ci-cmd/bench-apps"]
-
+    branches: ["ci-cmd/glide-wins"]
 permissions:
   contents: read
-
-concurrency:
-  group: bench-apps-${{ github.ref }}-${{ inputs.where }}
-  cancel-in-progress: true
-
+  actions: read
 defaults:
   run:
     shell: bash
-
 jobs:
-  # Once for all, so that every table is of the same two versions.
-  versions:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      talia: ${{ steps.newest.outputs.talia }}
-      t3: ${{ steps.newest.outputs.t3 }}
-      machines: ${{ steps.newest.outputs.machines }}
-      setups: ${{ steps.newest.outputs.setups }}
-    steps:
-      - id: newest
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TALIA: ${{ inputs.talia }}
-          T3: ${{ inputs.t3 }}
-          MACHINES: ${{ inputs.machines || '1' }}
-          WHERE: ${{ inputs.where || 'all' }}
-        run: |
-          set -euo pipefail
-          # The newest that has every one of these files.
-          newest() { gh api "repos/$1/releases?per_page=40" | jq -r --args '[.[] | select(.draft | not) | select([.assets[].name] as $names | all($ARGS.positional[]; . as $file | any($names[]; test($file))))][0].tag_name' "${@:2}"; }
-          TALIA=${TALIA:-$(newest talialabs/talia '^talia-mac-app-arm64.zip$' '^talia-desktop-linux-x64.tar.gz$' '^talia-linux-x64.tar.gz$')}
-          T3=${T3:-$(newest pingdotgg/t3code '^T3-Code-.*-arm64.zip$' '^T3-Code-.*-amd64.deb$' '^t3-.*-linux-x64.tar.gz$')}
-          case "$WHERE" in all) setups='["mac","linux","linux-remote"]' ;; *) setups="[\"$WHERE\"]" ;; esac
-          printf 'talia=%s\nt3=%s\nmachines=%s\nsetups=%s\n' "$TALIA" "$T3" "$(jq -cn --argjson n "$MACHINES" '[range(1; $n + 1)]')" "$setups" | tee -a "$GITHUB_OUTPUT"
-
-  mac:
-    needs: versions
-    if: ${{ contains(fromJSON('["", "all", "mac"]'), inputs.where || '') }}
-    # GitHub's machines are not equally quick, and one says little about the next. So several measure the same.
+  tests:
     strategy:
       fail-fast: false
       matrix:
-        machine: ${{ fromJSON(needs.versions.outputs.machines) }}
-    name: mac ${{ matrix.machine }}
-    runs-on: macos-15
-    timeout-minutes: 150
+        include:
+          - { name: glide, without: "", only: "follow_end side_navigate navigate:: linked cards_above pointer" }
+          - { name: rest, without: "", only: "read_aloud scroll send_flow turn_fold conversation beside forks wheel" }
+          - { name: without, without: "cb6049f86efc869984b5c6ecaddfd5b2e7ac8ce9", only: "a_notch_up_wins a_hit_in_a_side_chat_wins" }
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CARGO_BUILD_JOBS: 4
+      TALIA_HEAVY: "1"
     steps:
       - uses: actions/checkout@v4
         with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 26
-      - name: Both apps, as they are released
+          ref: bf899731b1c510e81393795669caadf6e47771e4
+          fetch-depth: 20
+      - if: ${{ matrix.without }}
+        run: git checkout ${{ matrix.without }} -- native/crates/app/src && git status --short
+      - run: rustup show
+      - run: scripts/ci-warm get native || true
         env:
           GH_TOKEN: ${{ github.token }}
-          TALIA: ${{ needs.versions.outputs.talia }}
-          T3: ${{ needs.versions.outputs.t3 }}
+      - run: native/scripts/server-programs
+      - working-directory: native
         run: |
-          set -euo pipefail
-          gh release download "$TALIA" -R talialabs/talia -p talia-mac-app-arm64.zip -D dl/talia & a=$!
-          gh release download "$T3" -R pingdotgg/t3code -p 'T3-Code-*-arm64.zip' -D dl/t3 & b=$!
-          wait $a; wait $b
-          mkdir -p apps/t3 apps/talia
-          ditto -x -k dl/t3/*.zip apps/t3
-          ditto -x -k dl/talia/*.zip apps/talia
-      - name: Measure
-        env:
-          TALIA_AGENT_SCOPES: ""
-          ROUNDS: ${{ inputs.rounds || '1' }}
-          ONLY: ${{ inputs.only }}
-        run: |
-          set -euo pipefail
-          talia=$(find apps/talia -maxdepth 2 -name talia.app | head -1)
-          t3=$(find apps/t3 -maxdepth 2 -name '*.app' | head -1)
-          node --no-warnings bench/apps/run.mjs --app "T3 Code=$t3,$(ls dl/t3/*.zip)" --app "talia=$talia,$(ls dl/talia/*.zip)" --rounds "$ROUNDS" --out results ${ONLY:+--only "$ONLY"}
-      - uses: actions/upload-artifact@v4
-        if: ${{ always() }}
-        with:
-          name: bench-part-${{ matrix.machine }}-mac
-          path: results
-          retention-days: 30
-
-  linux:
-    needs: versions
-    if: ${{ inputs.where != 'mac' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        where: ${{ fromJSON(startsWith(inputs.where, 'linux') && format('["{0}"]', inputs.where) || '["linux","linux-remote"]') }}
-        machine: ${{ fromJSON(needs.versions.outputs.machines) }}
-    name: ${{ matrix.where }} ${{ matrix.machine }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 150
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 26
-      - name: What a desktop has, and a screen that is none
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -qq -y xvfb openbox wmctrl x11-xserver-utils dbus-x11 gnome-keyring imagemagick tesseract-ocr nlohmann-json3-dev libcap2-bin iproute2 \
-            libx11-dev libxext-dev libxdamage-dev libxtst-dev libvulkan1 mesa-vulkan-drivers libfontconfig1 libxkbcommon-x11-0 fonts-dejavu fonts-liberation \
-            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav
-      - name: Both apps, as they are released
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TALIA: ${{ needs.versions.outputs.talia }}
-          T3: ${{ needs.versions.outputs.t3 }}
-        run: |
-          set -euo pipefail
-          gh release download "$TALIA" -R talialabs/talia -p talia-desktop-linux-x64.tar.gz -p talia-linux-x64.tar.gz -D dl/talia & a=$!
-          gh release download "$T3" -R pingdotgg/t3code -p 'T3-Code-*-amd64.deb' -p 't3-*-linux-x64.tar.gz' -D dl/t3 & b=$!
-          wait $a; wait $b
-          mkdir -p apps/talia apps/talia-server apps/t3-server
-          tar -xzf dl/talia/talia-desktop-linux-x64.tar.gz -C apps/talia
-          tar -xzf dl/talia/talia-linux-x64.tar.gz -C apps/talia-server
-          tar -xzf dl/t3/t3-*-linux-x64.tar.gz -C apps/t3-server
-          sudo apt-get install -qq -y ./dl/t3/*.deb
-      - name: Measure
-        env:
-          TALIA_AGENT_SCOPES: ""
-          ROUNDS: ${{ inputs.rounds || '1' }}
-          ONLY: ${{ inputs.only }}
-          WHERE: ${{ matrix.where }}
-          TALIA_TAG: ${{ needs.versions.outputs.talia }}
-          T3_TAG: ${{ needs.versions.outputs.t3 }}
-        run: |
-          set -euo pipefail
-          t3="T3 Code@${T3_TAG#v}=$(readlink -f "$(command -v t3code)"),$(ls dl/t3/*.deb)"
-          talia="talia@${TALIA_TAG#v}=$(ls apps/talia/*/talia-desktop),dl/talia/talia-desktop-linux-x64.tar.gz"
-          if [ "$WHERE" = linux-remote ]; then
-            t3="$t3,$(ls apps/t3-server/*/t3),$(ls dl/t3/t3-*.tar.gz)"
-            talia="$talia,$(ls apps/talia-server/*/talia),dl/talia/talia-linux-x64.tar.gz"
-          fi
-          node --no-warnings bench/apps/run.mjs --app "$t3" --app "$talia" --rounds "$ROUNDS" --out results ${ONLY:+--only "$ONLY"}
-      - uses: actions/upload-artifact@v4
-        if: ${{ always() }}
-        with:
-          name: bench-part-${{ matrix.machine }}-${{ matrix.where }}
-          path: results
-          retention-days: 30
-
-  # One table from all machines of a setup.
-  table:
-    needs: [versions, mac, linux]
-    if: ${{ !cancelled() && needs.versions.result == 'success' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        where: ${{ fromJSON(needs.versions.outputs.setups) }}
-    name: table ${{ matrix.where }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 26
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: bench-part-*-${{ matrix.where }}
-          path: parts
-      - env:
-          MACHINES: ${{ needs.versions.outputs.machines }}
-        run: |
-          set -euo pipefail
-          node bench/apps/report.mjs --join results "$(jq length <<< "$MACHINES")" parts/*
-          cat results/results.md >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: bench-apps-${{ matrix.where }}
-          path: results
-          retention-days: 30
+          cargo test --locked --no-fail-fast -p talia-native --test it -- ${{ matrix.only }} 2>&1 | grep -v '\.\.\. ok$' | tail -150
