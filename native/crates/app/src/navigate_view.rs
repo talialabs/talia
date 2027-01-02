@@ -157,7 +157,10 @@ pub(crate) fn comes_along(main: &mut Main, spot: &Spot, high: f32, tx: &mut Tx) 
     let top = top.filter(|top| away && !in_group && fits(*top, high));
     if let Some(top) = top {
         tx.release_stick_bottom(timeline.clone());
-        tx.scroll_key_to(format!("{timeline}/rows/{place}/{HIT}"), top);
+        // The first draws its row, the second finds it there. By `timeline/rows/row/hit` Rune finds
+        // no hit deeper in a row, as in an answer, and takes the row's top edge for it.
+        tx.scroll_center_highlight_in_instant(timeline.clone(), place, HIT);
+        tx.scroll_key_to(format!("{timeline}/{HIT}"), top);
     } else if away {
         tx.release_stick_bottom(timeline.clone());
         tx.scroll_center_highlight_in_instant(timeline, place, HIT);

@@ -144,6 +144,11 @@ fn finds(runtime: &Runtime<App>) -> Vec<(u64, Call)> {
 
 /// The field rests, the server is asked, and it answers with these hits, at the first of them.
 fn found(runtime: &mut Runtime<App>, side: Option<&str>, hits: &[&str]) {
+    found_at(runtime, side, hits, 0);
+}
+
+/// The same, and the chosen hit is this one of the words in its row.
+fn found_at(runtime: &mut Runtime<App>, side: Option<&str>, hits: &[&str], occurrence: u64) {
     let before = finds(runtime).len();
     // In the pane that shows it, as the clock does.
     let shown = Surface::Side(side.unwrap_or(ASIDE).to_owned());
@@ -164,11 +169,16 @@ fn found(runtime: &mut Runtime<App>, side: Option<&str>, hits: &[&str]) {
     let own = main_of(runtime).thread_id().map(str::to_owned);
     let thread = side.map(str::to_owned).or(own);
     assert_eq!(call.payload["threadId"].as_str(), thread.as_deref());
+    let each = occurrence + 1;
     let listed: Vec<Value> = { hits.iter().enumerate() }
-        .map(|(at, hit)| json!({"entryId": hit, "runId": null, "startIndex": at, "count": 1}))
+        .map(|(at, hit)| {
+            json!({"entryId": hit, "runId": null, "startIndex": at as u64 * each,
+            "count": each})
+        })
         .collect();
-    let answer = json!({"snapshotSequence": 1, "totalMatches": hits.len(), "activeIndex": 0,
-        "match": {"entryId": hits[0], "runId": null, "occurrence": 0}, "navigation": listed});
+    let answer = json!({"snapshotSequence": 1, "totalMatches": hits.len() as u64 * each,
+        "activeIndex": occurrence,
+        "match": {"entryId": hits[0], "runId": null, "occurrence": occurrence}, "navigation": listed});
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         main.heard(Event::Answered {
@@ -827,16 +837,20 @@ fn a_find_goes_along_to_a_tab_and_back() {
 /// was in sight when it was chosen.
 #[test]
 fn a_hit_that_is_not_in_the_middle_stays_where_it_is() {
-    for (size, chosen) in [
-        ((400.0, 800.0), false),
-        ((400.0, 800.0), true),
-        ((1_360.0, 800.0), false),
+    // The last one of an answer is far below the top edge of its row.
+    for (size, chosen, occurrence) in [
+        ((400.0, 800.0), false, 0),
+        ((400.0, 800.0), true, 0),
+        ((400.0, 800.0), false, 3),
+        ((1_360.0, 800.0), false, 0),
+        ((1_360.0, 800.0), false, 3),
     ] {
         let mut runtime = with(scene_in("turns", size, || NOW));
         focus(&mut runtime, SIDE);
         stroke(&mut runtime, command('f'));
         typed(&mut runtime, "lamp");
-        found(&mut runtime, SIDE, &["side-answer-8", "side-answer-9"]);
+        let hits = ["side-answer-8", "side-answer-9"];
+        found_at(&mut runtime, SIDE, &hits, occurrence);
         let height = |runtime: &Runtime<App>| stands(runtime, "thread-find-hit");
         let middle = height(&runtime).expect("the hit is marked");
         if chosen {
@@ -849,12 +863,13 @@ fn a_hit_that_is_not_in_the_middle_stays_where_it_is() {
         }
         let before = height(&runtime).expect("the hit is in sight");
         assert!((before - middle).abs() > 50.0, "{before} is the middle");
-        for way in ["to-tab", "to-panel", "to-tab"] {
+        // Often enough to see a small difference grow.
+        for way in ["to-tab", "to-panel", "to-tab", "to-panel", "to-tab"] {
             push(&mut runtime, way);
             for frame in 0..4 {
                 runtime.frame(1.0 / 60.0);
                 let at = height(&runtime).expect("the hit is there");
-                let what = format!("{size:?} {chosen} {way}, frame {frame}");
+                let what = format!("{size:?} {chosen} {occurrence} {way}, frame {frame}");
                 assert!((at - before).abs() < 1.5, "{what}: {before} became {at}");
             }
             settle(&mut runtime);
