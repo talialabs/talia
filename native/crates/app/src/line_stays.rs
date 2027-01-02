@@ -55,6 +55,9 @@ struct Line {
     /// The row at the top edge, for a conversation that can go to another pane: words there are
     /// not always found.
     row: Option<ScrollAnchor>,
+    /// Of such a one: the row with the chosen hit of its find, and how far under the top edge the
+    /// hit is.
+    hit: Option<(String, f32)>,
     put: Put,
 }
 
@@ -65,12 +68,21 @@ pub(crate) struct Left {
     pub(crate) rests: bool,
     held: Option<Held>,
     row: Option<ScrollAnchor>,
+    hit: Option<(String, f32)>,
+    /// How high it was there.
+    pub(crate) high: f32,
 }
 
 impl Left {
     /// The pane, by its place.
     pub(crate) fn place(&self) -> Option<&str> {
         self.spot.place.as_deref()
+    }
+
+    /// How far under the top edge the hit in this row was.
+    pub(crate) fn hit_in(&self, row: &str) -> Option<f32> {
+        let (of, top) = self.hit.as_ref()?;
+        (of == row).then_some(*top)
     }
 }
 
@@ -110,6 +122,7 @@ impl Lines {
                     to_end: false,
                     held: None,
                     row: None,
+                    hit: None,
                     put: Put::No,
                 });
                 lines.len() - 1
@@ -121,6 +134,7 @@ impl Lines {
             line.to_end = false;
             line.held = None;
             line.row = None;
+            line.hit = None;
         }
         line
     }
@@ -145,6 +159,8 @@ impl Lines {
             rests: line.rests,
             held: line.held,
             row: line.row,
+            hit: line.hit,
+            high: line.rect[3],
         })
     }
 
@@ -226,8 +242,35 @@ impl Lines {
         }
     }
 
+    /// Notes where the chosen hit stands, for a find that can go to another pane.
+    pub(crate) fn look_for_hit(&self, tx: &mut Tx, pane: PaneId, timeline: &str) {
+        let mut lines = self.0.get(&pane).into_iter().flatten();
+        let Some(line) = lines.find(|line| line.spot.timeline == timeline) else {
+            return;
+        };
+        if line.spot.place.is_none() {
+            return;
+        }
+        let of = line.spot.clone();
+        let hit = [navigate_view::HIT];
+        tx.read_highlights_after_layout(timeline, hit, move |app: &mut App, found, tx| {
+            tx.live_only();
+            let Some(main) = app.main_with_mut(of.pane) else {
+                return;
+            };
+            let row = { main.find_of(Some(&of.thread)) }.and_then(|find| find.row.clone());
+            let top = { found.highlights.first() }.and_then(|hit| Some(hit.as_ref()?.top()));
+            let mut lines = main.lines.0.get_mut(&of.pane).into_iter().flatten();
+            // It can have left the pane meanwhile.
+            if let Some(line) = lines.find(|line| line.spot == of) {
+                line.hit = row.zip(top);
+            }
+        });
+    }
+
     /// Notes what is read.
     fn look(&mut self, tx: &mut Tx, spot: &Spot) {
+        self.look_for_hit(tx, spot.pane, &spot.timeline);
         let line = self.of(spot);
         line.held = None;
         line.row = None;
@@ -300,7 +343,7 @@ fn is_said(path: &str) -> bool {
 /// To be put into what scrolls. It is new with every width, so that it is heard of in the frame
 /// that has it.
 pub(crate) fn mark(spot: Spot) -> Option<El> {
-    let [wide, _] = rune::memo::layout_size(&spot.timeline)?;
+    let [wide, high] = rune::memo::layout_size(&spot.timeline)?;
     let wide = (wide * 2.0).round() as u32;
     let mark = el().key(format!("wide-{wide}")).absolute(0.0, 0.0);
     Some(
@@ -308,7 +351,7 @@ pub(crate) fn mark(spot: Spot) -> Option<El> {
             .on_mount(
                 move |app: &mut App, tx: &mut Tx| match app.main_with_mut(spot.pane) {
                     Some(main) => {
-                        navigate_view::comes_along(main, &spot, tx);
+                        navigate_view::comes_along(main, &spot, high, tx);
                         main.lines.drawn(tx, &spot, wide);
                     }
                     None => tx.live_only(),

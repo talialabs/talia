@@ -6050,7 +6050,7 @@ are picked in the page's header. Details are in
   a hit is never in turns that are still to be loaded. It has no overview and no button to its end.
 - A side chat that goes to a tab, to the side panel or below the chat is another list in another pane. The mark of
   `line_stays.rs` that is mounted with it asks where it was read before (`navigate_view::comes_along`), so its first frame
-  is there: at the shown hit, if that was in sight, or at the same words. A linked thread too. Closed and opened again it is
+  is there: with the shown hit at the same height, if that was in sight and has room there, or with the same words at the top. A linked thread too. Closed and opened again it is
   at its end. The keyboard goes to its find if it was there (`tabs_view::focus_moved`), and else to its field, as for any tab.
 - Shown in two panes, a side chat has one find and one field, but each pane has its own rows in sight (`State::sights`), which
   the turn keys go by. Only the pane with the keyboard hands out the field. Tab gives a field the keyboard before its pane has

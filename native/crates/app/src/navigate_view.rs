@@ -30,7 +30,9 @@ pub const FIELD: &str = "thread-find-field";
 /// A row of which only this much still shows at the top is not the one being read.
 pub const INSET: f32 = TARGET_OFFSET + 1.0;
 /// The key of the shown hit's mark, for scrolling to it.
-const HIT: &str = "thread-find-hit";
+pub(crate) const HIT: &str = "thread-find-hit";
+/// So much of it has to be in sight.
+const HIT_HIGH: f32 = 20.0;
 const BUTTON: f32 = 28.0;
 const BAR_WIDTH: f32 = 340.0;
 /// What stays free at each side of it in a pane that is no wider.
@@ -93,7 +95,11 @@ fn show_in(main: &mut Main, side: Option<&str>, tx: &mut Tx) {
     let Some(scroll) = main.take_scroll(side) else {
         return;
     };
-    main.lines.leave(main.pane(), scroll == Scroll::End);
+    // A hit that is in sight already moves nothing, and what a side chat shows goes along to another
+    // pane. Where it does move, it is noted anew.
+    if side.is_none() || !matches!(scroll, Scroll::Hit(_)) {
+        main.lines.leave(main.pane(), scroll == Scroll::End);
+    }
     let timeline = side.map_or_else(|| main.scroll_key(), |side| side_timeline(main, side));
     match scroll {
         Scroll::End => tx.scroll_to_bottom(timeline),
@@ -111,6 +117,7 @@ fn show_in(main: &mut Main, side: Option<&str>, tx: &mut Tx) {
             tx.scroll_key_to(row, TARGET_OFFSET);
         }
         Scroll::Hit(row) => {
+            main.lines.look_for_hit(tx, main.pane(), &timeline);
             tx.release_stick_bottom(timeline);
             let (place, in_group) = place_of(main, side, &row);
             if in_group {
@@ -124,8 +131,9 @@ fn show_in(main: &mut Main, side: Option<&str>, tx: &mut Tx) {
 
 /// What is read beside a thread is drawn in this pane for the first time. Where it came from another
 /// one, as by "Move to tab" and back, it is where it was read there, in the frame that first shows
-/// it: at the hit of its find, or at the same words.
-pub(crate) fn comes_along(main: &mut Main, spot: &Spot, tx: &mut Tx) {
+/// it: with the hit of its find at the same height, or else with the same words at the top. `high` is
+/// how high it is here: below the chat there can be too little room for that height.
+pub(crate) fn comes_along(main: &mut Main, spot: &Spot, high: f32, tx: &mut Tx) {
     let shown = main.places_beside(&spot.thread);
     let Some(left) = main.lines.left(spot, &shown) else {
         return;
@@ -133,16 +141,24 @@ pub(crate) fn comes_along(main: &mut Main, spot: &Spot, tx: &mut Tx) {
     let thread = Some(&*spot.thread);
     let hit = { left.place().map(str::to_owned) }
         .and_then(|place| main.side_sight_left(&spot.thread, &place));
-    let Some(row) = hit else {
+    let top = hit.as_ref().and_then(|(row, _)| left.hit_in(row));
+    let fits = |top: f32, high: f32| top >= 0.0 && top + HIT_HIGH <= high;
+    // Its row can be in sight without it, where an answer is long.
+    let hit = hit.filter(|_| top.is_none_or(|top| fits(top, left.high)));
+    let Some((row, away)) = hit else {
         main.lines.put_back(tx, spot, left);
         return;
     };
     let (place, in_group) = place_of(main, thread, &row);
     if in_group {
-        tx.scroll_into_view_in(place.clone(), row);
+        tx.scroll_into_view_in(place.clone(), row.clone());
     }
     let timeline = spot.timeline.clone();
-    if left.rests {
+    let top = top.filter(|top| away && !in_group && fits(*top, high));
+    if let Some(top) = top {
+        tx.release_stick_bottom(timeline.clone());
+        tx.scroll_key_to(format!("{timeline}/rows/{place}/{HIT}"), top);
+    } else if away {
         tx.release_stick_bottom(timeline.clone());
         tx.scroll_center_highlight_in_instant(timeline, place, HIT);
     } else {

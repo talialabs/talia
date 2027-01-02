@@ -351,8 +351,8 @@ impl Main {
     }
 
     /// The side chat `thread` has left the pane at `place` for another one. The row of its shown
-    /// hit, if that was in sight there.
-    pub(crate) fn side_sight_left(&mut self, thread: &str, place: &str) -> Option<String> {
+    /// hit, if that was in sight there, and whether its end was not.
+    pub(crate) fn side_sight_left(&mut self, thread: &str, place: &str) -> Option<(String, bool)> {
         let way = self.side_navigate(thread)?;
         let at = way.sights.iter().position(|(one, _)| one == place)?;
         let (_, sight) = way.sights.remove(at);
@@ -360,7 +360,7 @@ impl Main {
         let row = row.row.clone()?;
         let mut rows = self.rows_read(Some(thread));
         let at = rows.position(|one| one.key() == row)?;
-        sight.seen.contains(&at).then_some(row)
+        sight.seen.contains(&at).then_some((row, sight.away))
     }
 
     /// Find in this conversation, while its bar is open.

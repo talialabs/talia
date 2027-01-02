@@ -13,6 +13,7 @@ use talia_native::scenes::NOW;
 use talia_native::workflows_scenes;
 use talia_native_client::commits::pulls::{Linked, PullRef};
 use talia_native_client::navigate::FIND;
+use talia_native_client::tabs::Where;
 use talia_native_client::{Action, Call, Event};
 
 use crate::forks::side_faults::{
@@ -753,9 +754,14 @@ fn the_turn_keys_go_by_the_pane_with_the_keyboard() {
     let mut runtime = beside_a_run(true);
     let fields = both_panes(&runtime, "side-field-thread-notes");
     let turn = |runtime: &Runtime<App>| main_of(runtime).current_turn_of(Some(NOTES));
+    // At its end the higher pane shows more, and so begins at an earlier turn.
+    push(&mut runtime, &fields[1]);
+    settle(&mut runtime);
+    let other = turn(&runtime).expect("a turn is read");
     push(&mut runtime, &fields[0]);
     settle(&mut runtime);
     let last = turn(&runtime).expect("a turn is read");
+    assert!(last - 5 < other - 1, "{last} and {other} tell them apart");
     for step in 1..=5 {
         stroke(&mut runtime, alt("b"));
         assert_eq!(turn(&runtime), Some(last - step));
@@ -763,9 +769,9 @@ fn the_turn_keys_go_by_the_pane_with_the_keyboard() {
     // The other one still is at its end, and goes back from there.
     push(&mut runtime, &fields[1]);
     settle(&mut runtime);
-    assert_eq!(turn(&runtime), Some(last));
+    assert_eq!(turn(&runtime), Some(other));
     stroke(&mut runtime, alt("b"));
-    assert_eq!(turn(&runtime), Some(last - 1));
+    assert_eq!(turn(&runtime), Some(other - 1));
     push(&mut runtime, &fields[0]);
     settle(&mut runtime);
     assert_eq!(turn(&runtime), Some(last - 5));
@@ -814,6 +820,81 @@ fn a_find_goes_along_to_a_tab_and_back() {
         assert_eq!(words(&runtime)[0], some("lamps"));
         stroke(&mut runtime, KeyEvent::from(Key::Escape));
         assert!(held(&runtime).contains(&format!("/{FIELD}")));
+    }
+}
+
+/// A hit that the reader has scrolled away from the middle stays at its height, and so does one that
+/// was in sight when it was chosen.
+#[test]
+fn a_hit_that_is_not_in_the_middle_stays_where_it_is() {
+    for (size, chosen) in [
+        ((400.0, 800.0), false),
+        ((400.0, 800.0), true),
+        ((1_360.0, 800.0), false),
+    ] {
+        let mut runtime = with(scene_in("turns", size, || NOW));
+        focus(&mut runtime, SIDE);
+        stroke(&mut runtime, command('f'));
+        typed(&mut runtime, "lamp");
+        found(&mut runtime, SIDE, &["side-answer-8", "side-answer-9"]);
+        let height = |runtime: &Runtime<App>| stands(runtime, "thread-find-hit");
+        let middle = height(&runtime).expect("the hit is marked");
+        if chosen {
+            stroke(&mut runtime, KeyEvent::from(Key::Enter));
+            assert_eq!(label(&runtime, SIDE), "2/2");
+        } else {
+            let (x, y) = runtime.find(FIELD).expect("the field");
+            runtime.wheel(x, y - 200.0, -120.0);
+            settle(&mut runtime);
+        }
+        let before = height(&runtime).expect("the hit is in sight");
+        assert!((before - middle).abs() > 50.0, "{before} is the middle");
+        for way in ["to-tab", "to-panel", "to-tab"] {
+            push(&mut runtime, way);
+            for frame in 0..4 {
+                runtime.frame(1.0 / 60.0);
+                let at = height(&runtime).expect("the hit is there");
+                let what = format!("{size:?} {chosen} {way}, frame {frame}");
+                assert!((at - before).abs() < 1.5, "{what}: {before} became {at}");
+            }
+            settle(&mut runtime);
+            let at = height(&runtime).expect("the hit is there");
+            assert!((at - before).abs() < 1.5, "{way}: {before} became {at}");
+        }
+    }
+}
+
+/// Below the chat there is less room than the hit has above it: it is in sight all the same.
+#[test]
+fn a_hit_is_in_sight_below_the_chat_too() {
+    let mut runtime = both();
+    focus(&mut runtime, SIDE);
+    stroke(&mut runtime, command('f'));
+    typed(&mut runtime, "lamp");
+    found(&mut runtime, SIDE, &["side-answer-9"]);
+    let panel = main_of(&runtime).layout().and_then(|layout| layout.panel());
+    let tab = panel
+        .and_then(|panel| panel.active.clone())
+        .expect("its tab");
+    for to in [Where::Below, Where::Panel, Where::Below] {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.move_windows(std::slice::from_ref(&tab), to);
+        });
+        for frame in 0..4 {
+            runtime.frame(1.0 / 60.0);
+            let list = { runtime.elements().into_iter() }
+                .find(|one| {
+                    !one.exiting && { one.key.as_deref() }
+                        .is_some_and(|key| key.starts_with("side-timeline"))
+                })
+                .expect("the side chat");
+            let [_, top, _, high] = list.rect;
+            let hit = stands(&runtime, "thread-find-hit").expect("the hit is there");
+            let inside = (top..top + high).contains(&hit);
+            assert!(inside, "{to:?}, frame {frame}: {hit} in {top} and {high}");
+        }
+        settle(&mut runtime);
     }
 }
 
