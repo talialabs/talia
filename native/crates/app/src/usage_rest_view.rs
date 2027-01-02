@@ -10,6 +10,7 @@ use crate::app::usage_rest::{Editor, Outcome, Part, Row, Table};
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::opened::opened;
 use crate::sign_in_view::{alert, button, over_window};
 
 const WIDE: f32 = 920.0;
@@ -73,10 +74,25 @@ pub fn dialog(app: &App, look: &Look, main: &Main, window: (f32, f32)) -> Option
         )
         .children(said(look, editor))
         .child(footer(look, main, editor, &table));
+    // In a narrow window "Add model price", which would have the keyboard, is out of sight.
+    let first = { editor.rows().iter() }.find(|one| is_narrow(window) && !one.removed);
+    let content = match first {
+        Some(one) => {
+            let part = if one.is_new { Part::Model } else { Part::Alias };
+            let key = format!("price-{}-{part:?}", one.id);
+            opened(content, key)
+        }
+        None => content,
+    };
     let width = WIDE.min(window.0 - 32.0);
     let over = over_window(look, "usage-prices", width, Main::close_prices, content);
     // The lists lie over it: what scrolls in it would cut them.
     Some(over.children(layer))
+}
+
+/// The columns of the prices go on at the right, out of sight.
+fn is_narrow(window: (f32, f32)) -> bool {
+    window.0 < WIDE + 32.0
 }
 
 /// The model names the fields offer (the `datalist`s of `UsagePriceOverrides.tsx`).
@@ -427,7 +443,7 @@ fn grid(
     let bar = ScrollBarStyle::native(look.muted, look.text);
     let bar = bar.inside().always_visible();
     // The bar of the columns lies under the last row, not on it.
-    let under = if window.0 < WIDE + 32.0 { 12.0 } else { 4.0 };
+    let under = if is_narrow(window) { 12.0 } else { 4.0 };
     let table = col()
         .key("prices-table")
         .role("table")

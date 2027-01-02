@@ -1131,15 +1131,35 @@ fn the_prices_of_models_can_be_reached_in_a_narrow_window() {
     let inside = |at: [f32; 4]| at[0] >= table[0] && at[0] + at[2] <= table[0] + table[2] + 0.5;
     assert!(!inside(add(&narrow)), "nothing is out of sight");
     assert!(bar(&narrow), "nothing says that there is more");
-    // It has the keyboard as the dialog opens: away from it, and back.
-    for key in ["price-model:claude-sonnet-5-5-act", "prices-add"] {
-        narrow.update(move |_, tx| tx.focus(key, true));
+    // The keyboard is where the person looks, and Tab brings what it comes to into sight. What takes
+    // a row's prices away stands in the last column.
+    let focused = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        all.find(|one| one.focused).expect("the keyboard")
+    };
+    let first = focused(&narrow);
+    assert!(
+        first.path.contains("price-model:claude-sonnet-5-5-Alias"),
+        "{}",
+        first.path
+    );
+    assert!(first.rect[0] < table[0] + table[2], "{:?}", first.rect);
+    let last = "price-model:claude-sonnet-5-5-act";
+    for _ in 0..12 {
+        if focused(&narrow).key.as_deref() == Some(last) {
+            break;
+        }
+        narrow.key(KeyEvent::from(Key::Tab));
         settle(&mut narrow);
+        let at = focused(&narrow);
+        assert!(inside(at.rect), "{}: {:?} in {table:?}", at.path, at.rect);
     }
-    assert!(inside(add(&narrow)), "{:?} in {table:?}", add(&narrow));
+    assert_eq!(focused(&narrow).key.as_deref(), Some(last));
 
     crate::still::forget();
-    assert!(!bar(&scene("usage-prices")), "a bar in a wide window");
+    let wide = scene("usage-prices");
+    assert!(!bar(&wide), "a bar in a wide window");
+    assert_eq!(focused(&wide).key.as_deref(), Some("prices-add"));
 }
 
 /// A press beside "Commit changes" or "Save plan" closes it only where nothing would be lost.
