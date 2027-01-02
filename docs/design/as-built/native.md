@@ -46,6 +46,14 @@ What `native/` does with a thread. The layout of the workspace is in
   commit, and what is mounted there is heard before that frame is shown. Only words of an answer or a
   sent message are held: `scroll_key_to` moves the nearest room that scrolls, and a group of steps or
   printed output is one.
+- The end of a conversation glides after what the agent writes (`Lines::follow` in the same file). T3 Code does
+  it with `scrollTo({ behavior: "smooth" })` while a turn works. Measured in Chromium: 56 points take 45 ms for
+  half and 112 for all, 229 points 81 and 231, 800 points 131 and 414; asked again on the way it stops for two
+  or three frames. Rune's glide (half in 86 ms, nine tenths in 198, whatever the way) keeps its speed when the
+  end moves on, so it is asked once and not again until it is there. Needed for it: `release_stick_bottom` in the same
+  drawing (else the list is pinned and lands), and a place in `app/news.rs` (an unprompted drawing turns a glide
+  off). On the way `on_at_bottom` says "no": `glides_to_end` is asked wherever "has scrolled away" is decided.
+  `grow_visible_tail` was not taken: it hides the new words behind an edge.
 - That page is asked for ahead of a reader who scrolls up, further ahead the faster they go, and
   small pages are followed by up to three more (`client/src/earlier.rs`, the web's
   `threadHistoryAutoLoad.ts`). The first row in sight asks too, however it came there; after a

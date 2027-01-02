@@ -8,8 +8,8 @@
 //!
 //! What a press changes Rune moves by itself. What a server says or a timer brings reaches the
 //! window without one, and lands at once unless it asks to move: here it asks. Everything beside the
-//! list still lands at once ([`super::news`]): what is streamed, and the buttons of a question,
-//! never move under the pointer.
+//! list still lands at once ([`super::news`]), as the buttons of a question, which never move under
+//! the pointer. Only the end of a conversation asks too.
 
 use rune::Tx;
 use talia_native_parts::list;

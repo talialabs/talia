@@ -37,7 +37,8 @@ each value stands the file and the line it is from. The colours are the app's (`
   there at once too.
 - What a server says or a timer brings lands at once. The places whose change is to be seen ask
   for it in one place of the app (`app/news.rs`), and in that drawing everything else is held
-  still (`news::News`). Those are the list of threads, the messages over the window, and the offer to undo.
+  still (`news::News`). Those are the list of threads, the messages over the window,
+  the offer to undo, and the end of a conversation.
 - Another: a surface that changes its size (`surface.rs`) glides also on a server's news, as
   the pill above the composer does. Its content is at its new place at once, its bottom edge stays,
   and `still_since` keeps a press off it while it moves. What belongs to another (the pill of a pane
@@ -50,8 +51,16 @@ each value stands the file and the line it is from. The colours are the app's (`
   and would be somewhere else in the next one: it goes up once, by an offset, in `UNFOLD`. Where the
   thread is longer than the window its end does not move at all, and one who has scrolled up keeps
   what one reads, as far as the scroll can take up what went; the rest is this movement too.
-- Never moves: a list that is loaded, that comes whole again, or that is another server's; words
-  that are streamed; anything while the person drags. Nor does a list glide to a row it is sent to
+- Another: the end of a conversation that an agent writes (`app/src/line_stays.rs::Lines::follow`), as in T3
+  Code. Who reads at the end sees the new words in the first frame, whole, under those that stand where
+  they were, and all of it goes up to the new end on Rune's glide: nine tenths of the way in a fifth of a
+  second. What comes meanwhile only moves that end, and it goes on from where it is, as fast as it was. The
+  same for a block of code, a table, the steps of the work and the end of the turn, in a second pane, a side
+  chat and a thread of another machine. It is there at once with reduced motion, while a button is held (one
+  selects words), while the connection is cut or the thread is read anew, and in a conversation that
+  opens. Who has scrolled up stands still.
+- Never moves: a list that is loaded, that comes whole again, or that is another server's; streamed words
+  by themselves, which do not fade or slide in; anything while the person drags. Nor does a list glide to a row it is sent to
   (`list::Rows::jumps`): it is there, and only what changed its place among the others glides.
 - Words that say something loads come after 150 ms and go at once (`wait.rs`): most of it is there before, and
   words for a few pictures only flicker. Done in the side panel: changes, files, a file, an attachment, a side chat.
