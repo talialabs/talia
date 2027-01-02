@@ -16,6 +16,7 @@ use crate::app::linked::Read;
 use crate::app::notices::Notice;
 use crate::app::{App, Aside, Main};
 use crate::events_view;
+use crate::late::What;
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
 use crate::tables;
@@ -60,7 +61,7 @@ pub(super) fn view(
         error: Default::default(),
     };
     match line {
-        Row::Older(older) => earlier(look, read, *older),
+        Row::Older(older) => earlier(&shown, read, *older),
         // Its pictures are on the other machine.
         Row::Viewed { .. } => col(),
         Row::Item(item) => match own(&shown, read, item) {
@@ -208,45 +209,22 @@ fn signed(look: &Look, sign: El, words: String) -> El {
         )
 }
 
-fn earlier(look: &Look, read: &Read, older: Older) -> El {
-    let words = match older {
-        Older::Loading => "Loading earlier turns…",
-        _ => "Load earlier turns",
-    };
+/// As the thread's own conversation has it ([`rows::earlier`]).
+fn earlier(shown: &Shown, read: &Read, older: Older) -> El {
     let (machine, thread) = read.at();
     let (machine, thread) = (machine.to_owned(), thread.to_owned());
-    let button = row()
-        .key("linked-earlier")
-        .h(28.0)
-        .px(10.0)
-        .radius(8.0)
-        .items_center()
-        .role("button")
-        .focusable(true)
-        .press_on_return()
-        .label("Load earlier turns")
-        .aria_disabled(older == Older::Loading)
-        .hover_fill(look.hover)
-        .child(text(words).font(SMALL).color(look.muted));
-    let button = match older {
-        Older::Loading => button,
-        _ => button.on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.load_older_linked(&machine, &thread);
-            }
-        }),
-    };
-    let failed = (older == Older::Failed).then(|| {
-        text("Could not load earlier turns. Try again.")
-            .font(TINY)
-            .color(look.failed)
-    });
-    col()
-        .py(8.0)
-        .gap(4.0)
-        .items_center()
-        .children(failed)
-        .child(button)
+    let stand = rows::older_stand(read.view(), shown.links.is_away());
+    let words = ["Load earlier turns", "Loading earlier turns…"];
+    rows::earlier(
+        shown.look,
+        What::EarlierTurns,
+        older,
+        &stand,
+        words,
+        move |main| {
+            main.load_older_linked(&machine, &thread);
+        },
+    )
 }
 
 /// Markdown as the thread's own answers have it, without what reads or opens files.

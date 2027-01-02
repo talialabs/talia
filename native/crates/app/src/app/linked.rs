@@ -14,6 +14,7 @@ use talia_native_client::output::Detail;
 use talia_native_client::thread::{Kind, Older, ThreadFold, ThreadView};
 use talia_native_client::time::Millis;
 use talia_native_client::timeline::{Calls, Folds, Row, meta_last, rows_folded};
+use talia_native_client::unloaded::Unloaded;
 use talia_native_client::wire::{HistoryPage, ThreadItem};
 use talia_native_client::{News, Refusal, Session};
 
@@ -72,11 +73,11 @@ pub enum Connect {
 /// The state of a step that is to be asked for once more: no step is in it.
 pub(in crate::app) const AGAIN: &str = "again";
 
-/// Has what failed of these steps asked for with the next fold.
+/// Has what failed of these steps, and may come now, asked for with the next fold.
 pub(in crate::app) fn forget_failed(steps: &mut HashMap<String, (String, Arc<Detail>)>) -> bool {
     let mut any = false;
     for (state, detail) in steps.values_mut() {
-        if detail.has_failed() && !detail.again {
+        if detail.may_come() && !detail.again {
             AGAIN.clone_into(state);
             any = true;
         }
@@ -571,18 +572,32 @@ impl Main {
         let call = linked::history(&read.machine, &read.thread, &cursor);
         let of = prefix.to_owned();
         self.call(call, move |main, answer| {
+            let connected = main.is_connected();
             let Some(read) = main.linked_threads.read.get_mut(&of) else {
                 return;
             };
-            let page = answer
-                .ok()
-                .and_then(|value| serde_json::from_value::<HistoryPage>(value).ok());
+            let page = match answer {
+                Ok(value) => serde_json::from_value::<HistoryPage>(value).map_err(|error| {
+                    Some(Unloaded {
+                        why: format!("The answer cannot be read: {error}"),
+                        again: true,
+                    })
+                }),
+                // Lost with the connection, as the client does with the threads it has itself.
+                Err(refusal) if refusal.is_unreached() && !connected => Err(None),
+                Err(refusal) => Err(Some(linked::unloaded(&refusal, "this server", &read.label))),
+            };
             match page {
-                Some(page) => {
+                Ok(page) => {
                     read.paged |= read.fold.add_older(&cursor, page);
                 }
-                None => {
-                    read.fold.older_failed();
+                Err(why) => {
+                    match why {
+                        Some(why) => read.fold.older_failed(why),
+                        None => {
+                            read.fold.older_lost();
+                        }
+                    }
                     read.forget_asks();
                     read.restore = None;
                 }
@@ -664,8 +679,8 @@ impl Main {
                 let mut answered = match answer {
                     Ok(answer) => Detail::answered(answer),
                     Err(refusal) => {
-                        let why = linked::item_failure(&refusal, "this server", &read.label);
-                        Detail::failed(why)
+                        let why = linked::unloaded(&refusal, "this server", &read.label);
+                        Detail::unloaded(why)
                     }
                 };
                 // Its pictures are on the other machine.

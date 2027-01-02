@@ -7749,6 +7749,24 @@ Side chats and the panes of subagents and linked threads fold as the setting say
   next connection (`Details::forget_requests`, `Main::steps_reconnected`), and of a linked thread also when its machine answers again.
   After a sleep the client tells of the connection before it gives up what was asked too long ago (`Worker::begin`): in a side chat
   and a linked thread such a refusal is asked once more (`Main::lost_before_this_connection`).
+- Images, earlier messages and the diff of an approval have the same line and the same "Retry". Why something did not come, and whether
+  asking again can help, is `Unloaded` (`client/src/unloaded.rs`): what the server says is not there, not allowed or too large has no
+  "Retry", and the next connection does not ask for it either; so it is with a thought, an output and a linked thread (`linked::unloaded`),
+  whose server may also be too old for the request. An image has the line in its own place, whose size does not change where it
+  is known; in a place too small for words there is a sign, and the words are its name and its help (`late::in_box`); too narrow or too
+  low for the button too, it has only the sign. "Retry" is also in the right-press menu of an image of an answer or a step. In a table or between
+  words a box of a known size gets higher for the words of a failure, never for what only waits for the connection (`lined::say`). One that was lost
+  with the connection says nothing but that it loads when the connection is back. An image from the web does not wait for the connection
+  to the server: it is got without it. What is said of a file never has its whole address, which can hold a key to it.
+- When an image's "Retry" goes, the keyboard is on the image, or on the box that says why it is not there: each place of an
+  image has one key whatever stands in it (`media::place_of`), since a key that comes and goes moves the button in the tree, and in a line what
+  holds it has one too (`lined::drawn`). The box keeps the keyboard while the next connection asks again. In the large
+  view it is on the picture, on "Try again" or on "Close", and of a diff on the button of its own card.
+- A new connection asks for images as a thread that opens does (`Main::pictures_reconnected`): in sight first, no more at a time than the
+  line has room for, and those far away when they come into sight. What stands beside the thread or in an opened step is asked for at once,
+  also a side chat's: it has a pane of its own, with its own pictures (`Main::tend_pictures`).
+- A linked thread says "earlier turns", as its button does. The
+  button of a diff is named by its file, as an approval can have several.
 - The task list's row names the step under way, or the next one: "Tasks 1/3 · Fill the oil".
 - A command is shown without its shell (`inline_scripts::wrapped`: `bash -lc '…'` and the like). The
   wrappers of `cmd` and PowerShell are left as they are.

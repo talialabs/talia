@@ -63,7 +63,7 @@ fn saying_it(words: &str) -> Runtime<App> {
 fn drawn(runtime: &Runtime<App>, role: &str, called: &str) -> Vec<(String, [f32; 4])> {
     let elements = runtime.elements().into_iter();
     elements
-        .filter(|one| one.key.as_deref() == Some("picture") && one.role == role)
+        .filter(|one| one.role == role)
         .filter(|one| one.accessible_name.as_deref() == Some(called))
         .map(|one| (one.path.to_string(), one.rect))
         .collect()

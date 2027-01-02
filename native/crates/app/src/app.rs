@@ -2862,11 +2862,7 @@ impl Main {
             main.watch_queued_edit(None);
             main.settle_requests();
             main.follow_rewind();
-            main.load_pictures();
-            main.reask_written(!was);
-            if !was && main.viewer().is_some_and(|open| open.pane == main.pane()) {
-                main.viewed_reconnected();
-            }
+            main.tend_pictures(!was);
             main.tend_own_pages();
             if !was {
                 main.own_pages_reconnected();
@@ -2884,6 +2880,9 @@ impl Main {
         self.reveal_thread();
         self.take_in_terminals();
         self.every_pane(|main| {
+            if main.held().is_some() {
+                main.tend_pictures(!was);
+            }
             if !was {
                 main.file_page_reconnected();
                 main.viewers_reconnected();

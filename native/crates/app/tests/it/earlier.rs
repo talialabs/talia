@@ -8,6 +8,7 @@ use talia_native::app::App;
 use talia_native_client::connection::State;
 use talia_native_client::tabs::Direction;
 use talia_native_client::thread::{Item, Kind, Older, ThreadView};
+use talia_native_client::unloaded::Unloaded;
 use talia_native_client::{Action, Beside, View};
 
 use crate::window::{actions, main_of};
@@ -204,15 +205,26 @@ fn a_page_that_failed_is_asked_for_by_a_press_only_and_then_it_goes_on() {
         thread.older = older;
         thread
     };
+    let failed = |older: Older| {
+        let mut thread = of(older);
+        let why = "The server did not answer in time.".to_owned();
+        thread.older_why = Some(Arc::new(Unloaded { why, again: true }));
+        thread
+    };
     shows(&mut runtime, of(Older::Loading));
-    shows(&mut runtime, of(Older::Failed));
-    let failed = "Earlier messages could not be loaded. Try again";
-    assert!(says(&runtime, failed));
+    shows(&mut runtime, failed(Older::Failed));
+    let why = "Couldn't load earlier messages: The server did not answer in time.";
+    assert!(says(&runtime, why));
     assert_eq!(asked(&runtime), before);
     runtime.click("earlier");
     settle(&mut runtime);
     assert_eq!(asked(&runtime), before + 1);
-    shows(&mut runtime, of(Older::Loading));
+    shows(&mut runtime, failed(Older::Loading));
+    assert!(says(&runtime, why), "until the answer");
+    assert!(says(&runtime, "Retrying…"));
+    runtime.click("earlier");
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime), before + 1, "not twice");
     shows(&mut runtime, part(&whole, 171));
     assert_eq!(asked(&runtime), before + 2);
 }

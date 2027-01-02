@@ -20,6 +20,7 @@ use talia_native_client::requests::Asked;
 use talia_native_client::send::Picture;
 use talia_native_client::thread::{Item, Kind, Status, ThreadView, Tool};
 use talia_native_client::time::Millis;
+use talia_native_client::unloaded::Unloaded;
 use talia_native_client::{Call, NOT_REACHED, Refusal, file_link, work};
 
 use super::drawing::Drawing;
@@ -30,6 +31,7 @@ use super::picture_shelf::Key;
 use super::players::{self, Shelf};
 use super::tab_player::is_of_tab;
 use super::{Main, PaneId, settings};
+use crate::late::Stand;
 
 pub(crate) use ahead::{sent_when_near, when_near};
 pub use closer::{AREA, Closer, Drawn, Room, STILL, Zoom};
@@ -89,7 +91,10 @@ pub struct Full {
 #[derive(Default)]
 pub struct Tile {
     asked: bool,
-    failed: bool,
+    /// The answer is not here yet.
+    asking: bool,
+    /// Why it cannot be shown.
+    why: Option<Unloaded>,
     /// It was not got because its server was not reached.
     unreached: bool,
     /// It was asked for once more by itself since the server was last there again.
@@ -102,12 +107,17 @@ pub struct Tile {
 impl Tile {
     #[must_use]
     pub fn failed(&self) -> bool {
-        self.failed
+        self.why.is_some()
     }
 
     #[must_use]
     pub fn unreached(&self) -> bool {
         self.unreached
+    }
+
+    /// It failed, and a second try can help.
+    fn may_come(&self) -> bool {
+        self.why.as_ref().is_some_and(|why| why.again)
     }
 }
 
@@ -173,6 +183,27 @@ pub enum Answer {
     Failed,
 }
 
+/// A picture that did not come.
+struct Lost {
+    why: Unloaded,
+    /// It is asked for again.
+    asked: bool,
+}
+
+/// What becomes of a picture that did not come.
+#[derive(PartialEq)]
+pub(super) enum Missed {
+    /// There is no connection: it is asked for on the next one.
+    Later,
+    /// It was lost with the connection before this one, or may have been.
+    Again,
+    /// Its place says why.
+    Said,
+}
+
+/// What came is no picture, or one that nothing here can draw.
+const UNREADABLE: &str = "The file cannot be shown as an image.";
+
 /// The viewer, over the window.
 #[derive(Default)]
 pub struct State {
@@ -185,8 +216,17 @@ pub struct State {
 pub struct Seen {
     /// By source.
     answers: HashMap<String, Answer>,
-    /// Those that could not be got, also while they are asked for again.
-    lost: HashSet<String>,
+    /// Those that could not be got, also while they are asked for again. Those of sent messages too,
+    /// by [`attached_key`].
+    lost: HashMap<String, Lost>,
+    /// Those that were asked for once more by themselves since the connection was last there again.
+    once: HashSet<String>,
+    /// The place whose "Retry" was pressed last, by its key (`media::place_of`): it can hold the
+    /// keyboard, also while it only says why.
+    tried: Option<String>,
+    /// What was asked for and did not come yet, by the key it is kept under, but for those of sent
+    /// messages and those that stand in the words themselves.
+    wanted: HashMap<String, (Option<String>, Origin)>,
     /// Videos and sounds an answer names: the address the server gave, once it is there.
     played: HashMap<String, Option<String>>,
     /// What plays those here, where this app does.
@@ -293,18 +333,20 @@ pub(crate) fn kept(beside: Option<&str>, key: &str) -> String {
     }
 }
 
-/// The key an attached video or sound is kept under.
+const ATTACHED: &str = "\0attachment:";
+
+/// The key an attached picture, video or sound is kept under.
 pub(crate) fn attached_key(id: &str) -> String {
-    format!("\0attachment:{id}")
+    format!("{ATTACHED}{id}")
 }
 
 pub(crate) fn is_attached(key: &str) -> bool {
-    key.starts_with("\0attachment:")
+    key.starts_with(ATTACHED)
 }
 
 /// What [`attached_key`] and [`kept`] made the key of a player from.
 pub(super) fn played_origin(key: &str) -> (Option<&str>, Origin) {
-    if let Some(id) = key.strip_prefix("\0attachment:") {
+    if let Some(id) = key.strip_prefix(ATTACHED) {
         return (None, Origin::Attachment(id.to_owned()));
     }
     if is_of_tab(key) {
@@ -375,10 +417,79 @@ impl Seen {
     /// Whether a picture could not be got or read. It stays so until it is here.
     #[must_use]
     pub fn gone(&self, source: &str) -> bool {
-        self.lost.contains(source)
+        self.lost.contains_key(source)
             || self
                 .picture(source)
                 .is_some_and(|one| one.error().is_some())
+    }
+
+    /// It is asked for: what it says of the last time stays until there is an answer.
+    pub(super) fn asks(&mut self, key: &str) {
+        if let Some(lost) = self.lost.get_mut(key)
+            && !std::mem::replace(&mut lost.asked, true)
+        {
+            self.version += 1;
+        }
+    }
+
+    /// For a scene, whose rows come after the answers: they do not ask again for what failed.
+    pub(crate) fn rest(&mut self) {
+        for answer in self.answers.values_mut() {
+            if matches!(answer, Answer::Failed) {
+                *answer = Answer::Loading;
+            }
+        }
+    }
+
+    /// The place where a picture was tried again last, by its key.
+    pub(crate) fn tried(&self) -> Option<&str> {
+        self.tried.as_deref()
+    }
+
+    /// Its "Retry" was pressed or has the keyboard.
+    pub(crate) fn set_tried(&mut self, place: &str) {
+        self.tried = Some(place.to_owned());
+    }
+
+    pub(crate) fn is_tried(&self, place: &str) -> bool {
+        self.tried() == Some(place)
+    }
+
+    /// It can be shown after all.
+    pub(super) fn found(&mut self, key: &str) {
+        self.lost.remove(key);
+    }
+
+    /// What came for it cannot be shown.
+    pub(super) fn unreadable(&mut self, key: &str) {
+        self.says(key, Unloaded::for_good(UNREADABLE));
+    }
+
+    /// The pane no longer shows the thread `beside`: what that names is asked for no more.
+    pub(super) fn leaves(&mut self, beside: &str) {
+        let Self {
+            wanted,
+            files,
+            answers,
+            lost,
+            ..
+        } = self;
+        wanted.retain(|key, (of, _)| {
+            let stays = of.as_deref() != Some(beside);
+            if !stays {
+                files.remove(key);
+                answers.remove(key);
+                lost.remove(key);
+            }
+            stays
+        });
+        self.version += 1;
+    }
+
+    fn says(&mut self, key: &str, why: Unloaded) {
+        let lost = Lost { why, asked: false };
+        self.lost.insert(key.to_owned(), lost);
+        self.version += 1;
     }
 
     /// How wide the row of the message `item` is, up to [`ROOM`]; as wide until it was laid out.
@@ -757,7 +868,7 @@ impl Main {
         // Those beside it wait until it is here ([`Self::keep_tile`]).
         let shown = &open.tiles[at];
         let read = !matches!(open.entries[at].origin, Origin::Diagram { .. });
-        let alone = read && shown.file.is_none() && !shown.failed;
+        let alone = read && shown.file.is_none() && !shown.failed();
         let number = open.number;
         let of = open.of.clone();
         let count = open.entries.len();
@@ -777,6 +888,7 @@ impl Main {
                 continue;
             }
             tile.asked = true;
+            tile.asking = true;
             tile.unreached = false;
             self.picture_file(of.as_deref(), origin, move |main, file| {
                 main.keep_tile(number, index, file)
@@ -797,8 +909,10 @@ impl Main {
         let Some(tile) = self.tile(number, index) else {
             return;
         };
+        tile.asking = false;
         match file {
             Ok(file) => {
+                // Why it failed stays until it can be shown.
                 tile.file = Some(file);
                 let Some(open) = &self.viewer.open else {
                     return;
@@ -808,9 +922,10 @@ impl Main {
                 }
             }
             // Asked again when it is looked at the next time, and when the server is there again.
-            Err(refusal) if refusal.tag == NOT_REACHED => {
+            Err(refusal) if refusal.tag == NOT_REACHED && Unloaded::of(&refusal).again => {
                 tile.asked = false;
                 tile.unreached = true;
+                tile.why = None;
                 // A line that died silently is given up long after the server is there again, or
                 // after another took its place.
                 let once_more = is_there && !tile.again;
@@ -825,7 +940,7 @@ impl Main {
                 }
                 return;
             }
-            Err(_) => tile.failed = true,
+            Err(refusal) => tile.why = Some(Unloaded::of(&refusal)),
         }
         // Now those beside it.
         if let Some(open) = &self.viewer.open
@@ -840,18 +955,50 @@ impl Main {
         if let Some(open) = &mut self.viewer.open {
             for tile in &mut open.tiles {
                 tile.again = false;
+                // Those beside the shown one are got with it, or when they are looked at.
+                if tile.may_come() && !tile.asking && !tile.making {
+                    tile.asked = false;
+                }
             }
         }
         self.view_again();
     }
 
-    /// Gets the shown picture again whose server was not reached.
+    /// Gets the shown picture again that could not be got and may be now.
     pub fn view_again(&mut self) {
-        if let Some(open) = &self.viewer.open
-            && open.tile().unreached
-        {
-            self.look_at(open.at);
+        let Some(open) = &mut self.viewer.open else {
+            return;
+        };
+        let at = open.at;
+        let tile = &mut open.tiles[at];
+        let failed = tile.may_come() && !tile.making;
+        if failed {
+            // Why it failed stays until there is an answer.
+            tile.asked = false;
         }
+        if failed || tile.unreached {
+            self.look_at(at);
+        }
+    }
+
+    /// How it stands with the shown picture, which could not be got.
+    pub(crate) fn viewed_stand(&self) -> Option<Stand> {
+        let open = self.viewer.open.as_ref()?;
+        let tile = open.tile();
+        Some(Stand {
+            why: Some(tile.why.clone()?),
+            asked: tile.asking || tile.making,
+            away: !self.is_of_web(open.of(), &open.entry().origin) && self.is_away(),
+        })
+    }
+
+    /// Whether a picture is not got through the server.
+    fn is_of_web(&self, beside: Option<&str>, origin: &Origin) -> bool {
+        let Origin::Named { source, .. } = origin else {
+            return false;
+        };
+        let cwd = self.folder_of(beside);
+        matches!(pictures::named(source, cwd.as_deref()), Named::Web(_))
     }
 
     fn make_full(&mut self, number: u64, which: std::ops::Range<usize>) {
@@ -876,12 +1023,12 @@ impl Main {
                 tile.making = false;
                 match made.ok().and_then(|made| made.decoded) {
                     Some(decoded) => {
-                        tile.failed = false;
+                        tile.why = None;
                         let mut shown = Shown::of(decoded);
                         shown.moving = Some(image.clone());
                         tile.full = Some(Full { shown, image });
                     }
-                    None => tile.failed = true,
+                    None => tile.why = Some(Unloaded::for_good(UNREADABLE)),
                 }
             });
         }
@@ -1004,7 +1151,9 @@ impl Main {
             self.folder_of(beside).is_none(),
             self.picture_folder(beside).is_none(),
         );
-        self.seen.version ^ (u64::from(homeless.0) << 63) ^ (u64::from(homeless.1) << 62)
+        // What is not here says so where there is no connection.
+        let away = u64::from(self.is_away()) << 61;
+        self.seen.version ^ away ^ (u64::from(homeless.0) << 63) ^ (u64::from(homeless.1) << 62)
     }
 
     /// Gets what the answer `item` names and is not here: its row is on screen, as a page's
@@ -1092,6 +1241,13 @@ impl Main {
             return;
         }
         self.seen.answers.insert(key.clone(), Answer::Loading);
+        self.seen.asks(&key);
+        let in_words =
+            matches!(&origin, Origin::Named { source, .. } if source.starts_with("data:"));
+        if !in_words {
+            let of = (beside.map(str::to_owned), origin.clone());
+            self.seen.wanted.insert(key.clone(), of);
+        }
         if let Some((path, relative)) = self.host_path(beside, &origin)
             && let Some(thread) = beside.or_else(|| self.thread_id()).map(str::to_owned)
         {
@@ -1154,6 +1310,7 @@ impl Main {
         let call = self.in_answer(call);
         let of = self.answer_key(&written.thread, &written.path);
         let whole = Key::File(written.thread.clone(), written.path.clone(), 0);
+        self.seen.asks(&key);
         let side = self.side_wanted();
         // Not the open thread: that one can be a draft, and this one is opened again after it.
         let kept = self.shelf_of();
@@ -1221,35 +1378,184 @@ impl Main {
             Ok(file) => {
                 let image = self.cached_image(file);
                 self.seen.decoding.push(image.clone());
+                self.seen.wanted.remove(&key);
                 if shown {
                     self.seen.coming.push((key, image));
                 } else {
-                    self.seen.lost.remove(&key);
+                    self.seen.found(&key);
                     self.seen.answers.insert(key, Answer::Ready(image));
                 }
             }
-            // Asked again when it is wanted the next time; what is shown stays.
-            Err(refusal) if refusal.tag == NOT_REACHED => {
-                if let Some(written) = self.seen.files.get_mut(&key) {
+            Err(refusal) => {
+                let unreached = refusal.tag == NOT_REACHED;
+                if unreached && let Some(written) = self.seen.files.get_mut(&key) {
                     written.revision = None;
                 }
-                if !shown {
-                    self.seen.answers.remove(&key);
+                // What is shown stays, and is asked about again on the next connection.
+                if !(shown && unreached) {
+                    match self.picture_missed(&key, &refusal) {
+                        // Also when it is wanted the next time.
+                        Missed::Later => {
+                            self.seen.answers.remove(&key);
+                        }
+                        Missed::Again => {
+                            self.seen.answers.remove(&key);
+                            self.retry_picture(&key);
+                        }
+                        Missed::Said => {
+                            self.seen.answers.insert(key, Answer::Failed);
+                        }
+                    }
                 }
-            }
-            Err(_) => {
-                self.seen.lost.insert(key.clone());
-                self.seen.answers.insert(key, Answer::Failed);
             }
         }
         self.seen.version += 1;
     }
 
-    /// The agent may have written files: their pictures are asked for again. And so are, once the
-    /// server is there `again`, those it could not be asked about.
-    pub(crate) fn reask_written(&mut self, again: bool) {
-        if self.seen.files.is_empty() {
+    /// The picture under `key` did not come.
+    pub(super) fn picture_missed(&mut self, key: &str, refusal: &Refusal) -> Missed {
+        let why = Unloaded::of(refusal);
+        if refusal.tag == NOT_REACHED && why.again {
+            if !self.is_connected() {
+                if let Some(lost) = self.seen.lost.get_mut(key) {
+                    lost.asked = false;
+                }
+                self.seen.version += 1;
+                return Missed::Later;
+            }
+            // The client gives up what has waited too long only after it has told of the connection
+            // there is now (`Main::lost_before_this_connection`).
+            if self.seen.once.insert(key.to_owned()) {
+                return Missed::Again;
+            }
+        }
+        self.seen.says(key, why);
+        Missed::Said
+    }
+
+    /// "Retry" in this `place` of the picture under `key`.
+    pub(crate) fn try_picture(&mut self, key: &str, place: &str) {
+        self.seen.set_tried(place);
+        self.seen.version += 1;
+        self.retry_picture(key);
+    }
+
+    /// Whether the place of the picture under `key` has "Retry" now.
+    pub(crate) fn offers_picture(&self, key: &str) -> bool {
+        let stand = self.picture_stand(key);
+        !stand.away && stand.why.is_some_and(|why| why.again)
+    }
+
+    /// Whether that is not pressed yet.
+    pub(crate) fn may_retry_picture(&self, key: &str) -> bool {
+        self.offers_picture(key) && !self.picture_stand(key).asked
+    }
+
+    /// Asks for the picture under `key` once more.
+    pub(crate) fn retry_picture(&mut self, key: &str) {
+        if let Some(id) = key.strip_prefix(ATTACHED) {
+            self.load_picture(id.to_owned());
+        } else if self.seen.files.contains_key(key) {
+            self.seen.answers.insert(key.to_owned(), Answer::Loading);
+            self.ask_written(key.to_owned());
+        } else if let Some((beside, origin)) = self.seen.wanted.get(key).cloned() {
+            self.seen.answers.remove(key);
+            self.want_picture(beside.as_deref(), key.to_owned(), origin);
+        }
+    }
+
+    /// The pictures of the pane, when there is news or the server is there `again`. A side chat has a
+    /// pane of its own, with its own pictures.
+    pub(super) fn tend_pictures(&mut self, again: bool) {
+        self.load_pictures();
+        let stale = self.reask_written(again);
+        if !again {
             return;
+        }
+        self.pictures_reconnected(stale);
+        if (self.viewer.open.as_ref()).is_some_and(|open| open.pane == self.pane()) {
+            self.viewed_reconnected();
+        }
+    }
+
+    /// The server is there again: what could not be got and may be now is asked for, and so are the
+    /// `stale` ones of [`Main::reask_written`]. As when they were asked for first: what is in sight
+    /// in its order, as far as the line has room, and the rest of the conversation once it comes
+    /// into sight. What stands beside the conversation, or in an opened step, waits for nothing.
+    pub(super) fn pictures_reconnected(&mut self, stale: Vec<String>) {
+        self.seen.once.clear();
+        let failed = { self.seen.lost.iter() }
+            .filter(|(_, lost)| lost.why.again && !lost.asked)
+            .map(|(key, _)| key);
+        let unasked =
+            { self.seen.wanted.keys() }.filter(|key| !self.seen.answers.contains_key(*key));
+        let mut again: HashSet<String> = failed.chain(unasked).cloned().collect();
+        again.extend(stale);
+        if again.is_empty() {
+            return;
+        }
+        let (in_sight, far) = self.pictures_by_sight();
+        for key in in_sight {
+            if !again.remove(&key) {
+                continue;
+            }
+            if self.holds_back(None, &key) {
+                self.unask_picture(&key);
+            } else {
+                self.retry_picture(&key);
+            }
+        }
+        for key in far {
+            if again.remove(&key) {
+                self.unask_picture(&key);
+            }
+        }
+        for key in again {
+            self.retry_picture(&key);
+        }
+    }
+
+    /// Nobody has asked for the picture under `key`: it is got when it comes into sight, or when
+    /// there is room on the line. What is said of the last time stays.
+    fn unask_picture(&mut self, key: &str) {
+        match key.strip_prefix(ATTACHED) {
+            Some(id) => self.wait_for_picture(id),
+            None => {
+                self.seen.answers.remove(key);
+            }
+        }
+        // What was got early in vain may be got so again.
+        self.seen.ahead.remove(key);
+        self.seen.version += 1;
+    }
+
+    /// How it stands with the picture under `key`, which is not here.
+    pub(crate) fn picture_stand(&self, key: &str) -> Stand {
+        let lost = self.seen.lost.get(key);
+        let broken = self
+            .seen
+            .picture(key)
+            .is_some_and(|one| one.error().is_some());
+        let why = match lost {
+            Some(lost) => Some(lost.why.clone()),
+            None => broken.then(|| Unloaded::for_good(UNREADABLE)),
+        };
+        let web = { self.seen.wanted.get(key) }
+            .is_some_and(|(beside, origin)| self.is_of_web(beside.as_deref(), origin));
+        Stand {
+            why,
+            asked: lost.is_some_and(|lost| lost.asked),
+            away: !web && self.is_away(),
+        }
+    }
+
+    /// The agent may have written files: their pictures are asked for again. And so are, once the
+    /// server is there `again`, those it could not be asked about; the ones of them that are not
+    /// shown are only named, for [`Main::pictures_reconnected`].
+    pub(crate) fn reask_written(&mut self, again: bool) -> Vec<String> {
+        let mut unseen = Vec::new();
+        if self.seen.files.is_empty() {
+            return unseen;
         }
         let mut marks: HashMap<Option<String>, Option<Mark>> = HashMap::new();
         for written in self.seen.files.values() {
@@ -1260,18 +1566,38 @@ impl Main {
             }
         }
         let mut stale = Vec::new();
-        for (key, written) in &mut self.seen.files {
+        let Seen {
+            files,
+            lost,
+            answers,
+            ..
+        } = &mut self.seen;
+        for (key, written) in files {
             let Some(mark) = marks.get(&written.beside) else {
                 continue;
             };
-            if *mark != written.mark || (again && written.revision.is_none()) {
+            // Of one that was here, or whose address was, the state is known, and it can still have
+            // failed since.
+            let failed = { lost.get(key) }.is_some_and(|lost| lost.why.again);
+            if *mark != written.mark || (again && (failed || written.revision.is_none())) {
                 written.mark.clone_from(mark);
-                stale.push(key.clone());
+                let shown = matches!(answers.get(key), Some(Answer::Ready(_)));
+                if again && !shown {
+                    unseen.push(key.clone());
+                } else {
+                    stale.push(key.clone());
+                }
             }
         }
         for key in stale {
+            // On its way, so that its row does not ask too.
+            self.seen
+                .answers
+                .entry(key.clone())
+                .or_insert(Answer::Loading);
             self.ask_written(key);
         }
+        unseen
     }
 
     /// Gets the pictures of `entries` that are not here.
@@ -1474,6 +1800,9 @@ impl Main {
         }
         self.seen.answers.clear();
         self.seen.lost.clear();
+        self.seen.once.clear();
+        self.seen.tried = None;
+        self.seen.wanted.clear();
         self.seen.played.clear();
         self.seen.players.clear();
         self.seen.decoding.clear();

@@ -242,24 +242,58 @@ impl Main {
     }
 
     pub(super) fn ask_child_step(&mut self, thread: &str, item: String) {
+        self.get_child_step(thread, item, true);
+    }
+
+    /// "Retry" of the diff on a card.
+    pub(crate) fn retry_child_step(&mut self, thread: &str, item: &str) {
+        let detail = self.child_step(thread, item);
+        if detail.is_some_and(|detail| detail.has_failed() && !detail.again) {
+            self.get_child_step(thread, item.to_owned(), true);
+            self.each_pane(Main::refold);
+        }
+    }
+
+    /// As [`Main::offers_retry`], for the diff on a card.
+    pub(crate) fn offers_child_retry(&self, thread: &str, item: &str) -> bool {
+        let detail = self.child_step(thread, item);
+        !self.is_away() && detail.is_some_and(|detail| detail.may_come())
+    }
+
+    /// See [`Main::steps_reconnected`].
+    pub(super) fn child_steps_reconnected(&mut self) {
+        let mut failed = Vec::new();
+        for (thread, child) in &self.children.followed {
+            let steps = { child.steps.iter() }.filter(|(_, step)| step.may_come() && !step.again);
+            failed.extend(steps.map(|(item, _)| (thread.clone(), item.clone())));
+        }
+        for (thread, item) in failed {
+            self.get_child_step(&thread, item, true);
+        }
+    }
+
+    /// `once_more` as in `Main::ask_side_step`.
+    fn get_child_step(&mut self, thread: &str, item: String, once_more: bool) {
         let Some(child) = self.children.followed.get_mut(thread) else {
             return;
         };
-        if !child.steps.contains_key(&item) {
-            child
-                .steps
-                .insert(item.clone(), Arc::new(Detail::loading()));
-        }
+        let waiting = Detail::asking(child.steps.get(&item));
+        child.steps.insert(item.clone(), waiting);
         let payload = json!({"threadId": thread, "itemId": item});
         let of = thread.to_owned();
         let call = Call::read("orchestration.getTurnItem", payload);
         self.call(call, move |main, answer| {
+            let lost = once_more && main.lost_before_this_connection(&answer);
             let Some(child) = main.children.followed.get_mut(&of) else {
                 return;
             };
+            if lost {
+                main.get_child_step(&of, item, false);
+                return;
+            }
             let detail = match answer {
                 Ok(answer) => Detail::answered(answer),
-                Err(refusal) => Detail::failed(refusal.text),
+                Err(refusal) => Detail::refused(&refusal),
             };
             child.steps.insert(item, Arc::new(detail));
             main.each_pane(Main::refold);

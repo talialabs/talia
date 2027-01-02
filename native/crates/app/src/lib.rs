@@ -180,6 +180,7 @@ pub mod keys;
 pub mod kit;
 mod labs_view;
 mod late;
+pub mod late_others_scenes;
 mod late_scenes;
 mod layout_editor_view;
 mod layout_page_view;

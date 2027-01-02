@@ -871,8 +871,11 @@ impl Main {
             self.in_pane(*pane, |main| {
                 let now = main.held.clone();
                 let before = std::mem::replace(&mut main.asked_for, now);
-                if let Some(before) = before.filter(|one| one.surface == Surface::Diff) {
-                    main.close_diff_menu(&before.thread);
+                match before.map(|one| (one.surface, one.thread)) {
+                    Some((Surface::Diff, thread)) => main.close_diff_menu(&thread),
+                    // It may have gone to another pane, which asks for its pictures itself.
+                    Some((Surface::Side(chat), _)) => main.seen.leaves(&chat),
+                    _ => {}
                 }
             });
         }

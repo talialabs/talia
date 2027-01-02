@@ -226,29 +226,76 @@ fn earlier_turns_and_whole_items_are_asked_over_the_link() {
     assert!(calls(&runtime, "orchestration.getTurnItem").is_empty());
 
     // It says why it does not come, and "Retry" asks for it once more.
-    let refusal = Refusal {
+    let refused = |reason: &str, message: &str| Refusal {
         tag: "PeerLinkThreadReadError".to_owned(),
-        text: json!({"reason": "rejected", "label": "Tide",
-            "message": "Tide refused the read. Link it again."})
-        .to_string(),
+        text: json!({"reason": reason, "label": "Tide", "message": message}).to_string(),
     };
-    heard(
-        &mut runtime,
-        Event::Answered {
-            number: asked[0].0,
-            answer: Err(refusal),
-        },
+    let (number, answer) = (
+        asked[0].0,
+        Err(refused("unreachable", "Tide did not answer.")),
     );
-    assert!(says(
-        &runtime,
-        "Couldn't load output: Tide refused the read. Link it again."
-    ));
+    heard(&mut runtime, Event::Answered { number, answer });
+    let why = "Couldn't load output: Tide did not answer.";
+    assert!(says(&runtime, why));
     assert_eq!(calls(&runtime, "peerLinks.threadItem").len(), 1);
     let retry = named(&runtime, "Retry loading output");
     press(&mut runtime, &retry);
     let asked = calls(&runtime, "peerLinks.threadItem");
     assert_eq!(asked.len(), 2);
     assert_eq!(asked[1].1["itemId"], "far-command");
+    // Its link may have been revoked there: no second try brings it, as in the web app.
+    let words = "Tide refused the read. Link it again.";
+    let (number, answer) = (asked[1].0, Err(refused("rejected", words)));
+    heard(&mut runtime, Event::Answered { number, answer });
+    assert!(says(&runtime, &format!("Couldn't load output: {words}")));
+    assert!(!says(&runtime, "Retry loading output"));
+}
+
+#[test]
+fn earlier_turns_that_do_not_come_say_why_and_are_asked_for_by_a_press_where_that_can_help() {
+    let method = "peerLinks.threadHistoryPage";
+    let told = |tag: &str, text: String| {
+        let (mut runtime, number) = opened();
+        streamed(&mut runtime, number, News::Values(vec![snapshot()]));
+        if calls(&runtime, method).is_empty() {
+            let path = named(&runtime, "Load earlier turns");
+            press(&mut runtime, &path);
+        }
+        let asked = calls(&runtime, method);
+        let refusal = Refusal {
+            tag: tag.to_owned(),
+            text,
+        };
+        let (number, answer) = (asked[asked.len() - 1].0, Err(refusal));
+        heard(&mut runtime, Event::Answered { number, answer });
+        runtime
+    };
+    let of = |reason: &str, message: &str| {
+        let text = json!({"reason": reason, "label": "Tide", "message": message});
+        told("PeerLinkThreadReadError", text.to_string())
+    };
+    let offers = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        all.any(|one| one.label.as_deref() == Some("Retry loading earlier turns"))
+    };
+    // The link has to be made anew, or the server updated: asking again would say the same.
+    let runtime = of("rejected", "Tide refused the read. Link it again.");
+    let why = "Couldn't load earlier turns: Tide refused the read. Link it again.";
+    assert!(says(&runtime, why) && !offers(&runtime));
+    let runtime = told("", format!("Unknown request tag: {method}"));
+    let why = "Couldn't load earlier turns: This server may need an update before it can read \
+               linked threads.";
+    assert!(says(&runtime, why) && !offers(&runtime));
+
+    let mut runtime = of("unreachable", "Tide did not answer.");
+    let asked = calls(&runtime, method);
+    let why = "Couldn't load earlier turns: Tide did not answer.";
+    assert!(says(&runtime, why));
+    assert_eq!(calls(&runtime, method).len(), asked.len(), "not by itself");
+    let retry = named(&runtime, "Retry loading earlier turns");
+    press(&mut runtime, &retry);
+    assert_eq!(calls(&runtime, method).len(), asked.len() + 1);
+    assert!(says(&runtime, why), "until the answer");
 }
 
 /// Its machine went away: "Try again" reads the thread anew, and with it what had failed in it.

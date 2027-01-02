@@ -37,6 +37,8 @@ pub enum Act {
         video: bool,
     },
     CopyImage(Image),
+    /// Asks once more for the picture under this key, as its "Retry" does.
+    RetryImage(String),
     /// Gets the file of a picture that is shown with fewer pixels, and copies that.
     CopyWhole {
         beside: Option<String>,
@@ -258,6 +260,10 @@ impl Main {
                 Origin::Named { source, .. } => viewer::kept(beside, source),
                 other => viewer::kept(beside, &viewer::tool_key(other)),
             };
+            // Its place may be too small for the button.
+            if self.may_retry_picture(&key) {
+                add("Retry", Act::RetryImage(key.clone()));
+            }
             if self.is_small(beside, origin) {
                 let act = Act::CopyWhole {
                     beside: beside.map(str::to_owned),
@@ -452,6 +458,12 @@ impl Main {
                         crate::viewer_view::tell_copied(main, copied);
                     }
                 });
+            }
+            Act::RetryImage(key) => {
+                // The line may have gone, or the picture come, while the menu was open.
+                if self.may_retry_picture(&key) {
+                    self.retry_picture(&key);
+                }
             }
             Act::CopyWhole { beside, origin } => self.copy_whole(beside.as_deref(), origin),
             Act::OpenOutside {

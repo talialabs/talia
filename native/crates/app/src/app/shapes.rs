@@ -62,7 +62,7 @@ impl Main {
         }
     }
 
-    pub(super) fn learn_shape(&mut self, key: &str, size: (u32, u32)) {
+    pub(crate) fn learn_shape(&mut self, key: &str, size: (u32, u32)) {
         let of = self.shape_key(key);
         self.shapes.learn(of, size);
     }

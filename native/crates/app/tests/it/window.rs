@@ -323,6 +323,18 @@ fn an_action_of_the_project_runs_and_its_output_goes_away_on_request() {
     assert!(matches!(actions(&runtime).last(), Some(Action::CloseRun)));
 }
 
+/// The path of the picture of an answer or a step that is the `at`th in the window. Its key has
+/// what it shows and where in it, so no test can write it down.
+pub(crate) fn image(runtime: &Runtime<App>, at: usize) -> String {
+    let all = runtime.elements().into_iter();
+    let mut images = all.filter(|one| {
+        let key = one.key.as_deref();
+        key.is_some_and(|key| key.starts_with("image-"))
+    });
+    let image = images.nth(at);
+    image.unwrap_or_else(|| panic!("no image {at}")).path
+}
+
 /// Closes the messages at the edge, as a person does whose button is under one, and lets the time
 /// pass in which their place still takes a press.
 pub(crate) fn close_messages(runtime: &mut Runtime<App>, pass: fn(&mut Runtime<App>, i64)) {

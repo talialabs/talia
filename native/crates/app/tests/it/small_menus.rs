@@ -32,6 +32,21 @@ pub(crate) fn right(runtime: &mut Runtime<App>, key: &str) {
     settle(runtime);
 }
 
+/// The path of the picture that is called so, once it is decoded.
+fn pictured(runtime: &mut Runtime<App>, label: &str) -> String {
+    let start = std::time::Instant::now();
+    loop {
+        let mut all = runtime.elements().into_iter();
+        if let Some(found) = all.find(|one| one.label.as_deref() == Some(label)) {
+            return found.path;
+        }
+        assert!(start.elapsed().as_secs() < 20, "no {label}");
+        std::thread::yield_now();
+        runtime.update(|_, _| ());
+        settle(runtime);
+    }
+}
+
 pub(crate) fn entries(runtime: &Runtime<App>) -> Vec<String> {
     main_of(runtime).small_menu_entries()
 }
@@ -49,7 +64,8 @@ fn a_picture_of_an_answer_has_its_paths_and_is_saved() {
     runtime.state.downloads = Some(folder.path().to_owned());
     let board = clipboard::memory();
     runtime.use_clipboard(&board);
-    right(&mut runtime, "picture");
+    let curves = pictured(&mut runtime, "Preview The two curves");
+    right(&mut runtime, &curves);
     assert_eq!(
         entries(&runtime),
         [
@@ -65,7 +81,8 @@ fn a_picture_of_an_answer_has_its_paths_and_is_saved() {
         board.text().as_deref().map(String::as_str),
         Some("charts/curves.png")
     );
-    right(&mut runtime, "picture");
+    let curves = pictured(&mut runtime, "Preview The two curves");
+    right(&mut runtime, &curves);
     take(&mut runtime, "Save image");
     serve(runtime.state.main_mut().expect("the main screen"));
     settle(&mut runtime);
@@ -142,14 +159,16 @@ fn a_tools_picture_and_one_a_step_looked_at_have_theirs() {
     let mut runtime = scene("tool-pictures");
     let folder = tempfile::tempdir().expect("a folder");
     runtime.state.downloads = Some(folder.path().to_owned());
-    right(&mut runtime, "tool-picture-1");
+    let second = pictured(&mut runtime, "Preview screenshot image 2");
+    right(&mut runtime, &second);
     assert_eq!(entries(&runtime), ["Save image", "Copy image"]);
     take(&mut runtime, "Copy image");
 
     let mut runtime = scene("viewed-strip");
     let board = clipboard::memory();
     runtime.use_clipboard(&board);
-    right(&mut runtime, "viewed-picture-1");
+    let curves = pictured(&mut runtime, "Preview curves.png");
+    right(&mut runtime, &curves);
     assert_eq!(
         entries(&runtime),
         [

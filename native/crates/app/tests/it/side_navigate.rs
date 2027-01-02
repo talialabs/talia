@@ -660,7 +660,7 @@ fn both_panes(runtime: &Runtime<App>, key: &str) -> Vec<String> {
 
 /// A press of the pointer on this, by its key or its path. What follows it is for the caller to
 /// draw: `Runtime::click` lands every motion first.
-fn push(runtime: &mut Runtime<App>, what: &str) {
+pub(crate) fn push(runtime: &mut Runtime<App>, what: &str) {
     settle(runtime);
     let found = runtime
         .elements()

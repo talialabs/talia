@@ -7,7 +7,6 @@ use rune::{
     Icon, Key, KeyEvent, MagnifyEvent, Phase, PointerPress, ScrollPos, ScrollSpec, SurfaceFit, Tx,
     col, el, icon, row, text,
 };
-use talia_native_client::pictures::{self, Named};
 use talia_native_parts::button::{IconButton, Variant};
 use talia_native_parts::values;
 
@@ -17,6 +16,7 @@ use crate::app::viewer::{AREA, Drawn, Open, Origin, Room, STILL, Zoom};
 use crate::app::{App, Main};
 use crate::attachments;
 use crate::dialogs;
+use crate::late::{self, What};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::pressed_words;
 use crate::{code_blocks_view, draw_view, icons, media, pane_view};
@@ -26,7 +26,6 @@ const BAR: f32 = 224.0;
 const STATE: (f32, f32) = (512.0, 192.0);
 /// The diagram that is drawn aside to be copied.
 const COPIED: &str = "diagram-picture";
-const GONE: &str = "Image unavailable. The file may have been moved or deleted.";
 
 /// The viewer, whose presses act in the pane it was opened from.
 pub fn view(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
@@ -99,7 +98,7 @@ fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
                         None => bar(main, open).w(wide),
                     })
                     .children(snap_shot(look, main, open).map(|said| said.w(wide)))
-                    .children(unreached(look, main, open).map(|said| said.w(wide)))
+                    .children(unreached(main, open).map(|said| said.w(wide)))
                     .child(match (&open.drawing, drawn) {
                         (Some(drawing), Some(drawn)) => col()
                             .key("drawing-stage")
@@ -164,7 +163,7 @@ fn snap_shot(look: &Look, main: &Main, open: &Open) -> Option<El> {
 }
 
 /// Said over what is here of a picture whose file could not be got now.
-fn unreached(look: &Look, main: &Main, open: &Open) -> Option<El> {
+fn unreached(main: &Main, open: &Open) -> Option<El> {
     if !open.tile().unreached() {
         return None;
     }
@@ -173,7 +172,7 @@ fn unreached(look: &Look, main: &Main, open: &Open) -> Option<El> {
         main.machine_name()
     );
     let again = pressed_words::act("Try again")
-        .build(look.paint())
+        .build(Look::new(true).paint())
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.view_again();
@@ -533,6 +532,39 @@ fn said(words: &str, room: Room) -> El {
         ))
 }
 
+/// Why the picture cannot be shown, in the words its place in the thread has.
+fn failed(main: &Main, open: &Open, room: Room) -> El {
+    let what = What::Image(&open.entry().name);
+    // It stands on black whatever the theme is.
+    let dark = Look::new(true);
+    let told = { main.viewed_stand() }.and_then(|stand| late::told(what, &stand));
+    let (words, retry) = told.map_or_else(Default::default, |told| (told.words, told.retry));
+    let retry = retry.map(|asked| {
+        late::retry(dark.paint(), what, asked, Main::view_again).on_focus_change(
+            |app: &mut App, has: bool, tx: &mut Tx| {
+                // Also where it is not nowhere: Rune gives it to the next button when this one goes.
+                let Some(main) = app.main().filter(|main| !has && main.viewer().is_some()) else {
+                    return;
+                };
+                match main.viewed_stand() {
+                    // It was lost with the connection.
+                    None if main.viewer().is_some_and(|open| open.tile().unreached()) => {
+                        tx.focus_when_shown_in("preview", "look-again", true);
+                    }
+                    // The picture, as soon as it is there.
+                    None => tx.focus_when_shown_in("preview", AREA, true),
+                    Some(stand) => {
+                        if stand.away || stand.why.is_some_and(|why| !why.again) {
+                            tx.focus_when_shown_in("preview", "close-preview", true);
+                        }
+                    }
+                }
+            },
+        )
+    });
+    said(&words, room).gap(12.0).children(retry).role("alert")
+}
+
 fn stage(look: &Look, main: &Main, open: &Open, drawn: Option<Drawn>, room: Room) -> El {
     let tile = open.tile();
     match (&tile.full, drawn) {
@@ -559,21 +591,7 @@ fn stage(look: &Look, main: &Main, open: &Open, drawn: Option<Drawn>, room: Room
                 .clip_rounded(values::CARD)
                 .child(area)
         }
-        _ if tile.failed() => said(
-            match &open.entry().origin {
-                Origin::Named { source, .. } => {
-                    let cwd = main.thread_row().map(|row| row.cwd.as_str());
-                    if matches!(pictures::named(source, cwd), Named::Web(_)) {
-                        "This image could not be loaded."
-                    } else {
-                        GONE
-                    }
-                }
-                _ => GONE,
-            },
-            room,
-        )
-        .role("alert"),
+        _ if tile.failed() => failed(main, open, room),
         _ => match main.viewed_meanwhile() {
             // As large as the file will be, which takes its place.
             Some((pixels, own)) => {

@@ -462,9 +462,11 @@ fn a_picture_that_could_not_be_reached_is_asked_for_again_and_a_refused_one_is_n
         main.heard(Event::Answered { number, answer });
     }
     let pictures = main_of(&runtime).sent_pictures();
-    assert!(!pictures.contains_key(lost));
+    // The client gave it up after it told of this connection: it may have been lost before it.
+    assert!(matches!(pictures.get(lost), Some(Loaded::Loading)));
     assert!(matches!(pictures.get(refused), Some(Loaded::Gone)));
-    // The server is there again. The row has not moved, and nobody scrolled.
+    assert_eq!((times(&runtime, lost), times(&runtime, refused)), (2, 1));
+    // Nothing but the connection asks again. The row has not moved, and nobody scrolled.
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         let view = main.view.clone();

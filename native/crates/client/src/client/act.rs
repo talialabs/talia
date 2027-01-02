@@ -449,7 +449,7 @@ impl Worker {
             Ok(rows) => {
                 opened.fold.add_older(&page.cursor, rows);
             }
-            Err(_) => opened.fold.older_failed(),
+            Err(error) => opened.fold.older_failed(Unloaded::from(&error)),
         }
         self.publish_thread(&page.thread);
     }

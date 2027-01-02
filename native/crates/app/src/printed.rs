@@ -294,7 +294,7 @@ pub(crate) fn printed(look: &Look, detail: Option<&Detail>, late: Option<Late<'_
     };
     if detail.output.text.is_empty() {
         return match &detail.fetch {
-            Fetch::Failed(reason) => Some(failed(look, reason)),
+            Fetch::Failed(reason) => Some(failed(look, &reason.why)),
             Fetch::Loading => Some(quiet(look, "Loading output…")),
             Fetch::Gone => Some(quiet(look, "Output is no longer available.")),
             Fetch::Ready if detail.running => None,
