@@ -12,6 +12,8 @@
 //                    the server has read the usage: the end is then ahead of its Stop.
 //                    The real Pi writes the end and the answer in this order, but with
 //                    nothing between them, and which one a server handles first is chance
+//   PARITY STEPS     with RUN, ITEMS or HOLD: each call waits for `$PARITY_SANDBOX/pi.step`,
+//                    which the scenario writes once it saw what was before the call
 //   PARITY STEER     waits for a second prompt and answers with it
 //   PARITY ASK       asks whether a command may run, and says what the answer was
 //   PARITY QUESTION  asks the user to pick, and says what was picked
@@ -35,7 +37,7 @@
 // `PARITY WAIT` in any of them holds the turn back until the scenario creates
 // `$PARITY_SANDBOX/pi.go`. Sessions are files under HOME, as Pi keeps them.
 // Every start and command is written to `$PARITY_SANDBOX/pi.log`.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -209,9 +211,15 @@ const say = (text) => {
   end();
 };
 // A call starts a moment after what was said before it: items are listed by when
-// they started, and in the same millisecond by their ids.
+// they started, and in the same millisecond by their ids. A busy server may read
+// both in one millisecond all the same, so `PARITY STEPS` waits for the scenario.
+let inSteps = false;
 const toolStart = async (id, name, input) => {
-  await delay(10);
+  const step = join(sandbox, "pi.step");
+  if (inSteps) {
+    while (!existsSync(step)) await delay(20);
+    rmSync(step);
+  } else await delay(10);
   send({ type: "tool_execution_start", toolCallId: id, toolName: name, args: input });
 };
 const toolEnd = (id, name, text, isError = false, details) =>
@@ -281,6 +289,7 @@ async function tools() {
 let turns = 0;
 async function run(text) {
   streaming = true;
+  inSteps = text.includes("PARITY STEPS");
   turns += 1;
   const call = (name) => `call-${name}-${turns}`;
   let aborted = false;
