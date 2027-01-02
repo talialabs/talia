@@ -3,7 +3,7 @@
 //! shows around a page.
 
 use rune::{
-    Align, Color, Cursor, Drag, El, Icon, Key, KeyEvent, MagnifyEvent, Mods, Phase, PointerButton,
+    Align, Cursor, Drag, El, Icon, Key, KeyEvent, MagnifyEvent, Mods, Phase, PointerButton,
     PointerEvent, ScrollSpec, SurfaceFit, Tx, WheelEvent, col, el, icon, row, text,
 };
 use rune_kit::TextInput;
@@ -1064,7 +1064,7 @@ fn dialog(look: &Look, main: &Main, live: &Live) -> Option<El> {
             .h_full()
             .center()
             .px(20.0)
-            .fill(Color::BLACK.alpha(0.25))
+            .fill(look.kit.c.scrim)
             .hit()
             // It ends here: `hit` alone lets the pointer through to what is underneath.
             .preserve_focus_on_press(true)

@@ -12,7 +12,6 @@ actions.rs
   corner 4
 add_project.rs
   corner 3
-  colour 1
   dialog 1
 agent_sign.rs
   corner 3
@@ -57,7 +56,6 @@ browse_view/head.rs
   corner 2
 browser_extras.rs
   corner 1
-  colour 1
   dialog 2 the web page asks, and they stand in its pane
 browser_extras_more.rs
   between 1 in the bar over the page
@@ -79,7 +77,6 @@ browser_style_view.rs
   choice 1
 browser_view.rs
   corner 7
-  colour 1
   dialog 1 the web page asks, and it stands in its pane
   between 2 in the bars over the page
 callouts.rs
@@ -154,7 +151,6 @@ events_view.rs
   corner 4
 everything_view.rs
   corner 3
-  colour 1
   dialog 1
 failed.rs
   corner 3
@@ -204,7 +200,6 @@ group_icon_view.rs
   corner 2
 guest_share_view.rs
   corner 2
-  colour 1
   dialog 1
   between 1 in the line over the thread
 handoff_card.rs
@@ -239,7 +234,6 @@ linked_view/rows.rs
   corner 5
 linking_view.rs
   corner 2
-  colour 1
   row 2 a dialog
 links_view.rs
   corner 2
@@ -507,7 +501,6 @@ theme_search_view.rs
   corner 1
 themes_view.rs
   corner 3
-  colour 1
   dialog 2 the editor stands beside what it colours; "Add a theme" can go
   row 4 dialogs
 thread.rs

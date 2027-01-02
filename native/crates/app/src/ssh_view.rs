@@ -113,6 +113,27 @@ pub fn form(app: &App, look: &Look) -> El {
                     .child(row)
             }))
     });
+    let add = Button::new(match (adding, route.is_some()) {
+        (true, true) => "Adding…",
+        (true, false) => "Connecting…",
+        (false, true) => "Add route",
+        (false, false) => "Add environment",
+    })
+    .variant(Variant::Default)
+    .size(Size::Compact)
+    .disabled(waits)
+    .busy(adding)
+    .build(look.paint())
+    .on_press(|app: &mut App, tx: &mut Tx| {
+        app.ssh_adds_from("ssh-add", tx, App::ssh_add);
+    })
+    .key("ssh-add");
+    let close = Button::new("Close")
+        .variant(Variant::Secondary)
+        .size(Size::Compact)
+        .build(look.paint())
+        .on_press(|app: &mut App, tx: &mut Tx| app.ssh_form(false, tx))
+        .key("ssh-close");
     col()
         .key("ssh-form")
         .gap(8.0)
@@ -147,31 +168,24 @@ pub fn form(app: &App, look: &Look) -> El {
             &mut form.port
         }))
         .children(form.problem.as_deref().map(|problem| alert(look, problem)))
+        // By key: the hosts and a problem come and go above it.
         .child(
-            Button::new(match (adding, route.is_some()) {
-                (true, true) => "Adding…",
-                (true, false) => "Connecting…",
-                (false, true) => "Add route",
-                (false, false) => "Add environment",
-            })
-                .variant(Variant::Default)
-                .size(Size::Compact)
-                .disabled(waits)
-                .busy(adding)
-                .build(look.paint())
-                .on_press(|app: &mut App, tx: &mut Tx| {
-                    app.ssh_adds_from("ssh-add", tx, App::ssh_add);
-                })
-                .key("ssh-add"),
+            row()
+                .key("ssh-buttons")
+                .flex_wrap()
+                .justify_end()
+                .gap(8.0)
+                .child(close)
+                .child(add),
         )
-        .child(
-            Button::new("Close")
-                .variant(Variant::Ghost)
-                .size(Size::Compact)
-                .build(look.paint())
-                .on_press(|app: &mut App, tx: &mut Tx| app.ssh_form(false, tx))
-                .key("ssh-close"),
-        )
+}
+
+/// Whether the form stands on the page. Its button is then the main one there.
+pub fn is_open(app: &App) -> bool {
+    let known = app
+        .adds_route_to()
+        .is_some_and(|id| app.has_way_over_ssh(id));
+    app.ssh.form.is_some() && !known
 }
 
 /// What `ssh` asks, until it is answered or given up.

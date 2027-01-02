@@ -1,16 +1,19 @@
 //! The dialog "Custom model prices" (`UsagePriceOverrides.tsx`).
 
-use rune::{El, ScrollSpec, Tx, col, el, row, text};
-use rune_kit::{Menu, MenuItem, TextInput};
+use rune::{El, ScrollFade, Tx, col, el, row, text};
+use rune_kit::{Menu, MenuItem, ScrollBar, ScrollBarStyle, TextInput};
 use talia_native_client::usage::prices::{self, FIELDS, Target};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::values::DIALOG_FADE;
 
 use crate::app::usage_rest::{Editor, Outcome, Part, Row, Table};
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::opened::opened;
 use crate::sign_in_view::{alert, button, over_window};
 
+const WIDE: f32 = 920.0;
 const MODEL: f32 = 210.0;
 const ALIAS: f32 = 160.0;
 const RATE: f32 = 100.0;
@@ -71,10 +74,25 @@ pub fn dialog(app: &App, look: &Look, main: &Main, window: (f32, f32)) -> Option
         )
         .children(said(look, editor))
         .child(footer(look, main, editor, &table));
-    let width = 920.0_f32.min(window.0 - 32.0);
+    // In a narrow window "Add model price", which would have the keyboard, is out of sight.
+    let first = { editor.rows().iter() }.find(|one| is_narrow(window) && !one.removed);
+    let content = match first {
+        Some(one) => {
+            let part = if one.is_new { Part::Model } else { Part::Alias };
+            let key = format!("price-{}-{part:?}", one.id);
+            opened(content, key)
+        }
+        None => content,
+    };
+    let width = WIDE.min(window.0 - 32.0);
     let over = over_window(look, "usage-prices", width, Main::close_prices, content);
     // The lists lie over it: what scrolls in it would cut them.
     Some(over.children(layer))
+}
+
+/// The columns of the prices go on at the right, out of sight.
+fn is_narrow(window: (f32, f32)) -> bool {
+    window.0 < WIDE + 32.0
 }
 
 /// The model names the fields offer (the `datalist`s of `UsagePriceOverrides.tsx`).
@@ -415,28 +433,35 @@ fn grid(
         };
         el().py(20.0)
             .center()
-            .child(text(words).font(SMALL).color(look.muted))
+            .child(text(words).font(SMALL).color(look.muted).wrap())
     });
     let rows: Vec<El> = editor
         .rows()
         .iter()
         .map(|one| line(look, editor, one, table, names, layer))
         .collect();
-    col()
+    let bar = ScrollBarStyle::native(look.muted, look.text);
+    let bar = bar.inside().always_visible();
+    // The bar of the columns lies under the last row, not on it.
+    let under = if is_narrow(window) { 12.0 } else { 4.0 };
+    let table = col()
         .key("prices-table")
         .role("table")
         .label("Custom model prices")
         .gap(6.0)
         // The last row's fields have their shadow inside what is scrolled.
-        .pb(4.0)
+        .pb(under)
         // In a very low window so much less that the buttons under it are in sight.
         .max_h((window.1 - 340.0).max((window.1 - 276.0).clamp(60.0, 120.0)))
-        .scroll(ScrollSpec {
-            stick_bottom: false,
-        })
+        // In a narrow window the columns go on at the right: they fade there, and a bar says so.
+        .scroll_xy()
+        .scroll_fade(ScrollFade::feather(DIALOG_FADE))
+        .scroll_margin(8.0)
         .child(head)
-        .children(empty)
         .children(rows)
+        .scroll_bars_xy_styled(bar, bar.horizontal());
+    // Not among the columns: in a narrow window its middle would be out of sight.
+    col().child(table).children(empty)
 }
 
 fn field(
@@ -599,6 +624,7 @@ fn line(
             .font(TINY)
             .color(color)
             .wrap()
+            .max_w(MODEL + ALIAS + 4.0 * RATE)
     });
     col()
         .key(format!("price-row-{}", one.id))

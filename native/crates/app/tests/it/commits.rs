@@ -357,6 +357,30 @@ fn the_commit_dialog_opens_with_the_keyboard_on_the_branch() {
     }
 }
 
+/// The key of the button commits from "Cancel" and the cross too, which it does not press.
+#[test]
+fn the_key_of_a_commit_is_heard_from_every_button_of_the_dialog() {
+    for held in ["commit-cancel", "commit-close"] {
+        let mut runtime = scene("commit");
+        runtime.update(move |_, tx| tx.focus(held, true));
+        settle(&mut runtime);
+        let mac = cfg!(target_os = "macos");
+        let mods = rune::Mods {
+            cmd: true,
+            ctrl: !mac,
+            logo: mac,
+            ..rune::Mods::default()
+        };
+        runtime.key(rune::KeyEvent {
+            key: rune::Key::Enter,
+            mods,
+        });
+        settle(&mut runtime);
+        let (_, payload) = started(&runtime);
+        assert_eq!(payload["action"], "commit", "{held}");
+    }
+}
+
 /// The list of the branches lies over the dialog: nothing in it moves, and Escape closes the list alone.
 /// A choice by the keys goes back to the button, and the commit goes there.
 #[test]

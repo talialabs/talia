@@ -124,6 +124,12 @@ fn of_two_panes_that_ask_for_a_secret_each_gets_its_own_words() {
 
     // The keyboard is on the left when the line of the right is pressed.
     for (pane, words) in [(right, "for-right"), (left, "for-left")] {
+        if pane == left {
+            // Opened, the pill lies over the line.
+            let pill = path_in(&runtime, pane, "", "/pill-line");
+            runtime.click(&pill);
+            settle(&mut runtime);
+        }
         let line = path_in(&runtime, pane, "/card-waits", "card-waits");
         runtime.click(&line);
         settle(&mut runtime);

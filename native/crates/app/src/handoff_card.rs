@@ -314,8 +314,8 @@ fn card(
         .justify_end()
         .flex_wrap()
         .children(retry)
-        .child(move_on)
-        .child(not_now);
+        .child(not_now)
+        .child(move_on);
     let none = !matches!(&form.offered, Some(Ok(machines)) if !machines.is_empty())
         && form.link.linkable.is_empty();
     col().py(6.0).child(

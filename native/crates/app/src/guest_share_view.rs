@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use rune::{Color, El, Tx, col, el, icon, row, text};
+use rune::{El, Tx, col, el, icon, row, text};
 use rune_kit::MenuItem;
 use talia_native_client::access::Secret;
 use talia_native_client::attached;
@@ -112,7 +112,7 @@ pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             .items_center()
             .justify_center()
             .px(24.0)
-            .fill(Color::BLACK.alpha(0.35))
+            .fill(look.kit.c.scrim)
             .hit()
             .child(card),
     );

@@ -6,12 +6,13 @@ pub mod pull;
 pub mod repositories;
 
 use rune::{Align, El, Icon, Key, KeyEvent, ScrollSpec, Side, Tx, col, el, icon, row, text};
-use rune_kit::{Dialog, TextArea};
+use rune_kit::TextArea;
 use talia_native_client::commits::{BUSY, Item, Progress, Stacked, Status, elapsed};
 use talia_native_client::time::Millis;
 use talia_native_parts::badge::{Badge, Tone};
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, Variant};
 use talia_native_parts::checkbox::Checkbox;
+use talia_native_parts::dialog::Dialog;
 use talia_native_parts::menu::{self, Row};
 use talia_native_parts::{popover, select};
 
@@ -628,7 +629,6 @@ pub fn layers(app: &App, main: &Main, dark: bool) -> Vec<El> {
 fn button(look: &Look, key: &str, words: &str, variant: Variant, run: fn(&mut Main)) -> El {
     Button::new(words)
         .variant(variant)
-        .size(Size::Compact)
         .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
@@ -642,7 +642,6 @@ fn button(look: &Look, key: &str, words: &str, variant: Variant, run: fn(&mut Ma
 fn off(look: &Look, key: &str, words: &str, variant: Variant) -> El {
     Button::new(words)
         .variant(variant)
-        .size(Size::Compact)
         .disabled(true)
         .build(look.paint())
         .key(key.to_owned())
@@ -758,7 +757,6 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
     };
     let submit = Button::new(words)
         .variant(Variant::Default)
-        .size(Size::Compact)
         .shortcut(keys)
         .show_shortcut()
         .disabled(chosen == 0 || main.git_busy_in(&dialog.cwd))
@@ -774,55 +772,44 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
     } else {
         format!("{chosen} of {all} files")
     };
-    let footer = row()
-        .w_full()
-        .gap(8.0)
-        .items_center()
-        .child(
-            col()
-                .grow(1.0)
-                .child(text(count).font(TINY).color(look.muted))
-                .children((all > chosen).then(|| {
-                    text(format!("{} excluded", all - chosen))
-                        .font(TINY)
-                        .color(look.muted)
-                })),
-        )
-        .child(button(
-            look,
-            "commit-cancel",
-            "Cancel",
-            Variant::Secondary,
-            Main::close_commit_dialog,
-        ))
-        .child(submit);
-
-    Dialog::new("commit-dialog", "Commit changes")
-        .open(true)
-        .width(460.0)
-        .fit()
-        .body_padded(true)
-        .on_close(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.close_commit_dialog();
-            }
-        })
-        .on_key(commits_by_key)
-        .child(
-            col()
-                .gap(14.0)
-                .children(folder(look, main, &dialog.cwd))
-                .child(targets)
-                .child(files)
-                .child(
-                    col()
-                        .gap(6.0)
-                        .child(caption(look, "Commit message (optional)"))
-                        .child(message),
-                ),
-        )
-        .footer(footer)
-        .build(&look.kit, layers);
+    let excluded = (all > chosen).then(|| format!("{} excluded", all - chosen));
+    let counted = col().children(
+        { std::iter::once(count).chain(excluded) }
+            .map(|words| text(words).font(TINY).color(look.muted)),
+    );
+    let cancel = button(
+        look,
+        "commit-cancel",
+        "Cancel",
+        Variant::Secondary,
+        Main::close_commit_dialog,
+    );
+    let close = |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.close_commit_dialog();
+        }
+    };
+    let message = col()
+        .gap(6.0)
+        .child(caption(look, "Commit message (optional)"))
+        .child(message);
+    let nothing_done = dialog.message.text.is_empty() && every && !dialog.new_branch;
+    layers.push(
+        Dialog::new("commit-over", "commit-dialog", "Commit changes", close)
+            .wide(460.0)
+            .body(
+                folder(look, main, &dialog.cwd)
+                    .into_iter()
+                    .chain([targets, files, message]),
+            )
+            .left(counted)
+            .foot([cancel, submit])
+            .cross("commit-close", &icons::CLOSE)
+            // What was typed or chosen is not lost by a press beside it.
+            .closes_outside(nothing_done)
+            .on_key(commits_by_key)
+            .build(look.paint()),
+    );
     if open {
         layers.extend(branches(look, dialog.new_branch, &branch, default));
     }
@@ -1009,55 +996,47 @@ fn question(look: &Look, main: &Main, layers: &mut Vec<El>) {
     let Some(question) = &main.commits.question else {
         return;
     };
-    let footer = row()
-        .w_full()
-        .gap(8.0)
-        .items_center()
-        .child(button(
-            look,
-            "question-abort",
-            "Abort",
-            Variant::Secondary,
-            |main| main.commits.question = None,
-        ))
-        .child(el().grow(1.0))
-        .child(button(
-            look,
-            "question-continue",
-            &question.words.go_on,
-            Variant::Secondary,
-            |main| main.answer_question(false),
-        ))
-        .child(if question.no_branch.is_some() {
-            off(
-                look,
-                "question-branch",
-                "Check out feature branch & continue",
-                Variant::Default,
-            )
-        } else {
-            button(
-                look,
-                "question-branch",
-                "Check out feature branch & continue",
-                Variant::Default,
-                |main| main.answer_question(true),
-            )
-        });
-    let mut dialog = Dialog::new("git-question", question.words.title.clone())
-        .description(question.words.description.clone())
-        .open(true)
-        .width(576.0)
-        .fit()
-        .body_padded(true)
-        .on_close(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.commits.question = None;
-            }
+    let abort = button(
+        look,
+        "question-abort",
+        "Abort",
+        Variant::Secondary,
+        |main| main.commits.question = None,
+    );
+    let go_on = button(
+        look,
+        "question-continue",
+        &question.words.go_on,
+        Variant::Secondary,
+        |main| main.answer_question(false),
+    );
+    let (key, words) = ("question-branch", "Check out feature branch & continue");
+    let branch = if question.no_branch.is_some() {
+        off(look, key, words, Variant::Default)
+    } else {
+        button(look, key, words, Variant::Default, |main| {
+            main.answer_question(true);
         })
-        .footer(footer);
-    if let Some(note) = &question.no_branch {
-        dialog = dialog.child(text(note.clone()).font(TINY).color(look.muted).wrap());
-    }
-    dialog.build(&look.kit, layers);
+    };
+    let close = |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.commits.question = None;
+        }
+    };
+    let note = { question.no_branch.as_ref() }
+        .map(|note| text(note.clone()).font(TINY).color(look.muted).wrap());
+    let title = question.words.title.as_str();
+    layers.push(
+        Dialog::new("git-question-over", "git-question", title, close)
+            .wide(576.0)
+            .words(question.words.description.as_str())
+            .body(note)
+            .left(abort)
+            .foot([go_on, branch])
+            .cross("question-close", &icons::CLOSE)
+            // Return on any of the buttons would do more than close it.
+            .begins_at_cross()
+            .closes_outside(true)
+            .build(look.paint()),
+    );
 }

@@ -290,6 +290,6 @@ fn actions(
         .gap(6.0)
         .justify_end()
         .flex_wrap()
-        .child(save)
         .child(decline)
+        .child(save)
 }

@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use rune::{Color, El, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{El, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_parts::button::{Button, Size, Variant};
 
@@ -62,7 +62,7 @@ pub fn overlay(app: &App, look: &Look, main: &Main) -> Option<El> {
             .items_center()
             .px(24.0)
             .pt(96.0)
-            .fill(Color::BLACK.alpha(0.2))
+            .fill(look.kit.c.scrim)
             .hit()
             .child(panel),
     )

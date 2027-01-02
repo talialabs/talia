@@ -178,7 +178,7 @@ pub(crate) fn dialog(look: &Look, app: &App, window: (f32, f32)) -> Vec<El> {
     .children(back(look, open, &from, &rows))
     .children(came(look, open, &rows))
     .child(buttons(look, open, &rows, plan));
-    let mut all = vec![over("several-over", card)];
+    let mut all = vec![over(look, "several-over", card)];
     all.extend(over_all);
     all
 }

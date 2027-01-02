@@ -519,7 +519,7 @@ pub fn window(app: &App, dark: bool) -> Option<El> {
             .items_center()
             .justify_center()
             .px(16.0)
-            .fill(Color::BLACK.alpha(0.35))
+            .fill(look.kit.c.scrim)
             .hit()
             .child(card),
     )

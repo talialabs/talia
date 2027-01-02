@@ -113,8 +113,15 @@ struct Card {
     /// No line is over the foot.
     bare: bool,
     outside: bool,
+    /// The app's own keys.
+    keys: Option<Keys>,
     close: TxHandler,
 }
+
+/// What hears a key, and says whether it has taken it.
+type Hears = Box<dyn Fn(&KeyEvent, &mut Tx) -> bool>;
+/// Puts the app's keys on the card, before those of the card itself.
+type Keys = Box<dyn FnOnce(El, Hears) -> El>;
 
 const PLAIN: ScrollSpec = ScrollSpec {
     stick_bottom: false,
@@ -408,7 +415,28 @@ impl Card {
         let named = self.key.clone();
         // On the card, not on the ground: the next of several requests comes on the same one.
         let [came, went] = [(); 2].map(|()| runtime_slot(Open::default, None));
-        let mut card = Self::face(paint, self.key, self.role, self.title, self.wide)
+        let pages: Hears = Box::new(move |event, tx| {
+            let pages = match &event.key {
+                Key::PageUp => -1,
+                Key::PageDown => 1,
+                Key::Text(letter) if !letter.trim().is_empty() => {
+                    for one in &waits {
+                        one.borrow_mut().typed(tx.clock());
+                    }
+                    return false;
+                }
+                _ => return false,
+            };
+            // Rune gives these keys to whatever scrolls behind the dialog where nothing in it does.
+            let (card, first) = (named.clone(), scrolls.clone());
+            tx.read_elements_erased(move |_, shown, tx| {
+                tx.scroll_page(pages_in(shown, &card, first, pages > 0), pages);
+                tx.live_only();
+            });
+            tx.live_only();
+            true
+        });
+        let card = Self::face(paint, self.key, self.role, self.title, self.wide)
             .max_h_full()
             .on_mount_any(move |_: &mut Tx| {
                 let mut open = came.borrow_mut();
@@ -422,28 +450,13 @@ impl Card {
             .box_shadow(paint.float())
             .transition(grows)
             .transition_motion(even(DIALOG), even(DIALOG))
-            .modal_handler(self.outside, self.close)
-            .on_key_any(move |event: &KeyEvent, tx: &mut Tx| {
-                let pages = match &event.key {
-                    Key::PageUp => -1,
-                    Key::PageDown => 1,
-                    Key::Text(letter) if !letter.trim().is_empty() => {
-                        for one in &waits {
-                            one.borrow_mut().typed(tx.clock());
-                        }
-                        return false;
-                    }
-                    _ => return false,
-                };
-                // Rune gives these keys to whatever scrolls behind the dialog where nothing in it does.
-                let (card, first) = (named.clone(), scrolls.clone());
-                tx.read_elements_erased(move |_, shown, tx| {
-                    tx.scroll_page(pages_in(shown, &card, first, pages > 0), pages);
-                    tx.live_only();
-                });
-                tx.live_only();
-                true
-            })
+            .modal_handler(self.outside, self.close);
+        // A modal hears no key outside of itself.
+        let card = match self.keys {
+            Some(keys) => keys(card, pages),
+            None => card.on_key_any(pages),
+        };
+        let mut card = card
             .children(start)
             .children(inner)
             .children(foot)
@@ -556,6 +569,7 @@ impl Dialog {
             bar: false,
             bare: false,
             outside: false,
+            keys: None,
             close: close.into_tx_handler(),
         })
     }
@@ -686,6 +700,19 @@ impl Dialog {
     #[must_use]
     pub fn closes_outside(mut self, closes: bool) -> Self {
         self.0.outside = closes;
+        self
+    }
+
+    /// Keys while anything in the card but a text field has the keyboard, its buttons and the cross
+    /// too: true takes the key. What is put on the built dialog hears none of them.
+    #[must_use]
+    pub fn on_key<S: 'static>(
+        mut self,
+        hears: impl Fn(&mut S, &KeyEvent, &mut Tx) -> bool + 'static,
+    ) -> Self {
+        self.0.keys = Some(Box::new(move |card, own| {
+            card.on_key(move |app: &mut S, event, tx| hears(app, event, tx) || own(event, tx))
+        }));
         self
     }
 
