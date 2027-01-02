@@ -32,11 +32,21 @@ pub struct Outbox {
     /// What was sent, in that order.
     ahead: Vec<Sent>,
     numbers: u64,
+    /// While several are pressed or answered together: the list is made anew once, after the last.
+    together: Together,
     /// What the user has seen and the server's list does not know of yet.
     seen: Vec<Seen>,
     /// The commands on their way.
     sending: HashSet<String>,
     clock: Option<fn() -> Millis>,
+}
+
+#[derive(Default)]
+struct Together {
+    depth: usize,
+    stale: bool,
+    /// The server's time of all that is pressed.
+    at: Option<Millis>,
 }
 
 struct Under {
@@ -134,6 +144,27 @@ impl Main {
         true
     }
 
+    /// Until as many [`Main::part_together`], the list shows nothing new of what is pressed or
+    /// answered: many at once are one change of it.
+    pub(crate) fn gather(&mut self) {
+        self.outbox.together.depth += 1;
+    }
+
+    pub(crate) fn part_together(&mut self) {
+        let together = &mut self.outbox.together;
+        together.depth = together.depth.saturating_sub(1);
+        if together.depth == 0 && std::mem::take(together).stale {
+            self.show_outbox();
+        }
+    }
+
+    /// Something is on its way that gives a row another place: where a drop goes to is not reckoned
+    /// from a place that is only guessed, and its landing is not to end the drop that is shown.
+    pub(super) fn places_on_their_way(&self) -> bool {
+        let mut effects = self.outbox.ahead.iter().flat_map(|sent| &sent.what.effects);
+        effects.any(|effect| !matches!(effect, Effect::Title(_) | Effect::Unread))
+    }
+
     /// Changes wait for the server, which a message of it may settle.
     pub(super) fn has_queued(&self) -> bool {
         !self.outbox.list.is_empty() || !self.outbox.ahead.is_empty()
@@ -146,13 +177,23 @@ impl Main {
         thread: &str,
         commands: impl IntoIterator<Item = &'a Value>,
     ) -> Token {
-        let effects: Vec<Effect> = commands.into_iter().filter_map(Effect::of).collect();
-        if effects.is_empty() || !self.list_is_live() || self.view.shell.thread(thread).is_none() {
+        let mut effects: Vec<Effect> = commands.into_iter().filter_map(Effect::of).collect();
+        if effects.is_empty() || !self.list_is_live() {
             return Token(None);
+        }
+        let Some(row) = self.view.shell.thread(thread) else {
+            return Token(None);
+        };
+        if !row.takes_archive() {
+            effects.retain(|effect| *effect != Effect::Archive);
         }
         self.outbox.numbers += 1;
         let number = self.outbox.numbers;
-        let at = self.server_shell().clock(self.outbox_time());
+        let at = { self.outbox.together.at }
+            .unwrap_or_else(|| self.server_shell().clock(self.outbox_time()));
+        if self.outbox.together.depth > 0 {
+            self.outbox.together.at = Some(at);
+        }
         let thread = thread.to_owned();
         self.outbox.ahead.push(Sent {
             number,
@@ -177,8 +218,12 @@ impl Main {
         let mut sent = self.outbox.ahead.iter_mut();
         if let Some(sent) = sent.find(|sent| Some(sent.number) == token.0) {
             sent.done = Some((sequence, lists));
+            let before = self.outbox.ahead.len();
             self.drop_landed();
-            self.show_outbox();
+            // Else it is shown as before.
+            if self.outbox.ahead.len() < before {
+                self.show_outbox();
+            }
         }
     }
 
@@ -220,12 +265,21 @@ impl Main {
             connected && row.is_some_and(|row| row.marks.visited == seen.was)
         });
         self.drop_landed();
-        self.show_outbox();
+        // The next to look at the list must not find the server's alone.
+        self.lay_over();
         self.note_pins();
         self.replay_outbox();
     }
 
     fn show_outbox(&mut self) {
+        if self.outbox.together.depth > 0 {
+            self.outbox.together.stale = true;
+        } else {
+            self.lay_over();
+        }
+    }
+
+    fn lay_over(&mut self) {
         let server = Arc::clone(self.server_shell());
         let now = self.outbox_time();
         let queued = server.with_queued(&self.outbox.list, now);
@@ -260,6 +314,9 @@ impl Main {
         if was.as_deref().and_then(millis) >= millis(at) {
             return;
         }
+        // What the list says now may be what was pressed: it is the server's that will change.
+        let server = self.server_shell().thread(thread);
+        let was = server.map_or(was, |row| row.marks.visited.clone());
         // Told again before the list has the last one: that is still what it knows.
         let known = { self.outbox.seen.iter() }.position(|seen| seen.thread == thread);
         let was = known.map_or(was, |known| self.outbox.seen.remove(known).was);

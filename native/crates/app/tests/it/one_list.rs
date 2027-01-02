@@ -207,7 +207,8 @@ fn what_is_done_to_a_row_of_another_server_is_done_there() {
     });
     stays(&runtime);
 
-    // Its menu, and the field it puts in the row.
+    // Its menu, and the field it puts in the row, once that is in its place.
+    settle(&mut runtime);
     right_click(&mut runtime, "one");
     choose(&mut runtime, "Rename…");
     enter(&mut runtime, "Renamed there");

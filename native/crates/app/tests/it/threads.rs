@@ -848,6 +848,15 @@ fn press_on_row(runtime: &mut Runtime<App>, thread: &str, words: &str) {
     settle(runtime);
 }
 
+/// The server refuses the newest command: the row is where it was.
+fn refuse(runtime: &mut Runtime<App>) {
+    let refusal = Refusal {
+        tag: String::new(),
+        text: "It is busy.".into(),
+    };
+    answer(runtime, "orchestration.dispatchCommand", Err(refusal));
+}
+
 #[test]
 fn the_buttons_of_a_row_do_what_its_menu_does() {
     let mut runtime = scene("tools");
@@ -862,13 +871,6 @@ fn the_buttons_of_a_row_do_what_its_menu_does() {
         [json!({"type": "thread.settle", "threadId": "t1"})]
     );
     // What is refused leaves the row with the buttons it had.
-    let refuse = |runtime: &mut Runtime<App>| {
-        let refusal = Refusal {
-            tag: String::new(),
-            text: "It is busy.".into(),
-        };
-        answer(runtime, "orchestration.dispatchCommand", Err(refusal));
-    };
     refuse(&mut runtime);
     press_on_row(&mut runtime, "t1", "Snooze thread");
     choose(&mut runtime, "In 1 hour");
@@ -893,7 +895,7 @@ fn the_buttons_of_a_row_do_what_its_menu_does() {
 
     // The Menu key opens the menu of the row that has the keyboard.
     let elements = runtime.elements();
-    let found = elements.iter().find(|one| one.path.ends_with("t1/card"));
+    let found = elements.iter().find(|one| one.path.ends_with("t3/card"));
     let card = found.expect("the row").path.clone();
     runtime.update(move |_, tx| tx.focus(card.clone(), true));
     settle(&mut runtime);
@@ -978,6 +980,7 @@ fn a_time_of_ones_own_is_typed_in_the_dialog() {
     assert_eq!(millis(until), Some(scenes::NOW + 2 * 3_600_000));
     assert!(runtime.find("snooze-dialog").is_none());
 
+    refuse(&mut runtime);
     open(&mut runtime);
     runtime.click("snooze-hours");
     runtime.key(KeyEvent::from(Key::End));
@@ -1083,6 +1086,7 @@ fn the_dialog_of_a_time_steps_a_length_picks_a_day_and_closes_by_its_cross() {
     assert_eq!(until(&runtime, 0), Some(scenes::NOW + length));
 
     // The cross closes it and sends nothing.
+    refuse(&mut runtime);
     open(&mut runtime);
     runtime.click("snooze-close");
     settle(&mut runtime);
@@ -1116,6 +1120,7 @@ fn the_dialog_of_a_time_steps_a_length_picks_a_day_and_closes_by_its_cross() {
     assert!(runtime.find("snooze-dialog").is_none());
 
     // Enter in the time field sends too, with a digit that was just typed.
+    refuse(&mut runtime);
     open(&mut runtime);
     runtime.click(&by_date);
     settle(&mut runtime);

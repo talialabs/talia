@@ -317,6 +317,7 @@ impl Main {
         let list = &mut self.notices.undos.list;
         let entries = list.split_off(list.len().saturating_sub(count));
         let from = self.thread_id().map(str::to_owned);
+        self.gather();
         for entry in entries {
             let steps = entry.steps.iter();
             let steps: Vec<_> = steps.map(|step| step.command("", &entry.thread)).collect();
@@ -329,6 +330,7 @@ impl Main {
                 sequence: None,
             });
         }
+        self.part_together();
     }
 
     fn undo_step(&mut self, mut undoing: Undoing) {

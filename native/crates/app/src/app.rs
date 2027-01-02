@@ -2621,10 +2621,12 @@ impl Main {
             self.show(view, tx);
             changed = waits || !self.draws_as(&before);
         }
+        self.gather();
         for event in events {
             self.heard(event);
             changed |= !std::mem::take(&mut self.activity.answered);
         }
+        self.part_together();
         self.send_marked_now(tx);
         if self.take_rewind_focus() {
             crate::composer::focus(self, tx);

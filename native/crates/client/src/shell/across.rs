@@ -89,6 +89,7 @@ impl ThreadRow {
             group,
             pinned,
             unsettled_at: _,
+            unsettled_guessed: _,
             settled_at: _,
             moved_to,
             handoff: _,

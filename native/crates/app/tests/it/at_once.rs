@@ -10,11 +10,13 @@ use talia_native::scenes;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::shell::{Section, ThreadRow, ThreadState};
 use talia_native_client::usage::iso;
-use talia_native_client::{Action, Event, NOT_CONNECTED, NOT_REACHED, Refusal, View};
-use talia_native_testing::Home;
+use talia_native_client::{Action, Event, NOT_CONNECTED, NOT_REACHED, Refusal, Store, View};
+use talia_native_testing::{Home, Server};
 
+use crate::one_list::{pair_both, serve, started};
 use crate::server::until;
 use crate::threads::{choose, on_a_real_server, right_click};
+use crate::tidy::pick;
 use crate::window::{actions, main_of, toast, toasted};
 use crate::{enter, scene, settle};
 
@@ -297,6 +299,7 @@ fn an_answer_counts_as_unread_at_once() {
     choose(&mut runtime, "Mark unread");
     assert_eq!(kinds(&runtime), ["thread.mark-unread"]);
     assert_eq!(t3(&runtime).state, ThreadState::Completed);
+    // It is not read again by the news alone.
     news(&mut runtime, &list, 12, seen);
     assert_eq!(t3(&runtime).state, ThreadState::Completed);
     let number = told(&runtime)[0].0;
@@ -318,8 +321,107 @@ fn without_a_connection_nothing_is_shown_as_done() {
     assert!(!t3(&runtime).pinned);
 }
 
+#[test]
+fn an_undo_sends_no_time_that_was_guessed_here() {
+    let (mut runtime, list) = listed();
+    news(&mut runtime, &list, 11, |row| *row = row.clone().settled());
+    runtime.update(|app, _| app.main_mut().expect("a screen").settled_open = Some(true));
+    settle(&mut runtime);
+    right_click(&mut runtime, "t3");
+    choose(&mut runtime, "Un-settle");
+    assert!(t3(&runtime).unsettled_at.is_some(), "a guess of when");
+    right_click(&mut runtime, "t3");
+    choose(&mut runtime, "Settle");
+    let all = told(&runtime);
+    answer(&mut runtime, all[0].0, Ok(json!({"sequence": 12})));
+    answer(&mut runtime, all[1].0, Ok(json!({"sequence": 13})));
+    press(&mut runtime, "undo-last");
+    let sent = actions(&runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Call { call, .. } if call.payload["type"] == "thread.unsettle" => {
+                Some(call.payload.clone())
+            }
+            _ => None,
+        });
+    let sent = sent.expect("an un-settle");
+    assert_eq!(kinds(&runtime).len(), 3);
+    assert_eq!(sent.get("restoreUnsettledAt"), None, "{sent}");
+}
+
+#[test]
+fn several_that_are_pressed_together_show_together() {
+    let (mut runtime, _) = listed();
+    pick(&mut runtime, "t4");
+    pick(&mut runtime, "t3");
+    let picked = main_of(&runtime).picked().len();
+    assert!(picked > 1);
+    right_click(&mut runtime, "t3");
+    choose(&mut runtime, &format!("Settle ({picked})"));
+    let sent = told(&runtime);
+    assert_eq!(sent.len(), picked);
+    let settled = |runtime: &Runtime<App>| {
+        let rows = main_of(runtime).view.shell.threads.iter();
+        rows.filter(|row| row.section == Section::Settled).count()
+    };
+    let all = settled(&runtime);
+    assert!(all >= picked);
+    // One that is refused goes back alone.
+    answer(&mut runtime, sent[0].0, refused("", "It is busy."));
+    assert_eq!(settled(&runtime), all - 1);
+}
+
+#[test]
+fn a_thread_of_a_linked_machine_shows_at_once_too() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (a, link_a) = serve(&tokio, &first, "one", "First thread");
+    let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    let (id_a, _) = pair_both(&store, &link_a, &link_b);
+    let mut runtime = started(&store);
+    // The second one is shown; the first thread is of the machine beside it.
+    let beside = |runtime: &Runtime<App>| {
+        let main = runtime.state.machines.parked(&id_a)?;
+        let own = Arc::ptr_eq(main.server_shell(), &main.view.shell);
+        Some((own, main.view.shell.thread("one")?.pinned))
+    };
+    until(&mut runtime, "both machines are connected", |runtime| {
+        let live = |main: &talia_native::app::Main| {
+            matches!(main.view.connection, Connection::Connected { .. })
+                && main.view.shell.loaded
+                && !main.view.shell.copied
+        };
+        live(main_of(runtime))
+            && runtime.state.machines.parked(&id_a).is_some_and(live)
+            && beside(runtime) == Some((true, false))
+            && runtime.find("one/card").is_some()
+    });
+    settle(&mut runtime);
+    a.freeze();
+    right_click(&mut runtime, "one");
+    choose(&mut runtime, "Pin");
+    assert_eq!(beside(&runtime), Some((false, true)), "before its answer");
+    a.go_on();
+    let shown = main_of(&runtime);
+    assert!(shown.view.shell.thread("one").is_none());
+    until(&mut runtime, "that machine's own list says so", |runtime| {
+        beside(runtime) == Some((true, true))
+    });
+    drop(runtime);
+    tokio.block_on(async {
+        a.kill().await;
+        b.kill().await;
+    });
+}
+
 /// What is shown of the only thread, before the server has answered and when its list is that far.
-fn shown_and_landed(runtime: &mut Runtime<App>, press: impl FnOnce(&mut Runtime<App>, &str)) {
+fn shown_and_landed(
+    runtime: &mut Runtime<App>,
+    server: &Server,
+    press: impl FnOnce(&mut Runtime<App>, &str),
+) {
     let seen = |runtime: &Runtime<App>| {
         let row = &main_of(runtime).view.shell.threads[0];
         (
@@ -332,12 +434,15 @@ fn shown_and_landed(runtime: &mut Runtime<App>, press: impl FnOnce(&mut Runtime<
         Arc::ptr_eq(main.server_shell(), &main.view.shell)
     };
     until(runtime, "a list without anything over it", own);
+    settle(runtime);
     let (before, id) = (
         seen(runtime),
         main_of(runtime).view.shell.threads[0].id.clone(),
     );
+    server.freeze();
     press(runtime, &id);
-    assert!(!own(runtime), "shown before the answer");
+    assert!(!own(runtime), "the server cannot have answered");
+    server.go_on();
     let shown = seen(runtime);
     assert_ne!(shown, before);
     until(runtime, "the server's own list", own);
@@ -381,14 +486,14 @@ fn what_is_shown_at_once_is_what_a_real_server_makes_of_it() {
         &["Settle"],
         &["Pin"],
     ] {
-        shown_and_landed(&mut runtime, |runtime, id| {
+        shown_and_landed(&mut runtime, &server, |runtime, id| {
             right_click(runtime, id);
             for word in words {
                 choose(runtime, word);
             }
         });
     }
-    shown_and_landed(&mut runtime, |runtime, id| {
+    shown_and_landed(&mut runtime, &server, |runtime, id| {
         right_click(runtime, id);
         choose(runtime, "Rename…");
         enter(runtime, "Winter lamps");

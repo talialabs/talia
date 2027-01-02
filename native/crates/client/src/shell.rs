@@ -224,6 +224,8 @@ pub struct ThreadRow {
     pub pinned: bool,
     /// When the user last took it out of the settled ones, as the server writes it.
     pub unsettled_at: Option<String>,
+    /// That time is this computer's guess (`shell/ahead.rs`), which is told to no server.
+    pub(crate) unsettled_guessed: bool,
     /// When it was settled, as the server writes it.
     pub settled_at: Option<String>,
     /// The server and the thread it goes on as, once it has been handed over (`across.rs`).
@@ -347,6 +349,7 @@ impl ThreadRow {
             server_name: None,
             pinned: false,
             unsettled_at: None,
+            unsettled_guessed: false,
             settled_at: None,
             moved_to: None,
             background: None,
@@ -981,6 +984,7 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         }),
         pinned,
         unsettled_at: thread.unsettled_at.clone(),
+        unsettled_guessed: false,
         settled_at: thread.settled_at.clone(),
         moved_to: moved_to(thread),
         background: (thread.active_run_id.is_none() && thread.status != "queued")

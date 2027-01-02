@@ -516,11 +516,14 @@ fn a_title_left_for_elsewhere_is_saved_once_and_escape_drops_it() {
     let sent =
         |title: &str| json!({"type": "thread.metadata.update", "threadId": "t1", "title": title});
     let mut wanted = Vec::new();
-    for (in_the_list, field) in [(false, "title-rename"), (true, "rename")] {
-        type_over(&mut runtime, in_the_list, "Winter lamps");
+    for (in_the_list, field, title) in [
+        (false, "title-rename", "Winter lamps"),
+        (true, "rename", "Summer lamps"),
+    ] {
+        type_over(&mut runtime, in_the_list, title);
         assert_eq!(commands(&runtime), wanted);
         press_elsewhere(&mut runtime);
-        wanted.push(sent("Winter lamps"));
+        wanted.push(sent(title));
         assert_eq!(commands(&runtime), wanted);
         assert!(runtime.find(field).is_none());
         // Dropped, also when the field then goes away.

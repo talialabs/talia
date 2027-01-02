@@ -1952,9 +1952,11 @@ impl Main {
             self.show_at_once(view);
             changed |= waits || !self.draws_as(&before);
         }
+        self.gather();
         for event in events {
             self.heard(event);
         }
+        self.part_together();
         if heard {
             self.keep_unsent();
             self.keep_pull_talk();

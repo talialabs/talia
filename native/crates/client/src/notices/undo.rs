@@ -116,6 +116,8 @@ impl Done {
 pub enum Step {
     /// With when it had been left active before, or that it had not.
     Unsettle(Option<String>),
+    /// When that was is not known: the server writes its own time.
+    UnsettleNow,
     ReorderActive(String),
     /// In its place among the pinned ones, if it had one.
     Pin(Option<String>),
@@ -133,6 +135,7 @@ impl Step {
                 value["restoreUnsettledAt"] = json!(at);
                 value
             }
+            Self::UnsettleNow => actions::unsettle(command, thread),
             Self::ReorderActive(key) => {
                 let mut value = plain("thread.active.reorder", command, thread);
                 value["orderKey"] = key.as_str().into();
@@ -177,7 +180,11 @@ pub fn plan(done: Done, row: &ThreadRow) -> Vec<Step> {
         // Settling takes the pin and the place among the active ones off. The server takes no
         // new place while a thread is pinned, so that goes first.
         Done::Settled => {
-            let mut steps = vec![Step::Unsettle(row.unsettled_at.clone())];
+            let mut steps = vec![if row.unsettled_guessed {
+                Step::UnsettleNow
+            } else {
+                Step::Unsettle(row.unsettled_at.clone())
+            }];
             steps.extend(row.active_key.clone().map(Step::ReorderActive));
             steps.extend(row.pinned.then_some(pin));
             steps.extend(snooze);
@@ -216,6 +223,7 @@ mod tests {
     fn every_step_is_a_command_of_the_contract() {
         let steps = [
             Step::Unsettle(None),
+            Step::UnsettleNow,
             Step::Unsettle(Some("2026-12-23T10:00:00.000Z".into())),
             Step::ReorderActive("b".into()),
             Step::Pin(Some("a".into())),

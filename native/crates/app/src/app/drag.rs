@@ -318,7 +318,13 @@ impl App {
 
     /// Whether a drag can begin.
     pub(crate) fn can_drag(&self) -> bool {
-        self.dragging.held.is_none() && self.dragging.telling.is_none()
+        let waits = |main: &Main| {
+            self.every_screen(main)
+                .any(|(_, it)| it.places_on_their_way())
+        };
+        self.dragging.held.is_none()
+            && self.dragging.telling.is_none()
+            && !self.main().is_some_and(waits)
     }
 
     /// Something of the cards is dragged that can be put somewhere there.

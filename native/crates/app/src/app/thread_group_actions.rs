@@ -63,11 +63,14 @@ impl App {
         // Each pin goes to the top of Pinned, so the last thread is pinned first, whichever
         // server it is of.
         if action == RowAction::Pin {
-            for (server, row) in threads.iter().rev() {
-                if let Some(main) = self.server_mut(server) {
-                    main.row_action(&row.id, action);
+            let servers = threads.iter().map(|(server, _)| Arc::clone(server));
+            self.gathered(servers.collect(), |app| {
+                for (server, row) in threads.iter().rev() {
+                    if let Some(main) = app.server_mut(server) {
+                        main.row_action(&row.id, action);
+                    }
                 }
-            }
+            });
             return;
         }
         self.on_each(&threads, |main, id| main.row_action(id, action));

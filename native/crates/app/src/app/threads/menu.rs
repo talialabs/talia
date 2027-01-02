@@ -340,6 +340,11 @@ impl Main {
         (self.threads.parting.as_ref()).is_some_and(|it| it.thread == thread)
     }
 
+    /// It is being put away, and its tab closes with the server's answer.
+    pub(crate) fn leaves_soon(&self, thread: &str) -> bool {
+        self.departs(thread) || self.threads.parking.contains(thread)
+    }
+
     /// `at_once`: the list shows it before the server has answered. `then` hears whether the
     /// server took it.
     fn send_row_action(
@@ -522,9 +527,11 @@ impl Main {
     /// Does the same to each of several threads; one of them is not what is opened next.
     pub(in crate::app) fn on_leaving(&mut self, ids: &[String], act: impl Fn(&mut Self, &str)) {
         self.threads.leaving = ids.to_vec();
+        self.gather();
         for id in ids {
             act(self, id);
         }
+        self.part_together();
         self.threads.leaving.clear();
     }
 

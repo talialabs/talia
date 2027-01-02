@@ -3,6 +3,7 @@
 //! thread here as the server changes the thread (`dispatchThreadMutation`), and the row goes where
 //! the server will put it. Until when is the app's to say (`app/outbox.rs`).
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -10,6 +11,7 @@ use serde_json::Value;
 use super::{Section, ShellView, ThreadRow, ThreadState, order, sort};
 use crate::thread_groups::{Group, Member};
 use crate::threads::outbox::Change;
+use crate::threads::snooze;
 use crate::time::{Millis, millis};
 use crate::usage::iso;
 
@@ -80,20 +82,53 @@ impl ShellView {
     /// The list with what was just asked done to it; none when that is nothing of it.
     #[must_use]
     pub fn with_ahead(&self, ahead: &[Ahead], now: Millis) -> Option<Self> {
+        let rows = self.threads.iter().enumerate();
+        let places: HashMap<&str, usize> = rows.map(|(at, row)| (row.id.as_str(), at)).collect();
         let mut shown = None;
         for one in ahead {
-            let Some(at) = self.threads.iter().position(|row| row.id == one.thread) else {
+            let Some(&at) = places.get(one.thread.as_str()) else {
                 continue;
             };
             let shown = shown.get_or_insert_with(|| self.clone());
-            let row = Arc::make_mut(&mut shown.threads[at]);
             for effect in &one.effects {
+                let sleeps = match effect {
+                    Effect::Group(Some(group)) => shown.sleeps_with(at, &group.id, now),
+                    _ => None,
+                };
+                let row = Arc::make_mut(&mut shown.threads[at]);
                 row.foresee(effect, one.at, now);
+                if let Some(until) = sleeps {
+                    row.snooze_until(&until);
+                }
             }
         }
         let mut shown = shown?;
         sort(&mut shown.threads);
         Some(shown)
+    }
+
+    /// Until when the thread sleeps once it is in `group`: with the last of its members, where all
+    /// of them sleep and nothing of the thread asks for the user (`joinedGroupSnooze`).
+    fn sleeps_with(&self, at: usize, group: &str, now: Millis) -> Option<String> {
+        let row = &self.threads[at];
+        let member = |row: &ThreadRow| row.group.as_ref().is_some_and(|it| it.group.id == group);
+        let calls = row.facts.raised_hand()
+            || matches!(
+                row.state,
+                ThreadState::NeedsApproval | ThreadState::NeedsInput | ThreadState::Failed
+            );
+        let stays = member(row) || row.pinned || row.is_settled() || row.snooze.is_some();
+        if stays || calls || !row.can_snooze(now) {
+            return None;
+        }
+        let mut last: Option<&super::Snooze> = None;
+        for row in self.threads.iter().filter(|row| row.listed && member(row)) {
+            let snooze = row.snooze.as_ref().filter(|snooze| snooze.until > now)?;
+            if last.is_none_or(|last| snooze.until > last.until) {
+                last = Some(snooze);
+            }
+        }
+        last.map(|snooze| snooze.written.clone())
     }
 
     /// The list without these threads.
@@ -106,13 +141,29 @@ impl ShellView {
 }
 
 impl ThreadRow {
+    /// Whether the server takes an archive of it, as far as its row says.
+    #[must_use]
+    pub fn takes_archive(&self) -> bool {
+        // A task it gave away and that runs is among its work in the background.
+        self.can_archive && !self.facts.held()
+    }
+
+    /// Settling would end its work in the background, and what was just written to it waits for
+    /// its turn: the server refuses both.
+    fn takes_settle(&self, now: Millis) -> bool {
+        self.takes(&Change::Settle, now)
+            && !self.facts.held()
+            && !snooze::waits_for_a_run(self.unadopted, now)
+    }
+
     fn foresee(&mut self, effect: &Effect, at: Millis, now: Millis) {
         match effect {
             // What the server refuses is not shown first.
-            Effect::Settle if self.takes(&Change::Settle, now) => self.settle(&iso(at)),
+            Effect::Settle if self.takes_settle(now) => self.settle(&iso(at)),
             Effect::Snooze(until) => {
                 let snoozed_until = until.clone();
-                if self.takes(&Change::Snooze { snoozed_until }, now) {
+                let just_written = snooze::waits_for_a_run(self.unadopted, now);
+                if self.takes(&Change::Snooze { snoozed_until }, now) && !just_written {
                     self.snooze_until(until);
                 }
             }
@@ -209,6 +260,7 @@ impl ThreadRow {
         // The time it was last taken back goes with its place.
         if self.active_key.take().is_some() {
             (self.active_at, self.unsettled_at) = (None, None);
+            self.unsettled_guessed = false;
             self.sort_anew();
         }
         self.stand(self.order);
@@ -231,6 +283,7 @@ impl ThreadRow {
         // app has seen (`returns.rs`).
         if left != self.unsettled_at {
             self.unsettled_at = left;
+            self.unsettled_guessed = restored.is_none();
             self.stirred = self.stirred.max(self.made());
             self.sort_anew();
         }
@@ -310,6 +363,7 @@ mod tests {
 
     use super::super::{ShellFold, Thread};
     use super::*;
+    use crate::notices::undo::{Done, plan};
 
     const AT: &str = "2026-12-21T12:00:00.000Z";
 
@@ -480,9 +534,81 @@ mod tests {
             thread(),
             &json!({"status": "running", "activeRunId": "r", "latestRunCompletedAt": null}),
         );
-        let before = view(&works);
-        let shown = foreseen(&before, &[json!({"type": "thread.settle"})]);
-        assert_eq!(place(&shown), place(&before));
+        // Its turn is over, and what it started goes on.
+        let goes_on = with(
+            thread(),
+            &json!({"pendingBackgroundTasks": [
+                {"taskId": "b", "kind": "background_task", "awaited": true}
+            ]}),
+        );
+        let just_written = with(
+            thread(),
+            &json!({"latestUserMessageAt": "2026-12-21T11:59:59.000Z"}),
+        );
+        for refuses in [&works, &goes_on, &just_written] {
+            let before = view(refuses);
+            let shown = foreseen(&before, &[json!({"type": "thread.settle"})]);
+            assert_eq!(place(&shown), place(&before));
+        }
+        assert!(view(&thread()).threads[0].takes_archive());
+        assert!(!view(&goes_on).threads[0].takes_archive());
+        assert!(!view(&works).threads[0].takes_archive());
+    }
+
+    #[test]
+    fn one_that_joins_a_sleeping_group_sleeps_with_it() {
+        let group = json!({"id": "g", "name": "Lamps"});
+        let member = |id: &str, until: Option<&str>| {
+            with(
+                thread(),
+                &json!({"id": id, "group": group, "snoozedUntil": until,
+                    "snoozedAt": until.map(|_| "2026-12-21T11:00:00.000Z")}),
+            )
+        };
+        let until = |own: Value, second: Option<&str>| {
+            let mut fold = ShellFold::default();
+            for one in [
+                own,
+                member("a", Some("2026-12-22T09:00:00.000Z")),
+                member("b", second),
+            ] {
+                fold.keep(serde_json::from_value::<Thread>(one).expect("a thread"));
+            }
+            let join = json!({"type": "thread.group.set", "group": group});
+            let shown = foreseen(&fold.view(), &[join]);
+            let row = shown.thread("t").expect("the thread");
+            assert!(row.group.is_some());
+            row.snoozed_until().map(str::to_owned)
+        };
+        let late = "2026-12-23T09:00:00.000Z";
+        assert_eq!(until(thread(), Some(late)).as_deref(), Some(late));
+        assert_eq!(until(thread(), None), None, "one of them is awake");
+        let pinned = with(thread(), &json!({"pinnedAt": AT}));
+        assert_eq!(until(pinned, Some(late)), None);
+        let failed = with(thread(), &json!({"status": "failed"}));
+        assert_eq!(until(failed, Some(late)), None);
+    }
+
+    #[test]
+    fn a_time_that_was_guessed_is_in_no_undo() {
+        let settled = with(
+            thread(),
+            &json!({"settledOverride": "settled", "settledAt": AT}),
+        );
+        let back = |commands: &[Value]| {
+            let shown = foreseen(&view(&settled), commands);
+            let steps = plan(Done::Settled, &shown.threads[0]);
+            steps[0]
+                .command("c", "t")
+                .get("restoreUnsettledAt")
+                .cloned()
+        };
+        assert_eq!(back(&[json!({"type": "thread.unsettle"})]), None);
+        assert_eq!(back(&[json!({"type": "thread.pin"})]), None);
+        // That one is the server's own.
+        let real = "2026-12-21T11:00:00.000Z";
+        let undone = json!({"type": "thread.unsettle", "restoreUnsettledAt": real});
+        assert_eq!(back(&[undone]), Some(json!(real)));
     }
 
     #[test]
