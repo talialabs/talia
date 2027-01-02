@@ -1117,13 +1117,16 @@ fn a_page_with_the_form_for_ssh_has_one_main_button() {
 /// bar says so. In a wide one there is nothing to say.
 #[test]
 fn the_prices_of_models_can_be_reached_in_a_narrow_window() {
+    // Both bars are always there: one with nothing to scroll has no length, and nobody sees it. That
+    // of the lines is then four points wide and none high, so which one it is says its place.
     let bar = |runtime: &Runtime<App>| {
         let mut all = runtime.elements().into_iter();
-        all.any(|one| {
+        let along = all.find(|one| {
             one.key.as_deref() == Some("thumb")
-                && one.path.contains("prices-table")
-                && one.rect[2] > one.rect[3]
-        })
+                && one.path.contains("/prices-table-scroll-area/scroll-bar-x/")
+        });
+        let [_, _, wide, high] = along.expect("the bar of the columns").rect;
+        wide > 0.0 && high > 0.0
     };
     let mut narrow = scene_in("usage-prices", (400.0, 800.0), || scenes::NOW);
     let table = seen(&narrow, "prices-table").expect("the table").rect;
