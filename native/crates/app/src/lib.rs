@@ -1056,6 +1056,8 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     let dark = app.dark.unwrap_or(system_dark);
     app.note_system_dark(system_dark);
     app.still.set(cx.is_reduced_motion());
+    app.soft
+        .set(cx.render_tier().is_some_and(rune::RenderTier::is_software));
     app.card_times.set(false);
     let look = app.look(dark);
     // The sidebar may take the other one.

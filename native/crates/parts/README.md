@@ -56,12 +56,12 @@ each value stands the file and the line it is from. The colours are the app's (`
   they were, and all of it goes up to the new end: nine tenths of the way in an eighth of a
   second. What comes meanwhile only moves that end, and it goes on from where it is, as fast as it was. But
   what comes less than 0.8 s after the one before is there at once, for every drawing of it costs as much as
-  one of a scroll: a fast answer lands, block by block. The
-  same for a block of code, a table, the steps of the work and the end of the turn, in a second pane, a side
-  chat and a thread of another machine. Under a button that is held nothing moves (one
-  selects words), and it goes on when it is let go. It is there at once with reduced motion, in a window
-  that one does not work in, while the connection is cut or the thread is read anew, and in a conversation that
-  opens. Who has scrolled up stands still; who turns the wheel down on the way goes on to the end.
+  one of a scroll: a fast answer lands, block by block. The same for a block of code, a table, the steps of the
+  work and the end of the turn, in a second pane, a side chat and a thread of another machine. Under a button
+  that is held nothing moves (one selects words), and it goes on when it is let go. It is there at once with
+  reduced motion, where no graphics chip draws (the processor would draw each frame), in a window that one does
+  not work in, while the connection is cut or the thread is read anew, and in a conversation that opens. Who has
+  scrolled up stands still; who turns the wheel down on the way goes on to the end.
 - Never moves: a list that is loaded, that comes whole again, or that is another server's; streamed words
   by themselves, which do not fade or slide in; anything while the person drags. Nor does a list glide to a row it is sent to
   (`list::Rows::jumps`): it is there, and only what changed its place among the others glides.

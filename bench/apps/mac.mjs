@@ -8,6 +8,12 @@ import { environment, FOLDER, kill, onlyOnGitHub, sleep } from "./tools.mjs";
 
 export function place({ given, out, here, tools, said }) {
   onlyOnGitHub("/Users/runner");
+  // GitHub's Macs ask for reduced motion, which few people do: with it both apps leave out what moves, and what that costs.
+  execFileSync("defaults", ["write", "com.apple.universalaccess", "reduceMotion", "-bool", "false"]);
+  spawnSync("killall", ["cfprefsd"]);
+  sleep(2000);
+  const reduced = said("swift", ["-e", "import AppKit; print(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)"]);
+  if (reduced !== "false") throw new Error(`the Mac still asks for reduced motion: ${reduced}`);
   const plist = (app, key) => said("defaults", ["read", join(app, "Contents/Info"), key]);
   const SUPPORT = { "T3 Code": "t3code-v2", talia: "talia desktop" };
   const apps = given.map(({ name, paths: [path, download] }) => {

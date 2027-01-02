@@ -308,6 +308,11 @@ impl Lines {
             }
             return Along::Rests;
         }
+        if ground.still && line.glide == Glide::Waits {
+            line.glide = Glide::No;
+            tx.scroll_to_bottom_instant(timeline());
+            return Along::Rests;
+        }
         let soon = ground.now - line.grew < APART;
         if (sets_out && !ground.still && !soon) || line.glide == Glide::Waits {
             line.glide = Glide::Asked(0);
@@ -319,11 +324,7 @@ impl Lines {
                 tx.scroll_to_bottom(timeline());
             }
             tx.scroll_to_with(timeline(), 0.0, f32::MAX, WAY);
-            return if ground.still {
-                Along::Rests
-            } else {
-                Along::SetsOut
-            };
+            return Along::SetsOut;
         }
         match line.glide {
             Glide::Goes(_) if came && ground.now - line.set_out > LONGEST => {

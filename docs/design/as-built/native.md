@@ -57,8 +57,10 @@ What `native/` does with a thread. The layout of the workspace is in
   How often it may glide is bound (`APART`, `LONGEST`). Without that the answer of `bench/apps`, a block about
   every 0.55 s, took 62 % of a core where no graphics chip draws, and 10 % when it landed. Bound, it mostly lands
   there: 9 to 13 % became 10 to 15 %. An answer half as fast glides with each block: 6 to 9 % became 19 to 30 %
-  without a graphics chip (about as much as T3 Code), 9 to 11 % became 14 to 15 % on a Mac. Rune draws only what changed,
-  but that is the whole conversation. GitHub's Macs ask for reduced motion: nothing glides there until that is off.
+  without a graphics chip, about as much as T3 Code, and 9 to 11 % became 14 to 15 % on a Mac. Rune draws only
+  what changed, but that is the whole conversation. So nothing glides where no graphics chip draws (`App::soft`,
+  from Rune's `render_tier`, read in each drawing: the painter may fall back later). While Rune does not know yet,
+  and without a window, it glides.
   Needed for it: `release_stick_bottom` in the same drawing (else the list is pinned and lands), and a place in
   `app/news.rs` (an unprompted drawing turns a glide off). On the way `on_at_bottom` says "no": `glides_to_end` is
   asked wherever "has scrolled away" is decided.

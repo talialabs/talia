@@ -504,6 +504,9 @@ pub struct App {
     pub(crate) away: bool,
     /// The system asks for less motion, as the last frame was told.
     pub(crate) still: std::cell::Cell<bool>,
+    /// No graphics chip draws the window: what an agent writes is at its end at once. Read in each
+    /// drawing, for the painter may fall back at any time, and Rune draws again when it does.
+    pub(crate) soft: std::cell::Cell<bool>,
     /// The details card was last drawn with the time of a reset in it (`limits_clock.rs`).
     pub(crate) card_times: std::cell::Cell<bool>,
     pub(crate) kept_list: kept_list::Kept,
@@ -1136,6 +1139,7 @@ impl App {
             closing: closing::State::default(),
             away: false,
             still: std::cell::Cell::new(false),
+            soft: std::cell::Cell::new(false),
             card_times: std::cell::Cell::new(false),
             kept_list: kept_list::Kept::default(),
             ahead: load_ahead::Ahead::default(),

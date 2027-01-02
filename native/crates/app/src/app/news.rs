@@ -90,7 +90,7 @@ pub(crate) fn drawing(app: &App) {
 /// on afterwards. True when the way to an end has to be drawn.
 pub(super) fn follow_ends(app: &mut App, clock: f64, tx: &mut Tx) -> bool {
     let ground = Ground {
-        still: app.still.get() || app.away,
+        still: app.still.get() || app.away || app.soft.get(),
         held: app.pointer.is_down(clock),
         now: app.time(),
     };

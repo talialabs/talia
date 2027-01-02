@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use rune::{ElementInfo, Key, KeyEvent, Mods, Runtime, TouchPhase};
+use rune::{ElementInfo, Key, KeyEvent, Mods, RenderTier, Runtime, TouchPhase};
 use serde_json::{Value, json};
 use talia_native::app::{self, App};
 use talia_native_client::thread::{Item, Kind, RunStatus, Status, ThreadView};
@@ -70,11 +70,15 @@ fn pinned(runtime: &Runtime<App>) -> bool {
 
 /// The next frames, with the place of the mark in each.
 pub(crate) fn watch(runtime: &mut Runtime<App>, frames: usize) -> Vec<f32> {
+    watch_of(runtime, MARK, frames)
+}
+
+fn watch_of(runtime: &mut Runtime<App>, mark: &str, frames: usize) -> Vec<f32> {
     { 0..frames }
         .map(|_| {
             time_goes_on(runtime);
             runtime.frame(FRAME);
-            top(runtime, MARK)
+            top(runtime, mark)
         })
         .collect()
 }
@@ -268,6 +272,58 @@ fn with_reduced_motion_it_is_there_at_once() {
     let all = film(&mut runtime, DONE);
     assert!(before - all[0] > 20.0, "{before} {all:?}");
     stands("reduced motion", &all);
+}
+
+/// Without a graphics chip each frame of a glide costs the processor much. The painter may fall back
+/// while the window is open, and come back.
+#[test]
+fn it_glides_only_where_a_graphics_chip_draws() {
+    let mut runtime = writes("scroll-writes", SIZE);
+    let painters = [
+        (None, true),
+        (Some(RenderTier::HardwareGpu), true),
+        (Some(RenderTier::SoftwareGpu), false),
+        (Some(RenderTier::HardwareGpu), true),
+        (Some(RenderTier::SoftwareCpu), false),
+    ];
+    for (at, (painter, moves)) in painters.into_iter().enumerate() {
+        let what = format!("{at}: {painter:?}");
+        runtime.set_render_tier(painter);
+        // What came before has carried the mark off: each round has its own.
+        let mark = format!("{MARK} {at}");
+        says(&mut runtime, &format!("mark-{at}"), &mark);
+        time_goes_on(&mut runtime);
+        runtime.frame(FRAME);
+        watch_of(&mut runtime, &mark, DONE);
+        let before = top(&runtime, &mark);
+        says(&mut runtime, &format!("words-{at}"), WORDS);
+        let all = watch_of(&mut runtime, &mark, DONE);
+        if moves {
+            glides(&what, before, &all, 0);
+        } else {
+            assert!(before - all[0] > 20.0, "{what}: {before} {all:?}");
+            stands(&what, &all);
+        }
+        assert!(pinned(&runtime), "{what}");
+    }
+
+    // Under a button that is held it waits there too, and lands when it is let go.
+    let (x, y) = (SIZE.0 / 2.0, 300.0);
+    let mark = format!("{MARK} 4");
+    runtime.pointer_down(x, y);
+    watch_of(&mut runtime, &mark, 1);
+    let before = top(&runtime, &mark);
+    says(&mut runtime, "held", WORDS);
+    stands(
+        "held",
+        &[vec![before], watch_of(&mut runtime, &mark, DONE)].concat(),
+    );
+    runtime.pointer_up(x, y);
+    // A frame for the press that ends, and one for the way.
+    watch_of(&mut runtime, &mark, 2);
+    let after = watch_of(&mut runtime, &mark, DONE);
+    assert!(before - after[0] > 20.0, "{before} {after:?}");
+    stands("let go", &after);
 }
 
 /// Who selects words or presses a button has them stand, and the way goes on when they let go.

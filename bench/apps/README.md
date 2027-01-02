@@ -87,6 +87,8 @@ is exact to one picture of a 60 Hz display, 17 ms.
   ahead, and the row would only repeat that of 600 items.
 - **A sent message** is timed where it stands, and not by the page around it, which changes before.
 - **At rest** is after everything else. In the half minute after the start T3 Code is still busy with it: do not quote that row as "idle".
+- **Motion** on a Mac: GitHub's ask for reduced motion, and then both apps leave out what moves. Since 2 January 2027 `mac.mjs` switches
+  that off for both, as most people have it. So a Mac's older values cannot be compared with later ones, most of all those of what opens or streams.
 - **Rounds** begin from the same copy of the data, with the apps in turn first. The table has the middle one and the range.
 - **Several machines** measure the same, because GitHub's are not equally quick: T3 Code's start on a Mac took 4.6 s on one day and
   5.1 s on the next, talia's 1.1 s and 0.95 s. Both apps are compared on each machine by itself. The last column says which is better
@@ -174,7 +176,8 @@ Mac's older values of "Words found in the thread of 30,000 items" cannot be comp
 - GitHub's Mac is a virtual one with 3 cores and a virtual graphics chip. A real Mac is quicker, and scrolling may differ
   most. Compare the apps within one run and one setup only: each job gets another machine.
 - GitHub's Linux machine has no graphics chip: the processor draws, for both apps. On a PC with one both need less of it, and
-  not by the same share.
+  not by the same share. Without one talia shows what an agent writes at its end at once, where it else glides up as in T3 Code:
+  the Linux rows for an answer that streams have none of that, and with a chip there is a little more to draw.
 - The other machine is none: app and server share four cores. What a real one adds, a slow disk or a busy network, is not there.
 - Do not compare the memory of a Mac with that of Linux: the two systems count differently.
 - After a start T3 Code shows an empty new thread, and talia the thread that was open last.
