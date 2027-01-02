@@ -291,7 +291,12 @@ impl Worker {
                 one.shown = Arc::new(one.fold.view());
             }
         }
-        self.checkouts.clear();
+        for one in &mut self.checkouts {
+            one.request = None;
+            one.of_before = true;
+            // The first status asks for the diff again.
+            one.revision.clear();
+        }
         self.asked_ahead.clear();
     }
 
@@ -383,13 +388,21 @@ impl Worker {
             link.interrupt(request).await?;
         }
         for cwd in wanted {
-            if self.checkouts.iter().any(|one| one.cwd == cwd) {
+            let known = self.checkouts.iter().position(|one| one.cwd == cwd);
+            if known.is_some_and(|at| {
+                let one = &self.checkouts[at];
+                one.request.is_some() || !one.of_before
+            }) {
                 continue;
             }
             changed = true;
             // A passive reader: it does not keep the server asking the remote.
             let payload = json!({"cwd": cwd, "includeRemote": false, "omitWorkingTreeFiles": true});
             let request = link.request("subscribeVcsStatus", &payload).await?;
+            if let Some(at) = known {
+                self.checkouts[at].request = Some(request);
+                continue;
+            }
             self.checkouts.push(Checkout {
                 request: Some(request),
                 // Else the first status would show other lines until the diff is there again.
@@ -398,6 +411,7 @@ impl Worker {
                 revision: String::new(),
                 status: None,
                 no_repository: false,
+                of_before: false,
             });
         }
         if changed {

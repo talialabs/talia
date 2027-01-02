@@ -472,6 +472,7 @@ impl Main {
     pub(super) fn follow_sent(&mut self, tx: &mut Tx) {
         self.stay();
         self.lines.leave(self.pane(), true);
+        self.follows_end();
         let timeline = self.scroll_key();
         if self.navigate.away {
             tx.scroll_to_bottom(timeline);

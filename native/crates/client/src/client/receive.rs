@@ -83,6 +83,7 @@ impl Worker {
                     };
                     let changed = local.is_repo && checkout.revision != revision;
                     checkout.revision = revision;
+                    checkout.of_before = false;
                     checkout.no_repository = !local.is_repo;
                     checkout.status = vcs::changes(local);
                     let cwd = checkout.cwd.clone();
@@ -190,6 +191,12 @@ impl Worker {
                     { self.checkouts.iter_mut() }.find(|one| one.request == Some(id))
                 {
                     checkout.request = None;
+                    // Nobody says any more that it still is as on the connection before.
+                    if std::mem::take(&mut checkout.of_before) {
+                        checkout.status = None;
+                        checkout.no_repository = false;
+                        self.publish_threads();
+                    }
                     return Ok(());
                 }
                 if let Some(run) = &mut self.run

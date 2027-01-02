@@ -53,7 +53,7 @@ pub(crate) fn view(
         .filter(|asking| !asking.approval && !main.pill_asks_of(&asking.thread))
         .map(|asking| subagent::asks(look, main, asking));
     // The pill stands over the end of the conversation, or over the last of these lines.
-    let room = match main.pill_face(app.now).is_some() || main.pill_comes() {
+    let room = match main.has_pill_room(app.now) {
         true => pill_view::ROOM,
         false => 0.0,
     };
@@ -355,6 +355,9 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
             }
             let reads = { app.main_with_mut(pane) }
                 .and_then(|main| main.in_pane(pane, |main| main.reads_on(&at, by_hand)));
+            let left = by_hand && { app.main_with_mut(pane) }
+                .and_then(|main| main.in_pane(pane, |main| main.leaves_lent(&at)))
+                .unwrap_or(false);
             // Before its words are noted: one who was at the end goes there, and not back to them.
             let lost = { app.main_with_mut(pane) }.and_then(|main| {
                 main.in_pane(pane, |main| {
@@ -396,7 +399,7 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
                 // Else its rows would glide there, with the last of them out of sight meanwhile.
                 tx.instant();
                 tx.scroll_to_bottom_instant(timeline);
-            } else if !news && !quote {
+            } else if !news && !quote && !left {
                 tx.live_only();
             }
         })

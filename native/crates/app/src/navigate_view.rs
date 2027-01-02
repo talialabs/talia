@@ -190,11 +190,7 @@ pub fn laid_out(app: &mut App, [_, _, width, height]: [f32; 4]) {
 
 /// Whether the conversation shows its end. Like [`seen`], this is not heard in a pane by itself.
 pub fn at_end(app: &mut App, pane: PaneId, at_end: bool) -> bool {
-    in_pane(app, pane, |main| {
-        let changed = main.navigate.away == at_end;
-        main.navigate.away = !at_end;
-        changed
-    })
+    in_pane(app, pane, |main| main.sees_end(at_end))
 }
 
 /// The rows in sight.

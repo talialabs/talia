@@ -999,12 +999,13 @@ impl Main {
         });
         rows.extend(self.sent_rows(thread));
         // There is no pill here: the line under the message says that it works, from the key on.
-        let connected = matches!(self.view.connection, Connection::Connected { .. });
+        let connected = self.is_connected();
         let says = { rows.iter() }.any(|row| matches!(row, Row::Working { .. }));
-        if let Some(since) = self.begins_since(thread).filter(|_| connected && !says) {
+        if let Some(since) = self.begins_since(thread).filter(|_| !says) {
             rows.push(Row::Working {
                 preview: None,
-                since: Some(since),
+                // Without a connection nobody knows how long it has: the line stays where it is.
+                since: connected.then_some(since),
                 paused: None,
                 compacting: false,
                 warnings: Vec::new(),

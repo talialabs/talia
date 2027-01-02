@@ -2307,6 +2307,8 @@ impl Main {
             changed |= drawn;
             wakes.at(crate::terminal_view::WAKE, due);
         });
+        // After all that decides what the pill says.
+        self.each_pane(|main| main.lend_pill_room(now, tx));
         let (turned, due) = self.own_page_tick(now);
         wakes.at(own_page::WAKE, due);
         let (unveiled, due) = self.page_room_tick(now);
@@ -3096,7 +3098,11 @@ impl Main {
     #[must_use]
     pub fn works_since(&self) -> Option<Millis> {
         match self.rows.get(self.whole().working?)?.row {
-            Row::Working { since, paused, .. } => since.filter(|_| paused.is_none()),
+            // Without a connection its time is not told, and nothing wakes for it.
+            Row::Working { since, paused, .. } => since.filter(|_| {
+                let tells = self.is_connected() || self.was_just_connected(self.time_noted());
+                paused.is_none() && tells
+            }),
             _ => None,
         }
     }

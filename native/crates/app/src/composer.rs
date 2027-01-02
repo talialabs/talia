@@ -767,7 +767,12 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
     let dictated = main.dictation_can_send();
     let asking = { main.dictating() }.is_some_and(|shown| *shown.phase == Phase::Preparing);
     let has_words = has_text || (dictated && !asking);
-    if main.is_running() && connected && !has_text && !dictated && !editing {
+    if main.is_running() && !has_text && !dictated && !editing {
+        // It keeps its place while there is no connection, and cannot be pressed.
+        if !connected {
+            return round(look, "stop", "Stop", &icons::STOP, false)
+                .help("Reconnecting to the environment. Try again once it is connected.");
+        }
         if main.turn_stopping(now) {
             return round(look, "stop", "Stopping", &icons::STOP, false).help("Stopping…");
         }

@@ -17,6 +17,7 @@ use talia_native_parts::surface::Surface;
 
 use talia_native_client::wire::Question;
 
+use super::fold::Whole;
 use super::pill_notices::Over;
 use super::{App, Ask, Main, Screen, pill_asks};
 
@@ -165,18 +166,30 @@ impl Main {
     }
 
     /// The pill says what the turn does, and the conversation leaves it to it. While one looks for
-    /// something in the thread it is there to be found.
+    /// something in the thread it is there to be found. Without a connection too: a line that came
+    /// into the conversation for that time would push away what is read.
     pub(crate) fn pill_tells(&self) -> bool {
         let finds =
             self.navigate.find.is_some() && self.navigate.thread.as_deref() == self.thread_id();
-        !finds && self.has_pill() && self.is_connected()
+        !finds && self.has_pill()
     }
 
     /// A message was sent whose turn the pill is going to tell of. Its room is there with the
     /// message: given only with the turn, it would push the message up a second time.
     pub(crate) fn pill_comes(&self) -> bool {
-        self.has_pill() && self.is_connected() && { self.thread_id() }
-            .is_some_and(|thread| self.is_starting_turn(thread))
+        self.has_pill() && { self.thread_id() }.is_some_and(|thread| self.is_starting_turn(thread))
+    }
+
+    /// Whether the conversation leaves room for the pill at its end. A turn has it also while the
+    /// pill may not say that it works: until the notice of the lost connection comes into it.
+    pub(crate) fn has_pill_room(&self, now: Millis) -> bool {
+        let Whole {
+            working,
+            compacting,
+            ..
+        } = self.whole();
+        let of_turn = self.has_pill() && working.or(*compacting).is_some();
+        of_turn || self.pill_comes() || self.pill_face(now).is_some()
     }
 
     /// Leaves out of the conversation what the pill says: that it thinks, and the subagents of the
@@ -239,8 +252,9 @@ impl Main {
     /// What the pill says of the turn, where nothing goes before that.
     #[must_use]
     pub fn work_face(&self, now: Millis) -> Option<Face> {
-        // Without one nobody knows what still runs.
-        if !self.has_pill() || !self.is_connected() {
+        // Without a connection nobody knows what still runs. One that is back in a moment is not
+        // spoken of, and then the pill does not go and come either.
+        if !self.has_pill() || !(self.is_connected() || self.was_just_connected(now)) {
             return None;
         }
         // What waits for the user is asked for before this.
