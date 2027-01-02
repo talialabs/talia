@@ -152,7 +152,7 @@ fn what_is_written_glides_to_its_end() {
 /// The next one comes before the first is at its place: no stop, and no jump.
 #[test]
 fn the_next_paragraph_goes_on_from_where_it_is() {
-    for apart in [3, 6, 10, 16] {
+    for apart in [3, 6, 10] {
         let mut runtime = writes("scroll-writes", SIZE);
         let before = top(&runtime, MARK);
         says(&mut runtime, "one", WORDS);
@@ -170,10 +170,11 @@ fn the_next_paragraph_goes_on_from_where_it_is() {
     }
 }
 
-/// An answer that is faster than one reads: it moves in every frame, and its end is never far off.
+/// An answer that is faster than one reads is drawn sixty times a second only for a moment: then each
+/// of its lines is there at once, and nothing moves between two of them.
 #[test]
-fn a_fast_answer_is_not_left_behind() {
-    const SAID: usize = 20;
+fn a_fast_answer_soon_lands_line_by_line() {
+    const SAID: usize = 30;
     let mut runtime = writes("scroll-writes", SIZE);
     let before = top(&runtime, MARK);
     let mut all = Vec::new();
@@ -181,17 +182,52 @@ fn a_fast_answer_is_not_left_behind() {
         says(&mut runtime, &format!("fast-{at}"), "One more line.");
         all.extend(film(&mut runtime, 4));
     }
-    let wrote = all.len();
-    all.extend(film(&mut runtime, DONE));
-    glides("fast", before, &all, wrote - 4);
     let each = (before - all[all.len() - 1]) / SAID as f32;
-    for (frame, now) in all[..wrote].iter().enumerate() {
+    let mut at = before;
+    for (frame, now) in all.iter().enumerate() {
+        assert!(at - now > -0.6, "frame {frame}: {before} {all:?}");
         let said = (frame / 4 + 1) as f32 * each;
-        assert!(
-            said - (before - now) < each * 4.0 + 1.0,
-            "frame {frame}: {each} {before} {all:?}"
-        );
+        let behind = said - (before - now);
+        assert!(behind < each * 4.0 + 1.0, "frame {frame}: {before} {all:?}");
+        // The first words of the last second came after the longest way.
+        if frame >= 48 {
+            assert!(behind < 1.0, "frame {frame}: {before} {all:?}");
+        }
+        at = *now;
     }
+    assert!(pinned(&runtime));
+    // After a pause it glides again.
+    film(&mut runtime, DONE);
+    let before = top(&runtime, MARK);
+    says(&mut runtime, "slow", WORDS);
+    glides("after a pause", before, &film(&mut runtime, DONE), 0);
+}
+
+/// What comes soon after the one before is there at once: each drawing of a glide costs as much as one
+/// of a scroll.
+#[test]
+fn what_comes_soon_after_lands() {
+    let mut runtime = writes("scroll-writes", SIZE);
+    says(&mut runtime, "one", WORDS);
+    film(&mut runtime, 30);
+    let before = top(&runtime, MARK);
+    says(&mut runtime, "two", WORDS);
+    let all = film(&mut runtime, DONE);
+    assert!(before - all[0] > 20.0, "{before} {all:?}");
+    stands("soon after", &all);
+}
+
+/// News that take no room, as of a run that goes on, leave it ready for the words after them.
+#[test]
+fn news_without_words_do_not_take_the_next_glide() {
+    let mut runtime = writes("scroll-writes", SIZE);
+    server_says(&mut runtime, |thread, _| {
+        thread.items = thread.items.to_vec().into();
+    });
+    runtime.frame(FRAME);
+    let before = top(&runtime, MARK);
+    says(&mut runtime, "one", WORDS);
+    glides("after news", before, &film(&mut runtime, DONE), 0);
 }
 
 /// Who has scrolled up reads on there, before, while and after it glides.
@@ -282,8 +318,8 @@ fn a_wheel_that_goes_down_leaves_nobody_behind() {
     let mut runtime = writes("scroll-writes", SIZE);
     for (id, text) in [("one", CODE), ("two", TABLE)] {
         says(&mut runtime, id, text);
+        film(&mut runtime, 2);
     }
-    film(&mut runtime, 3);
     for _ in 0..30 {
         runtime.wheel(SIZE.0 / 2.0, 400.0, -2.0);
         film(&mut runtime, 1);
@@ -303,9 +339,10 @@ fn what_something_else_has_stopped_is_known_to_stand() {
     for up in [false, true] {
         let what = format!("scrolled up: {up}");
         let mut runtime = writes("scroll-writes", SIZE);
-        says(&mut runtime, "one", WORDS);
-        says(&mut runtime, "two", CODE);
-        film(&mut runtime, 4);
+        for (id, text) in [("one", WORDS), ("two", CODE)] {
+            says(&mut runtime, id, text);
+            film(&mut runtime, 2);
+        }
         runtime.update(|app, tx| {
             let timeline = app.main().expect("paired").scroll_key();
             if up {
@@ -372,7 +409,7 @@ fn a_turn_that_ends_with_a_plan_glides() {
         };
         thread.items = items.into();
     });
-    let mut all = film(&mut runtime, 4);
+    glides("a plan", before, &film(&mut runtime, DONE), 0);
     server_says(&mut runtime, |thread, _| {
         let mut items = thread.items.to_vec();
         let plan = Arc::make_mut(items.last_mut().expect("the plan"));
@@ -383,34 +420,46 @@ fn a_turn_that_ends_with_a_plan_glides() {
         thread.items = items.into();
         run_is(thread, RunStatus::Completed);
     });
-    all.extend(film(&mut runtime, DONE));
-    glides("a plan", before, &all, 4);
+    stands("the turn is over", &film(&mut runtime, DONE));
     assert!(pinned(&runtime));
 }
 
-/// The turn ends while its last words glide: they are at their place afterwards, without a jump.
+/// The turn ends while its last words glide: they get to the same place as after a turn that ended
+/// at rest, and on the way no frame moves them by more than that end does there.
 #[test]
 fn the_end_of_the_turn_does_not_jump() {
     const LAST: &str = "That was the last gull.";
     for size in [SIZE, NARROW] {
-        let mut runtime = writes("scroll-writes", size);
-        says(&mut runtime, "last", LAST);
-        film(&mut runtime, 4);
-        let mut at = top(&runtime, LAST);
-        server_says(&mut runtime, |thread, _| {
-            run_is(thread, RunStatus::Completed);
-        });
-        let mut all = vec![at];
-        for _ in 0..DONE {
-            time_goes_on(&mut runtime);
-            runtime.frame(FRAME);
-            let now = top(&runtime, LAST);
-            all.push(now);
-            assert!((now - at).abs() < 20.0, "{size:?}: {all:?}");
-            at = now;
+        let ends = |mid: bool| {
+            let mut runtime = writes("scroll-writes", size);
+            says(&mut runtime, "last", LAST);
+            film(&mut runtime, if mid { 4 } else { DONE });
+            let mut all = vec![top(&runtime, LAST)];
+            server_says(&mut runtime, |thread, _| {
+                run_is(thread, RunStatus::Completed);
+            });
+            for _ in 0..DONE {
+                time_goes_on(&mut runtime);
+                runtime.frame(FRAME);
+                all.push(top(&runtime, LAST));
+            }
+            assert!(!main_of(&runtime).navigate.away, "{size:?}");
+            assert!(pinned(&runtime), "{size:?}");
+            all
+        };
+        let rest = ends(false);
+        // The line that says "Working" goes, and the buttons under the answer are lower.
+        let by = rest[DONE] - rest[0];
+        stands("at rest", &rest[1..]);
+        let all = ends(true);
+        assert!(
+            (all[DONE] - rest[DONE]).abs() < 0.6,
+            "{size:?}: {rest:?} {all:?}"
+        );
+        for two in all.windows(2) {
+            let most = by.abs().max(20.0) + 0.6;
+            assert!((two[1] - two[0]).abs() < most, "{size:?}: {by} {all:?}");
         }
-        assert!(!main_of(&runtime).navigate.away, "{size:?}");
-        assert!(pinned(&runtime), "{size:?}");
     }
 }
 

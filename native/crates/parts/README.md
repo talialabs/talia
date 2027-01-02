@@ -54,7 +54,9 @@ each value stands the file and the line it is from. The colours are the app's (`
 - Another: the end of a conversation that an agent writes (`app/src/line_stays.rs::Lines::follow`), as in T3
   Code. Who reads at the end sees the new words in the first frame, whole, under those that stand where
   they were, and all of it goes up to the new end: nine tenths of the way in an eighth of a
-  second. What comes meanwhile only moves that end, and it goes on from where it is, as fast as it was. The
+  second. What comes meanwhile only moves that end, and it goes on from where it is, as fast as it was. But
+  what comes less than 0.8 s after the one before is there at once, for every drawing of it costs as much as
+  one of a scroll: a fast answer lands, block by block. The
   same for a block of code, a table, the steps of the work and the end of the turn, in a second pane, a side
   chat and a thread of another machine. Under a button that is held nothing moves (one
   selects words), and it goes on when it is let go. It is there at once with reduced motion, in a window

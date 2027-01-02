@@ -213,9 +213,10 @@ pub(crate) fn heads(
     by_hand: bool,
     tx: &mut Tx,
 ) -> bool {
+    let now = app.time();
     in_pane(app, pane, |main| {
         let timeline = main.scroll_key();
-        main.lines.heads(tx, pane, &timeline, at, by_hand) && main.sees_end(false)
+        main.lines.heads(tx, pane, &timeline, at, by_hand, now) && main.sees_end(false)
     })
 }
 

@@ -53,7 +53,9 @@ What `native/` does with a thread. The layout of the workspace is in
   end for the last half point: each drawing costs the same, so a long tail is what would be dear. Rune's own
   glide takes 0.32 s. It keeps its speed when the end moves on, so it is asked once and not again until it is
   there. Rune says nothing when something else ends a glide (a finger, the keyboard that goes to a field, the
-  reading aloud): a look that finds it no further after 250 ms and a drawing takes it for stopped. Needed for it: `release_stick_bottom` in the same
+  reading aloud): a look that finds it no further after 250 ms and a drawing takes it for stopped.
+  How often it may glide is bound (`APART`, `LONGEST`): without that the answer of `bench/apps`, a block about every
+  0.55 s, was drawn all the time, and that took several times the processor time where no graphics chip draws. Needed for it: `release_stick_bottom` in the same
   drawing (else the list is pinned and lands), and a place in `app/news.rs` (an unprompted drawing turns a glide
   off). On the way `on_at_bottom` says "no": `glides_to_end` is asked wherever "has scrolled away" is decided.
   `grow_visible_tail` was not taken: it hides the new words behind an edge.

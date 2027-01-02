@@ -581,8 +581,12 @@ fn conversation(
         })
         .on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
             let by_hand = matches!(at.source, ScrollSource::Direct | ScrollSource::Momentum);
+            let now = app.time();
             if let Some(main) = app.main_with_mut(pane) {
-                if main.lines.heads(tx, pane, &seen.timeline, &at, by_hand) {
+                if main
+                    .lines
+                    .heads(tx, pane, &seen.timeline, &at, by_hand, now)
+                {
                     let away = |main: &mut Main| main.side_sees(&seen.thread, None, Some(true));
                     main.in_pane(pane, away);
                 }

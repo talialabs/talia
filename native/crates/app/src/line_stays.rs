@@ -39,6 +39,12 @@ const LOOKS_FOR_IT: u8 = 2;
 const WAY: Spring = Spring::new(0.2, 0.0);
 /// So near it is put there: the last half point would take it a third of its drawings.
 const LANDS: f32 = 0.5;
+/// What comes sooner than that after the one before is there at once. Each drawing of a glide costs as
+/// much as one of a scroll, and a fast answer would be drawn sixty times a second.
+const APART: Millis = 800;
+/// After so long on its way it lands with the next words: what is written line by line would keep it
+/// going for as long as it is written.
+const LONGEST: Millis = 600;
 /// A glide that got no further in so many milliseconds and a drawing was stopped by something.
 pub(crate) const STANDS: Millis = 250;
 
@@ -73,6 +79,9 @@ struct Line {
     under: f32,
     /// How far down it was when it moved last, and how far down one can go.
     at: [f32; 2],
+    /// When it last got longer, and when it last set out for its end.
+    grew: Millis,
+    set_out: Millis,
     /// It glides to where its end went ([`Lines::follow`]).
     glide: Glide,
     /// What was in it at the last look for that.
@@ -211,6 +220,8 @@ impl Lines {
                     to_end: false,
                     under: 0.0,
                     at: [0.0; 2],
+                    grew: 0,
+                    set_out: 0,
                     glide: Glide::No,
                     had: None,
                     held: None,
@@ -227,6 +238,7 @@ impl Lines {
             line.to_end = false;
             line.under = 0.0;
             line.at = [0.0; 2];
+            line.grew = 0;
             line.glide = Glide::No;
             line.had = None;
             line.held = None;
@@ -283,7 +295,9 @@ impl Lines {
         };
         let before = line.had.replace(has.clone());
         let came = before.is_some_and(|before| has.goes_on_from(&before));
-        let sets_out = came && free && line.glide == Glide::No && line.under <= AT_END;
+        // One that was asked to and had nowhere to go is at its end as well.
+        let waits = matches!(line.glide, Glide::No | Glide::Asked(_)) && line.under <= AT_END;
+        let sets_out = came && free && waits;
         let glides = matches!(line.glide, Glide::Asked(_) | Glide::Goes(_));
         let timeline = || spot.timeline.clone();
         if ground.held {
@@ -294,8 +308,10 @@ impl Lines {
             }
             return Along::Rests;
         }
-        if (sets_out && !ground.still) || line.glide == Glide::Waits {
+        let soon = ground.now - line.grew < APART;
+        if (sets_out && !ground.still && !soon) || line.glide == Glide::Waits {
             line.glide = Glide::Asked(0);
+            line.set_out = ground.now;
             if line.under <= AT_END {
                 // Held at its end it would be at the new one in the same frame. The first of the two
                 // that ask has the new rows measured, the second has the spring.
@@ -310,6 +326,11 @@ impl Lines {
             };
         }
         match line.glide {
+            Glide::Goes(_) if came && ground.now - line.set_out > LONGEST => {
+                line.glide = Glide::No;
+                tx.scroll_to_bottom_instant(timeline());
+                Along::Rests
+            }
             Glide::Goes(Some(since)) if ground.now - since >= STANDS => {
                 line.glide = Glide::No;
                 if line.under > AT_END {
@@ -337,12 +358,16 @@ impl Lines {
         timeline: &str,
         at: &ScrollPos,
         by_hand: bool,
+        clock: Millis,
     ) -> bool {
         let lines = self.0.get_mut(&pane).into_iter().flatten();
         let Some(line) = { lines }.find(|line| line.spot.timeline == timeline) else {
             return false;
         };
         let now = [at.offset[1], at.max[1]];
+        if now[1] > line.at[1] + AT_END {
+            line.grew = clock;
+        }
         // What gets shorter takes along who reads at its end.
         let up = (line.at[0] - now[0]) - (line.at[1] - now[1]).max(0.0);
         // Less than that is rounding. It adds up, if it is none.
