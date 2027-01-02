@@ -23,6 +23,7 @@ pub(super) struct State(RefCell<Option<With>>);
 struct With {
     of: Arc<ShellView>,
     rows: Vec<Arc<ThreadRow>>,
+    gone: Vec<String>,
     shell: Arc<ShellView>,
 }
 
@@ -62,28 +63,36 @@ impl Main {
         self.threads.find(id)?.starting_row(&self.view.shell)
     }
 
-    /// What the lists show of this server: its own list, and the threads that are being started.
+    /// What the lists show of this server: its own list with the threads that are being started, and
+    /// without those that were just archived.
     pub(crate) fn listed_shell(&self) -> Arc<ShellView> {
         let shell = &self.view.shell;
         let rows: Vec<Arc<ThreadRow>> = { self.threads.drafts.iter() }
             .filter_map(|draft| draft.starting_row(shell))
             .cloned()
             .collect();
+        let gone = self.just_archived();
         let mut kept = self.threads.starts.0.borrow_mut();
-        if rows.is_empty() {
+        if rows.is_empty() && gone.is_empty() {
             *kept = None;
             return Arc::clone(shell);
         }
         if let Some(kept) = &*kept
             && Arc::ptr_eq(&kept.of, shell)
             && same(&rows, &kept.rows)
+            && gone == kept.gone
         {
             return Arc::clone(&kept.shell);
         }
-        let with = Arc::new(shell.with_rows(&rows));
+        let mut with = shell.with_rows(&rows);
+        if !gone.is_empty() {
+            with = with.without(&gone);
+        }
+        let with = Arc::new(with);
         *kept = Some(With {
             of: Arc::clone(shell),
             rows,
+            gone,
             shell: Arc::clone(&with),
         });
         with

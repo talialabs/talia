@@ -109,15 +109,13 @@ fn a_thread_that_is_put_away_says_so_under_its_last_message_and_offers_the_way_b
 }
 
 #[test]
-fn the_button_of_the_line_takes_no_second_press_while_the_first_is_under_way() {
+fn the_line_goes_with_the_press_on_its_button() {
     let mut runtime = opened();
     put(&mut runtime, |row| row.settled());
     assert_eq!(offers(&runtime).as_deref(), Some("Un-settle"));
     runtime.click("put-away-back");
     settle(&mut runtime);
-    assert_eq!(offers(&runtime).as_deref(), Some("Un-settling..."));
-    runtime.click("put-away-back");
-    settle(&mut runtime);
+    assert_eq!(offers(&runtime), None);
     assert_eq!(sent(&runtime), ["thread.unsettle"]);
 
     put(&mut runtime, |mut row| {
@@ -127,9 +125,7 @@ fn the_button_of_the_line_takes_no_second_press_while_the_first_is_under_way() {
     assert_eq!(offers(&runtime).as_deref(), Some("Wake now"));
     runtime.click("put-away-back");
     settle(&mut runtime);
-    assert_eq!(offers(&runtime).as_deref(), Some("Waking..."));
-    runtime.click("put-away-back");
-    settle(&mut runtime);
+    assert_eq!(offers(&runtime), None);
     assert_eq!(sent(&runtime), ["thread.unsettle", "thread.unsnooze"]);
 }
 

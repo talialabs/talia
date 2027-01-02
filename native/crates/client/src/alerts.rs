@@ -160,6 +160,17 @@ impl Facts {
         self.visited_at = Some(at);
     }
 
+    /// The user ended its snooze.
+    pub(crate) fn end_snooze(&mut self) {
+        (self.snoozed_until, self.snoozed_at) = (None, None);
+    }
+
+    /// Whether its latest run ended with something that can be not seen (`hasUnseenCompletion`).
+    pub(crate) fn has_result(&self) -> bool {
+        let stopped = matches!(self.run_status(), None | Some("interrupted" | "cancelled"));
+        !stopped && !self.quiet
+    }
+
     /// When the newest of an open question and of the waits for something only the user can do
     /// began (`pendingUserInputAt`).
     pub(crate) fn asked_at(&self) -> Option<Millis> {

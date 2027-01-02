@@ -26,7 +26,7 @@ use talia_native_parts::list::LetGo;
 
 use super::one_list::Listed;
 use super::tidy::working_shelf;
-use super::{App, Main, PaneId, Screen, list_motion, short_list};
+use super::{App, Main, PaneId, Screen, list_motion, short_drag, short_list};
 use crate::sidebar::ThreadDrag;
 use crate::thread_groups_view;
 
@@ -72,6 +72,8 @@ pub(crate) struct State {
     /// The same, where it is the list's to put somewhere, and where it is.
     lifted: Option<Lifted>,
     held: Option<(u64, Ahead)>,
+    /// What was let go while a press that gives a row another place had no answer yet.
+    waiting: Option<Waiting>,
     /// A file or folder of a tree is on the pointer: the message fields show that they take it.
     pub(crate) path: bool,
     /// What the servers are being told. It goes on also once the list needs holding no longer.
@@ -87,6 +89,25 @@ enum Ahead {
     Headings(groups::Pending),
 }
 
+/// A drop that no server was told of yet: it is planned once the servers say where the rows are,
+/// and the list is shown by it until then.
+struct Waiting {
+    what: Late,
+    server: Arc<str>,
+    thread: String,
+    /// Where the list had the row when it was let go.
+    stood: Option<(Section, bool)>,
+    shown: (u64, Ahead),
+    /// What the servers said when that was worked out.
+    of: Vec<Arc<ShellView>>,
+}
+
+/// What is dropped late, and where.
+enum Late {
+    Cards(Moving),
+    Short(short_drag::Moving),
+}
+
 /// The drop a step was of, and whether the server took it.
 type Answered = (u64, bool);
 
@@ -97,6 +118,7 @@ impl Default for State {
             carried: false,
             lifted: None,
             held: None,
+            waiting: None,
             path: false,
             telling: None,
             drops: 0,
@@ -114,7 +136,8 @@ impl State {
     /// The drop that was made, or the one that letting go now would make.
     fn shown(&self) -> Option<&(u64, Ahead)> {
         let moving = || self.moving.as_ref()?.ahead.as_ref();
-        self.held.as_ref().or_else(moving)
+        let waiting = || self.waiting.as_ref().map(|it| &it.shown);
+        self.held.as_ref().or_else(waiting).or_else(moving)
     }
 
     /// Something is dragged, and the list is drawn with it where it would go.
@@ -253,6 +276,11 @@ fn over(items: &[Item], dragged: &str, goal: &Goal) -> Option<String> {
     (last && !pinned && end < from).then(|| items[end].id().to_owned())
 }
 
+/// Whether every server says the same as before.
+fn same_lists(now: &[Arc<ShellView>], was: &[Arc<ShellView>]) -> bool {
+    now.len() == was.len() && { now.iter().zip(was) }.all(|(now, was)| Arc::ptr_eq(now, was))
+}
+
 /// A server and its rows.
 type Rows<'a> = (&'a str, Cow<'a, [Arc<ThreadRow>]>);
 
@@ -284,12 +312,13 @@ impl App {
         rows
     }
 
-    /// Every row of every server, each in the section it is listed in.
+    /// Every row of every server as that has it, each in the section it is listed in. What was
+    /// pressed and is not there yet says nothing of where a drop has come to.
     pub(super) fn every_row<'a>(&'a self, main: &'a Main) -> Vec<Rows<'a>> {
         let shelved = working_shelf(main);
         self.every_screen(main)
             .map(|(server, screen)| {
-                let rows = &screen.view.shell.threads;
+                let rows = &screen.server_shell().threads;
                 let rows = if shelved {
                     Cow::Borrowed(&rows[..])
                 } else {
@@ -317,7 +346,18 @@ impl App {
 
     /// Whether a drag can begin.
     pub(crate) fn can_drag(&self) -> bool {
-        self.dragging.held.is_none() && self.dragging.telling.is_none()
+        self.dragging.held.is_none()
+            && self.dragging.telling.is_none()
+            && self.dragging.waiting.is_none()
+    }
+
+    /// A press that gives a row of any server another place has no answer yet: a drop made now is
+    /// planned after it.
+    pub(super) fn places_on_their_way(&self) -> bool {
+        self.main().is_some_and(|main| {
+            self.every_screen(main)
+                .any(|(_, it)| it.places_on_their_way())
+        })
     }
 
     /// Something of the cards is dragged that can be put somewhere there.
@@ -627,13 +667,90 @@ impl App {
         else {
             return false;
         };
-        let now = self.said();
-        let same = now.len() == moving.of.len() && { now.iter().zip(&moving.of) }
-            .all(|(now, was)| Arc::ptr_eq(now, was));
-        if same {
+        if same_lists(&self.said(), &moving.of) {
             return false;
         }
         self.aim_anew(moving.goals.clone());
+        true
+    }
+
+    /// Where the list has a row, and whether it is pinned. What runs is one of the active.
+    fn stands(&self, server: &str, thread: &str) -> Option<(Section, bool)> {
+        let row = self.server_screen(server)?.view.shell.thread(thread)?;
+        let section = match row.section {
+            Section::Working => Section::Active,
+            other => other,
+        };
+        Some((section, row.pinned))
+    }
+
+    /// Shows the list by a drop that waits for the answers of what was pressed before it.
+    fn wait_to_drop(&mut self, what: Late, server: Arc<str>, thread: String, ahead: Ahead) {
+        self.dragging.drops += 1;
+        self.dragging.waiting = Some(Waiting {
+            stood: self.stands(&server, &thread),
+            shown: (self.dragging.drops, ahead),
+            of: self.said(),
+            what,
+            server,
+            thread,
+        });
+    }
+
+    /// The same for a drop in the short list.
+    pub(super) fn wait_to_drop_short(
+        &mut self,
+        moving: short_drag::Moving,
+        server: Arc<str>,
+        thread: String,
+        pending: groups::Pending,
+    ) {
+        self.wait_to_drop(
+            Late::Short(moving),
+            server,
+            thread,
+            Ahead::Headings(pending),
+        );
+    }
+
+    /// Tells the servers of a drop that waited, once no place is only guessed. True when the list is
+    /// to be drawn anew.
+    fn follow_waiting(&mut self) -> bool {
+        let Some(mut waiting) = self.dragging.waiting.take() else {
+            return false;
+        };
+        let waits = self.places_on_their_way();
+        let said = self.said();
+        if waits && same_lists(&said, &waiting.of) {
+            self.dragging.waiting = Some(waiting);
+            return false;
+        }
+        // Pressed since, or its own press was refused: that counts, and not where it was let go.
+        if self.stands(&waiting.server, &waiting.thread) != waiting.stood {
+            return true;
+        }
+        let plan = match &waiting.what {
+            Late::Cards(moving) => {
+                let aim = self.aim(moving, &moving.goals);
+                aim.map(|aim| (aim.held, aim.steps))
+            }
+            Late::Short(moving) => {
+                let late = self.late_in_short(moving);
+                late.map(|(pending, steps)| (Ahead::Headings(pending), steps))
+            }
+        };
+        // It is there already, or cannot go there any more.
+        let Some((ahead, steps)) = plan else {
+            return true;
+        };
+        if waits {
+            self.dragging.drops += 1;
+            waiting.shown = (self.dragging.drops, ahead);
+            waiting.of = said;
+            self.dragging.waiting = Some(waiting);
+        } else {
+            self.hold(ahead, steps);
+        }
         true
     }
 
@@ -651,8 +768,17 @@ impl App {
             return;
         }
         let moving = self.dragging.moving.as_ref();
-        if let Some(aim) = moving.and_then(|moving| self.aim(moving, goals)) {
-            self.dragging.moving = None;
+        let Some(aim) = moving.and_then(|moving| self.aim(moving, goals)) else {
+            return;
+        };
+        let Some(mut moving) = self.dragging.moving.take() else {
+            return;
+        };
+        if self.places_on_their_way() {
+            moving.goals = goals.to_vec();
+            let (server, thread) = (Arc::clone(&moving.server), moving.thread.clone());
+            self.wait_to_drop(Late::Cards(moving), server, thread, aim.held);
+        } else {
             self.hold(aim.held, aim.steps);
         }
     }
@@ -691,7 +817,8 @@ impl App {
 
     /// The drop the servers have not caught up with, by what it tells of each thread.
     pub(super) fn pending_drop(&self) -> Option<&groups::Pending> {
-        match &self.dragging.held {
+        let waiting = || self.dragging.waiting.as_ref().map(|it| &it.shown);
+        match self.dragging.held.as_ref().or_else(waiting) {
             Some((_, Ahead::Headings(pending))) => Some(pending),
             _ => None,
         }
@@ -921,6 +1048,7 @@ impl App {
     /// caught up. True when the list is to be drawn anew.
     pub(super) fn follow_drops(&mut self) -> bool {
         let mut changed = self.follow_news();
+        changed |= self.follow_waiting();
         while let Ok((drop, taken)) = self.dragging.answers.1.try_recv() {
             let Some(telling) = self.dragging.telling.take_if(|it| it.drop == drop) else {
                 continue;

@@ -2146,8 +2146,7 @@ impl Main {
     fn tick_first(&mut self, now: Millis, wakes: &mut Wakes) -> bool {
         let mut changed = false;
         // Nothing of the server says that a snooze is over.
-        if self.view.shell.wakes_due(now) {
-            Arc::make_mut(&mut self.view.shell).wake(now);
+        if self.wake_due(now) {
             if self.lists_short() {
                 self.list_news(true);
             }
@@ -2622,10 +2621,12 @@ impl Main {
             self.show(view, tx);
             changed = waits || !self.draws_as(&before);
         }
+        self.gather();
         for event in events {
             self.heard(event);
             changed |= !std::mem::take(&mut self.activity.answered);
         }
+        self.part_together();
         self.send_marked_now(tx);
         if self.take_rewind_focus() {
             crate::composer::focus(self, tx);

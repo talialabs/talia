@@ -1301,9 +1301,11 @@ impl Main {
     fn send_together(&mut self, ids: Vec<String>, told: &Told, one: &impl Fn(&mut Self, &str)) {
         self.tidy.sending = Some(Arc::clone(told));
         self.tidy.leaving.clone_from(&ids);
+        self.gather();
         for id in &ids {
             one(self, id);
         }
+        self.part_together();
         self.tidy.sending = None;
         self.tidy.leaving.clear();
     }

@@ -3,7 +3,6 @@
 //! to it is at once and loses nothing.
 
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::Arc;
 
 use crate::app::notices::Notice;
 use crate::app::outside::ByHand;
@@ -433,10 +432,7 @@ impl State {
     pub(super) fn wake_parked(&mut self, now: Millis) -> bool {
         let mut woke = false;
         for (_, main) in &mut self.parked {
-            if main.view.shell.wakes_due(now) {
-                Arc::make_mut(&mut main.view.shell).wake(now);
-                woke = true;
-            }
+            woke |= main.wake_due(now);
         }
         woke
     }
@@ -1956,9 +1952,11 @@ impl Main {
             self.show_at_once(view);
             changed |= waits || !self.draws_as(&before);
         }
+        self.gather();
         for event in events {
             self.heard(event);
         }
+        self.part_together();
         if heard {
             self.keep_unsent();
             self.keep_pull_talk();
@@ -1985,6 +1983,8 @@ fn counted(many: usize, what: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use rune::TextEdit;
     use talia_native_client::Store;
     use talia_native_client::thread::Queued;

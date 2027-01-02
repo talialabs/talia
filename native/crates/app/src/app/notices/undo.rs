@@ -11,7 +11,7 @@ use talia_native_client::shell::ThreadRow;
 use talia_native_client::time::Millis;
 
 use super::Notice;
-use crate::app::outbox::cancelled_on_device;
+use crate::app::outbox::{Token, cancelled_on_device};
 use crate::app::settings::Page;
 use crate::app::threads::Draft;
 use crate::app::threads::drafts::Discarded;
@@ -101,6 +101,9 @@ struct Undoing {
     /// What was open when "Undo" was pressed.
     from: Option<String>,
     group: Arc<Group>,
+    /// All its steps are shown at once; the last one's place in the server's log ends that.
+    shown: Token,
+    sequence: Option<i64>,
 }
 
 /// An action, and how many of its entries each server has.
@@ -314,13 +317,20 @@ impl Main {
         let list = &mut self.notices.undos.list;
         let entries = list.split_off(list.len().saturating_sub(count));
         let from = self.thread_id().map(str::to_owned);
+        self.gather();
         for entry in entries {
+            let steps = entry.steps.iter();
+            let steps: Vec<_> = steps.map(|step| step.command("", &entry.thread)).collect();
+            let shown = self.foresee(&entry.thread, &steps);
             self.undo_step(Undoing {
                 entry,
                 from: from.clone(),
                 group: Arc::clone(group),
+                shown,
+                sequence: None,
             });
         }
+        self.part_together();
     }
 
     fn undo_step(&mut self, mut undoing: Undoing) {
@@ -349,8 +359,11 @@ impl Main {
                 main.undid(&undoing, false);
             }
             answer => {
-                if answer.is_ok_and(|answer| cancelled_on_device(&answer)) {
-                    main.restore_after_cancel(&mut undoing);
+                if let Ok(answer) = answer {
+                    undoing.sequence = undoing.sequence.max(answer["sequence"].as_i64());
+                    if cancelled_on_device(&answer) {
+                        main.restore_after_cancel(&mut undoing);
+                    }
                 }
                 main.undo_step(undoing);
             }
@@ -370,6 +383,7 @@ impl Main {
     fn undid(&mut self, undoing: &Undoing, done: bool) {
         let entry = &undoing.entry;
         if done {
+            self.foreseen(undoing.shown, undoing.sequence);
             undoing.group.undone.fetch_add(1, Ordering::Relaxed);
             if entry.done == Done::Archived {
                 if self.own_settings_page() == Some(Page::Archived) {
@@ -380,6 +394,8 @@ impl Main {
                     self.open_thread(&entry.thread);
                 }
             }
+        } else {
+            self.not_foreseen(undoing.shown);
         }
         if undoing.group.left.fetch_sub(1, Ordering::Relaxed) == 1 {
             let undone = undoing.group.undone.load(Ordering::Relaxed);

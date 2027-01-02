@@ -3,13 +3,12 @@
 //! of no one server, so the window is the app's and each change goes to its thread's server.
 
 use std::cell::{OnceCell, RefCell};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 use std::sync::Arc;
 
 use rune::TextEdit;
 use serde_json::Value;
-use talia_native_client::Call;
 use talia_native_client::commits::refusal_words;
 use talia_native_client::group_icon;
 use talia_native_client::project_setup::icon as project_icon;
@@ -304,9 +303,7 @@ impl App {
             over: changes.is_empty(),
             ..Sent::default()
         };
-        for change in changes {
-            self.send_group(change, group.as_ref(), &sent);
-        }
+        self.send_groups(changes, group.as_ref(), &sent);
     }
 
     /// A thread of the list with the group it is in now.
@@ -327,9 +324,35 @@ impl App {
 
     /// The same for several: what fails of them is said once.
     pub(crate) fn set_groups(&mut self, threads: Vec<Grouping>, group: Option<&Group>) {
-        let sent = Rc::default();
-        for change in threads {
-            self.send_group(change, group, &sent);
+        self.send_groups(threads, group, &Rc::default());
+    }
+
+    fn send_groups(
+        &mut self,
+        changes: Vec<Grouping>,
+        group: Option<&Group>,
+        sent: &Rc<RefCell<Sent>>,
+    ) {
+        let servers = changes.iter().map(|one| Arc::clone(&one.server));
+        self.gathered(servers.collect(), |app| {
+            for change in changes {
+                app.send_group(change, group, sent);
+            }
+        });
+    }
+
+    /// What `act` does to many threads is one change of the list of each of these servers.
+    pub(super) fn gathered(&mut self, servers: BTreeSet<Arc<str>>, act: impl FnOnce(&mut Self)) {
+        for server in &servers {
+            if let Some(main) = self.server_mut(server) {
+                main.gather();
+            }
+        }
+        act(self);
+        for server in &servers {
+            if let Some(main) = self.server_mut(server) {
+                main.part_together();
+            }
         }
     }
 
@@ -341,7 +364,7 @@ impl App {
         let payload = thread_groups::set(&command, &change.thread, group, change.was.as_ref());
         sent.borrow_mut().waiting += 1;
         let sent = Rc::clone(sent);
-        main.call(Call::command(payload), move |main, answer| {
+        main.triage_at_once(payload, move |main, answer| {
             let mut sent = sent.borrow_mut();
             sent.waiting -= 1;
             if let Err(refusal) = answer {

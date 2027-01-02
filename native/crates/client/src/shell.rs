@@ -1,6 +1,7 @@
 //! The list of threads: upstream's `state/shellReducer.ts`, and the rows of the sidebar.
 
 pub mod across;
+pub mod ahead;
 mod asking;
 pub mod groups;
 pub mod inbox;
@@ -223,6 +224,8 @@ pub struct ThreadRow {
     pub pinned: bool,
     /// When the user last took it out of the settled ones, as the server writes it.
     pub unsettled_at: Option<String>,
+    /// That time is this computer's guess (`shell/ahead.rs`), which is told to no server.
+    pub(crate) unsettled_guessed: bool,
     /// When it was settled, as the server writes it.
     pub settled_at: Option<String>,
     /// The server and the thread it goes on as, once it has been handed over (`across.rs`).
@@ -346,6 +349,7 @@ impl ThreadRow {
             server_name: None,
             pinned: false,
             unsettled_at: None,
+            unsettled_guessed: false,
             settled_at: None,
             moved_to: None,
             background: None,
@@ -477,35 +481,9 @@ impl ThreadRow {
 
     /// The row as the server will have it.
     fn apply(&mut self, queued: &Queued) {
-        let unlisted = self.section == Section::Unlisted;
         match &queued.change {
-            Change::Settle => {
-                (self.settled, self.pinned, self.pin_key) = (true, false, None);
-                self.settled_at = Some(queued.at.clone());
-                (self.snooze, self.active_key) = (None, None);
-                if !unlisted {
-                    self.section = Section::Settled;
-                }
-                self.order = crate::time::millis(&queued.at).unwrap_or(self.order);
-            }
-            Change::Snooze { snoozed_until } => {
-                let Some(until) = crate::time::millis(snoozed_until) else {
-                    return;
-                };
-                let awake = match &self.snooze {
-                    Some(snooze) => snooze.awake,
-                    None => (self.section, self.order),
-                };
-                self.snooze = Some(Snooze {
-                    until,
-                    written: snoozed_until.clone(),
-                    awake,
-                });
-                if !unlisted {
-                    self.section = Section::Snoozed;
-                }
-                self.order = -until;
-            }
+            Change::Settle => self.settle(&queued.at),
+            Change::Snooze { snoozed_until } => self.snooze_until(snoozed_until),
         }
     }
 
@@ -1006,6 +984,7 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         }),
         pinned,
         unsettled_at: thread.unsettled_at.clone(),
+        unsettled_guessed: false,
         settled_at: thread.settled_at.clone(),
         moved_to: moved_to(thread),
         background: (thread.active_run_id.is_none() && thread.status != "queued")

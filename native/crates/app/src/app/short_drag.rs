@@ -10,6 +10,7 @@ use std::sync::Arc;
 use talia_native_client::shell::Section as Shelf;
 use talia_native_client::shell::across::Placed;
 use talia_native_client::shell::inbox::Kind;
+use talia_native_client::shell::order::Step;
 use talia_native_client::shell::short_drag::{
     At, Dropped, Item, Marker, Section, Target, Verb, World, verb,
 };
@@ -579,28 +580,47 @@ impl App {
         let Some(moving) = self.short.moving.take() else {
             return;
         };
-        let plan = self.can_drag().then_some(()).and_then(|()| {
-            let main = self.main()?;
-            let short = self.short_for_drag(main);
-            let items: Vec<Item> = { entries(&short).into_iter() }.map(|it| it.item).collect();
-            let plan = self.short_plan(main, &short, &items, &moving, moving.over.as_ref()?)?;
-            Some(match plan {
-                Plan::Pinned(next) => (Some(next), None),
-                Plan::Thread(dropped) => {
-                    let every = self.every_row(main);
-                    let every: Vec<_> = every
-                        .iter()
-                        .map(|(server, rows)| (*server, &**rows))
-                        .collect();
-                    let pending = Pending::new(&dropped.steps, Vec::new(), &every, self.now);
-                    (None, Some((pending, dropped.steps)))
+        if !self.can_drag() {
+            return;
+        }
+        match self.plan_in_short(&moving) {
+            Some(Plan::Pinned(next)) => self.keep_short(|kept| kept.pinned_groups = Some(next)),
+            Some(Plan::Thread(dropped)) => {
+                let Some(pending) = self.pending_in_short(&dropped) else {
+                    return;
+                };
+                if self.places_on_their_way() {
+                    let (server, thread) = (Arc::clone(&moving.server), moving.thread.clone());
+                    self.wait_to_drop_short(moving, server, thread, pending);
+                } else {
+                    self.hold_drop(pending, dropped.steps);
                 }
-            })
-        });
-        match plan {
-            Some((Some(next), _)) => self.keep_short(|kept| kept.pinned_groups = Some(next)),
-            Some((None, Some((pending, steps)))) => self.hold_drop(pending, steps),
-            _ => {}
+            }
+            None => {}
+        }
+    }
+
+    fn plan_in_short(&self, moving: &Moving) -> Option<Plan> {
+        let main = self.main()?;
+        let short = self.short_for_drag(main);
+        let items: Vec<Item> = { entries(&short).into_iter() }.map(|it| it.item).collect();
+        self.short_plan(main, &short, &items, moving, moving.over.as_ref()?)
+    }
+
+    fn pending_in_short(&self, dropped: &Dropped) -> Option<Pending> {
+        let every = self.every_row(self.main()?);
+        let every: Vec<_> = every
+            .iter()
+            .map(|(server, rows)| (*server, &**rows))
+            .collect();
+        Some(Pending::new(&dropped.steps, Vec::new(), &every, self.now))
+    }
+
+    /// What a drop that waited tells the servers now.
+    pub(super) fn late_in_short(&self, moving: &Moving) -> Option<(Pending, Vec<Step>)> {
+        match self.plan_in_short(moving)? {
+            Plan::Thread(dropped) => Some((self.pending_in_short(&dropped)?, dropped.steps)),
+            Plan::Pinned(_) => None,
         }
     }
 

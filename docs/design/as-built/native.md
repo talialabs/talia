@@ -1345,6 +1345,26 @@ task).
   server in `queued.json`, sent once with its first command id when the list is
   live, dropped unsent if the thread changed, and Undo takes it back without a
   word to the server. The row says "Pending".
+- A press on an action of the list shows at once (`client/src/shell/ahead.rs`,
+  `app/src/app/outbox.rs`; not in the web app, which waits for the server's list
+  except after a drag): settle, snooze, pin, their ways back, archive, rename,
+  mark unread and a group. What is drawn is the server's list with the commands
+  that were sent done to it, as `crates/talia-cmd-thread/src/updates.rs` does
+  them: change one, change the other. The answer names the command's place in the
+  server's log, and the list as far as that place ends it, so older news takes
+  nothing back and newer news always counts. A refusal ends it at once. Only on a
+  connected server whose own list is there; otherwise settle and snooze wait as
+  above and the others fail as before. `Main::server_shell` is the list without
+  it: what must go by what the server has said (a drag's own preview, the
+  replay of what waited) reads that one. What a row guesses is told to no server:
+  a time of this computer is left out of an undo, and a row let go while a press
+  that gives a row another place is on its way is shown there at once, but planned
+  again and told after the answer (`drag::Waiting`; not if the row itself was pressed
+  since, or its own press was refused). What the server is known to refuse
+  (a settle that would end work in the background) is not shown first. Many at once
+  are one change of the list (`Main::gather`). Not ahead of the answer: un-archive,
+  deletion, a start, access, settings of the server and projects, and going on
+  from the open thread that was put away.
 - A card, of a thread or a draft, names its server with the icon of its kind of
   machine: what the user chose for it, else what it found (`Config::machine`).
   Until its configuration is heard it is a server.
