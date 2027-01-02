@@ -5,7 +5,7 @@ use hyper::StatusCode;
 use serde_json::Value;
 
 use crate::client::NOT_REACHED;
-use crate::http::HttpError;
+use crate::http::{ANSWERED, HttpError};
 use crate::issues;
 use crate::rpc::Refusal;
 
@@ -130,6 +130,14 @@ impl Refusal {
     #[must_use]
     pub fn is_unreached(&self) -> bool {
         self.tag == NOT_REACHED
+    }
+
+    /// The server answered, with an error of its own (500): nothing was lost on the way, and asked
+    /// again at once it says the same. It can have the tag [`NOT_REACHED`], as something else can
+    /// come over the next connection.
+    #[must_use]
+    pub fn is_servers_error(&self) -> bool {
+        self.text.starts_with(ANSWERED)
     }
 }
 
@@ -256,6 +264,16 @@ mod tests {
         }
         let lost = Unloaded::of_host(&refusal(NOT_REACHED, "It broke."), "GitHub");
         assert_eq!((lost.why.as_str(), lost.again), ("It broke.", true));
+    }
+
+    #[test]
+    fn a_servers_error_is_told_from_an_answer_that_did_not_come() {
+        let error = |error: HttpError| refusal(NOT_REACHED, &error.to_string()).is_servers_error();
+        let status = StatusCode::INTERNAL_SERVER_ERROR;
+        assert!(error(HttpError::Status(status)));
+        assert!(error(HttpError::Refused(status, "It is busy.".to_owned())));
+        assert!(!error(HttpError::Silent));
+        assert!(!error(HttpError::Unreadable("It broke.".to_owned())));
     }
 
     #[test]

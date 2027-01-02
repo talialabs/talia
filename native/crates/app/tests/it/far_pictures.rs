@@ -527,6 +527,75 @@ fn a_picture_that_cannot_be_had_gives_its_place_back() {
     assert_eq!(sorted(&runtime), [20, 21, 22, 23]);
 }
 
+/// How often the first sent picture was asked for when its file does not come, for `why`, each time.
+fn asks_without_a_file(why: &str) -> (Runtime<App>, usize) {
+    let mut runtime = opened_in(FAR, FOUR);
+    let first = asked(&runtime)[0];
+    let asks = |runtime: &Runtime<App>| {
+        let all = asked(runtime).into_iter().zip(requests(runtime));
+        let of_first = all.filter(|(at, _)| *at == first);
+        of_first.map(|(_, number)| number).collect::<Vec<_>>()
+    };
+    let mut done = 0;
+    while let Some(number) = asks(&runtime).get(done).copied() {
+        done += 1;
+        assert!(done < 5, "it is asked for without end");
+        let fetches = |runtime: &Runtime<App>| {
+            let fetch = |action: &Action| match action {
+                Action::Fetch { number, .. } => Some(*number),
+                _ => None,
+            };
+            actions(runtime).iter().rev().find_map(fetch)
+        };
+        let before = fetches(&runtime);
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let answer = Ok(json!({ "relativeUrl": "/api/assets/t/shot.png" }));
+            main.heard(Event::Answered { number, answer });
+        });
+        settle(&mut runtime);
+        let number = fetches(&runtime).expect("the file is got");
+        assert_ne!(before, Some(number));
+        let file = Err(Refusal {
+            tag: NOT_REACHED.to_owned(),
+            text: why.to_owned(),
+        });
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.heard(Event::Fetched { number, file });
+        });
+        settle(&mut runtime);
+    }
+    (runtime, done)
+}
+
+#[test]
+fn a_picture_that_the_server_answers_with_an_error_is_asked_for_once() {
+    let why = "The server answered with 500 Internal Server Error.";
+    let (mut runtime, asks) = asks_without_a_file(why);
+    assert_eq!(asks, 1);
+    let first = asked(&runtime)[0];
+    let elements = runtime.elements();
+    let says = |one: &rune::ElementInfo| one.label.as_ref().is_some_and(|all| all.contains(why));
+    assert!(elements.iter().any(says), "the reason at once");
+    let retry = elements.iter().find(|one| {
+        let label = one.label.as_deref().unwrap_or_default();
+        one.role == "button" && label.starts_with("Retry loading the image")
+    });
+    let retry = retry.expect("Retry").path.clone();
+    runtime.click(&retry);
+    settle(&mut runtime);
+    let of_first = asked(&runtime).into_iter().filter(|at| *at == first);
+    assert_eq!(of_first.count(), 2, "a press asks");
+}
+
+/// The line may have died before the connection there is now: once more by itself, not for ever.
+#[test]
+fn a_picture_that_was_lost_on_the_way_is_asked_for_once_more() {
+    let (_, asks) = asks_without_a_file("The server did not answer in time.");
+    assert_eq!(asks, 2);
+}
+
 #[test]
 fn what_waits_for_room_is_got_when_a_lost_connection_is_back() {
     let mut runtime = opened_in(FAR, FOUR);
