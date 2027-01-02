@@ -458,14 +458,16 @@ impl Main {
 
     /// A click on a choice. One of one choice goes on by itself, at `now` and a little.
     pub fn pick(&mut self, value: &str, now: Millis) {
-        let (Some((_, ask, question)), Some(mut answer)) = (self.asks(), self.answer()) else {
+        let (Some((asked, ask, question)), Some(mut answer)) = (self.asks(), self.answer()) else {
             return;
         };
         // What is being dictated is an answer too.
         if ask.responding || self.dictating_answer() {
             return;
         }
-        if self.pick_sends(ask, question) && self.no_answer_now().is_some() {
+        if Self::pick_sends(question, ask.index, asked.questions.len())
+            && self.no_answer_now().is_some()
+        {
             self.say_no_answer();
             return;
         }
@@ -488,8 +490,9 @@ impl Main {
     }
 
     /// A press on a choice of this question is all there is to do: the answers go by it.
-    pub(crate) fn pick_sends(&self, ask: &Ask, question: &Question) -> bool {
-        question.multi_select != Some(true) && ask.index + 1 >= ask.questions.len()
+    /// `index` is its place among the `count` questions of the request.
+    pub(crate) fn pick_sends(question: &Question, index: usize, count: usize) -> bool {
+        question.multi_select != Some(true) && index + 1 >= count
     }
 
     /// Half an answer has made way for a choice, and waits with the message.

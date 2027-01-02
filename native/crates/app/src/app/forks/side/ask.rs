@@ -382,13 +382,15 @@ impl Main {
     /// A choice of the question. One of one choice goes on by itself, at `now` and a little, so
     /// that a second click does not choose from the question after it.
     pub fn side_pick(&mut self, thread: &str, value: &str, now: Millis) {
-        let Some((_, ask, question, mut answer)) = self.side_asked(thread) else {
+        let Some((asked, ask, question, mut answer)) = self.side_asked(thread) else {
             return;
         };
         if ask.responding || self.side_deleting(thread) {
             return;
         }
-        if self.pick_sends(ask, question) && self.no_answer_now().is_some() {
+        if Self::pick_sends(question, ask.index, asked.questions.len())
+            && self.no_answer_now().is_some()
+        {
             self.say_no_answer();
             return;
         }

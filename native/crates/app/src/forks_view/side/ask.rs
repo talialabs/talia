@@ -35,7 +35,7 @@ pub fn card(look: &Look, main: &Main, thread: &str, [in_field, writes]: [bool; 2
         side: Some(thread),
         badges: badges.then_some(in_field),
         off,
-        away: away.filter(|_| main.pick_sends(ask, question)),
+        away: away.filter(|_| Main::pick_sends(question, ask.index, asked.questions.len())),
     };
     let dismissible = asked.message || asked.waiting.reply == Reply::Message;
     let close = dismissible.then(|| ask::dismiss(look, &name, Some(thread), sent, away));

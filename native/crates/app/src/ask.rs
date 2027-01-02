@@ -88,7 +88,7 @@ pub(crate) fn in_pill(look: &Look, main: &Main, in_field: bool) -> Option<El> {
         side: None,
         badges,
         off,
-        away: away.filter(|_| main.pick_sends(ask, question)),
+        away: away.filter(|_| Main::pick_sends(question, ask.index, asked.questions.len())),
     };
     let card = keys::hands_on_nothing(col(), format!("question:{}", asked.request))
         .on_unmount(|app: &mut App, tx: &mut Tx| left(app, None, tx));
