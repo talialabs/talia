@@ -109,8 +109,8 @@ pub(crate) fn lined(
         let image = seen.picture(&key);
         let here = image.filter(|image| image.is_ready());
         let (image, size) = if let Some(image) = here {
-            let [width, height] = image.size()?;
-            (image.clone(), sides(main.own_size(&key, (width, height))))
+            let size = main.own_size(&key, viewer::file_size(image)?);
+            (image.clone(), sides(size))
         } else {
             if !viewer::pictured(&one.source, cwd) {
                 return None;

@@ -349,6 +349,51 @@ fn a_picture_of_an_answer_is_small_and_gets_sharper_with_the_window() {
     assert!(whole_is_viewed(&runtime));
 }
 
+/// An answer's picture from a server that sends its file, as one on this computer does.
+fn whole_file() -> (Runtime<App>, Host) {
+    let (mut runtime, mut host) = answered();
+    host.copies = false;
+    says_it(&mut runtime, false);
+    host.answer_all(&mut runtime);
+    until(&mut runtime, "picture", |runtime| shown(runtime).is_some());
+    (runtime, host)
+}
+
+fn unpacked(runtime: &Runtime<App>) -> Option<[u32; 2]> {
+    main_of(runtime).seen().picture(NAMED)?.size()
+}
+
+#[test]
+fn a_file_of_an_answer_is_unpacked_as_large_as_it_is_drawn() {
+    let (mut runtime, mut host) = whole_file();
+    assert_eq!(unpacked(&runtime), Some([960, 600]));
+    // Larger letters and pictures, or a sharper screen: from the file that is here.
+    for (scale, size) in [(3.0, [1440, 900]), (4.0, [WHOLE.0, WHOLE.1])] {
+        main_mut(&mut runtime).see_scale(scale);
+        until(&mut runtime, "sharper picture", |runtime| {
+            unpacked(runtime) == Some(size)
+        });
+        assert!(host.answer_all(&mut runtime).is_empty());
+    }
+}
+
+#[test]
+fn a_picture_that_was_made_smaller_is_copied_whole_without_asking() {
+    let (mut runtime, mut host) = whole_file();
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    let picture = shown(&runtime).expect("a picture");
+    right(&mut runtime, &picture);
+    runtime.click_by_role("menuitem", "Copy image");
+    settle(&mut runtime);
+    assert!(host.answer_all(&mut runtime).is_empty(), "the file is here");
+    until(&mut runtime, "copied picture", |_| {
+        let content = board.content();
+        let image = content.as_ref().and_then(|content| content.image());
+        image.is_some_and(|image| image.size() == WHOLE)
+    });
+}
+
 #[test]
 fn over_a_line_that_answers_at_once_the_files_come() {
     let (mut runtime, mut host) = answered();

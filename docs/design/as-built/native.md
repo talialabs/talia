@@ -4939,6 +4939,11 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
 - "Copy image" of a copy is a row of the app's own menu. A file that is here within two seconds goes to the clipboard; one
   that takes longer is offered with a button, because by then the person may have copied something else. What is
   copied by selecting words or in another program cannot be seen from here, so within the two seconds it would be replaced.
+- A whole file of an answer's or a step's picture is unpacked with no more pixels than it is drawn with either (`Main::answer_image`;
+  480 points a side, two pixels to a point at least): of 2,880 by 1,800 that is 3 MB instead of 28. Rune keeps 96 MB of unpacked
+  pictures on the graphics card (`DEFAULT_MAX_RESIDENT_BYTES`; no app can set it), and one that was thrown out is empty for a frame or more
+  when it comes back. For a sharper screen it is unpacked again from the file, which `Seen::whole` holds (the shelf has the same one), and
+  "Copy image" takes that file. What moves, and drawings, are as before.
 - A window that goes to a screen with more pixels, or is enlarged, gets the pictures of answers again that are too coarse
   for it, also those that were on their way; the coarse ones stay until then. Never for fewer pixels. At more than four pixels
   to a point the files are asked for.
