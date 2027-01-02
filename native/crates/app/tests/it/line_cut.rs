@@ -304,19 +304,24 @@ fn the_line_of_a_side_chat_stays() {
     };
     let says = |runtime: &Runtime<App>| shown(runtime).and_then(|(words, _)| words);
     let line_of = |runtime: &Runtime<App>| shown(runtime).map(|(_, at)| at);
+    // A scene has no server that is watched for the time, so the window is told of it.
+    let goes_by = |runtime: &mut Runtime<App>| {
+        time_goes_on(runtime);
+        runtime.update(|app, _| app.now = app.time());
+    };
     let before = line_of(&runtime);
     assert!(before.is_some());
     for is in [false, true] {
         line(&mut runtime, is);
         for at in 0..10 {
-            time_goes_on(&mut runtime);
+            goes_by(&mut runtime);
             runtime.frame(FRAME);
             assert_eq!(line_of(&runtime), before, "{is}, frame {at}");
         }
         let told = says(&runtime);
         later(3.0);
         for _ in 0..3 {
-            time_goes_on(&mut runtime);
+            goes_by(&mut runtime);
             runtime.frame(FRAME);
         }
         assert_eq!(says(&runtime) != told, is, "{told:?}");
@@ -339,6 +344,8 @@ fn what_is_asked_stays_when_the_notice_comes() {
             let before = place(&runtime, key).expect("what is asked");
             for is in [false, true] {
                 line(&mut runtime, is);
+                // The two seconds count from the first poll that hears of it.
+                time_goes_on(&mut runtime);
                 later(2.5);
                 for at in 0..40 {
                     time_goes_on(&mut runtime);
@@ -358,6 +365,7 @@ fn what_is_asked_stays_when_the_notice_comes() {
     }
     let mut runtime = scene_in("approval", (SIZE.0, 330.0), goes_on);
     line(&mut runtime, false);
+    time_goes_on(&mut runtime);
     later(2.5);
     time_goes_on(&mut runtime);
     settle(&mut runtime);
