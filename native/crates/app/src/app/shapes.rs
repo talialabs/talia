@@ -56,8 +56,8 @@ impl Main {
 
     /// The pictures that are decoded now.
     pub(super) fn learn_pictures(&mut self) {
-        for (key, [width, height]) in self.seen.decoded() {
-            let own = self.own_size(&key, (width, height));
+        for (key, size) in self.seen.decoded() {
+            let own = self.own_size(&key, size);
             self.learn_shape(&key, own);
         }
     }

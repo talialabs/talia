@@ -35,6 +35,7 @@ use crate::late::Stand;
 
 pub(crate) use ahead::{sent_when_near, when_near};
 pub use closer::{AREA, Closer, Drawn, Room, STILL, Zoom};
+pub(crate) use sized::file_size;
 
 /// Pictures this far to each side are got with the one that is shown.
 const NEAR: usize = 1;
@@ -237,6 +238,8 @@ pub struct Seen {
     moving: Vec<Image>,
     /// Of the pictures that are files of the host, by the key they are kept under.
     files: HashMap<String, Written>,
+    /// The files of those that were unpacked with fewer pixels than they have.
+    whole: HashMap<String, Arc<[u8]>>,
     /// Newer pictures of files, which take the old ones' place once they are decoded.
     coming: Vec<(String, Image)>,
     /// A video's or sound's address that is to be opened now.
@@ -526,12 +529,20 @@ impl Seen {
     }
 
     /// The pictures that are here, by what they are kept under, with their sizes.
-    pub(super) fn decoded(&self) -> Vec<(String, [u32; 2])> {
+    pub(super) fn decoded(&self) -> Vec<(String, (u32, u32))> {
         let one = |(key, answer): (&String, &Answer)| match answer {
-            Answer::Ready(image) => Some((key.clone(), image.size()?)),
+            Answer::Ready(image) => Some((key.clone(), sized::file_size(image)?)),
             Answer::Loading | Answer::Failed => None,
         };
         self.answers.iter().filter_map(one).collect()
+    }
+
+    /// `image` takes the place of the one that is shown under `key` once it is decoded.
+    fn comes(&mut self, key: String, image: Image) {
+        self.decoding.push(image.clone());
+        // One that was to do so and is not decoded yet is older.
+        self.coming.retain(|(other, _)| *other != key);
+        self.coming.push((key, image));
     }
 
     /// Where a video or a sound of an answer is played from, once the server has said.
@@ -1380,12 +1391,12 @@ impl Main {
         let shown = matches!(self.seen.answers.get(&key), Some(Answer::Ready(_)));
         match file {
             Ok(file) => {
-                let image = self.cached_image(file);
-                self.seen.decoding.push(image.clone());
+                let image = self.answer_image(&key, file);
                 self.seen.wanted.remove(&key);
                 if shown {
-                    self.seen.coming.push((key, image));
+                    self.seen.comes(key, image);
                 } else {
+                    self.seen.decoding.push(image.clone());
                     self.seen.found(&key);
                     self.seen.answers.insert(key, Answer::Ready(image));
                 }
@@ -1814,6 +1825,7 @@ impl Main {
         self.seen.files.clear();
         self.seen.rooms.clear();
         self.seen.coming.clear();
+        self.seen.whole.clear();
         self.seen.ahead.clear();
         self.seen.held.clear();
         self.seen.scrolled = ahead::Scrolled::default();

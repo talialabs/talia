@@ -7,14 +7,22 @@
 //!   by its size, and whatever goes by a picture's size goes by its own ([`Main::own_size`]).
 //! - A server on this computer is asked for the files, and so is one over a line that answers within a few
 //!   milliseconds: a file is here before a copy of it is made.
+//! - A whole file that is here is unpacked with no more pixels either ([`Main::answer_image`]): a
+//!   screenshot of 2,880 by 1,800 takes 28 MB as it is, and 3 as it is drawn. Rune keeps 96 MB of them
+//!   for the graphics card, and one that was thrown out is empty for a moment when it comes back.
 
-use rune::{Image, Pixels, Tx};
+use std::sync::Arc;
+
+use rune::image::ImageLimits;
+use rune::{Image, Pixels, SurfaceFit, Tx};
+use talia_native_client::Refusal;
 use talia_native_client::attached;
 use talia_native_client::client::Call;
 use talia_native_client::time::Millis;
 
 use super::{Answer, Copying, Origin, attached_key, kept, tool_key};
 use crate::app::conversation::Loaded;
+use crate::app::moving;
 use crate::app::notices::Notice;
 use crate::app::picture_shelf::Key;
 use crate::app::{App, Main};
@@ -91,12 +99,42 @@ impl Main {
             return;
         }
         let coarse: Vec<String> = { self.seen.answers.iter() }
-            .filter(|(key, one)| matches!(one, Answer::Ready(image) if self.is_copy(key, image)))
+            .filter(|(key, one)| match one {
+                Answer::Ready(image) => {
+                    self.seen.whole.contains_key(*key) || self.is_copy(key, image)
+                }
+                Answer::Loading | Answer::Failed => false,
+            })
             .map(|(key, _)| key.clone())
             .collect();
         for key in coarse {
-            self.ask_finer(key);
+            match self.seen.whole.get(&key).map(Arc::clone) {
+                Some(file) => {
+                    let image = self.answer_image(&key, file);
+                    self.seen.comes(key, image);
+                }
+                None => self.ask_finer(key),
+            }
         }
+    }
+
+    /// The picture of `file` for the place under `key` in an answer, with as many pixels as it is drawn
+    /// with. One that moves is as it is: of one that is made smaller only the first frame is kept.
+    pub(super) fn answer_image(&mut self, key: &str, file: Arc<[u8]>) -> Image {
+        let side = self.side_drawn();
+        let limits = ImageLimits::new();
+        let is_larger = !moving::may_move(&file)
+            && rune::image::probe_raster(&file, limits)
+                .is_ok_and(|info| info.encoded_size.iter().any(|one| *one > side));
+        if !is_larger {
+            self.seen.whole.remove(key);
+            return self.cached_image(file);
+        }
+        self.seen.whole.insert(key.to_owned(), Arc::clone(&file));
+        #[expect(clippy::cast_precision_loss, reason = "the side of a picture")]
+        let room = [side as f32; 2];
+        self.picture_cache()
+            .load_resized_with_limits(file, room, 1.0, SurfaceFit::Fit, limits)
     }
 
     fn ask_finer(&mut self, key: String) {
@@ -133,7 +171,7 @@ impl Main {
 
     fn is_copy(&self, key: &str, image: &Image) -> bool {
         let size = image.size().map(|[width, height]| (width, height));
-        size.is_some_and(|size| self.own_size(key, size) != size)
+        { size.zip(file_size(image)) }.is_some_and(|(size, file)| self.own_size(key, file) != size)
     }
 
     /// Whether what is here of a picture of the conversation has fewer pixels than its file.
@@ -162,7 +200,9 @@ impl Main {
             since: None,
             image: None,
         });
-        self.picture_file(beside, origin, move |main, file| {
+        let here = self.seen.whole.get(&shown_key(beside, &origin));
+        let here = here.map(Arc::clone);
+        let then = move |main: &mut Self, file: Result<Arc<[u8]>, Refusal>| {
             if { main.seen.copying.as_ref() }.is_none_or(|one| one.notice != notice) {
                 return main.dismiss_notice(notice);
             }
@@ -180,7 +220,11 @@ impl Main {
                     main.replace_notice(notice, failed);
                 }
             }
-        });
+        };
+        match here {
+            Some(file) => then(self, Ok(file)),
+            None => self.picture_file(beside, origin, then),
+        }
     }
 
     /// The picture that is to go to the clipboard now, once it is read. One that took longer is
@@ -215,14 +259,31 @@ impl Main {
             origin => {
                 let key = shown_key(open.of(), origin);
                 let image = self.seen.picture(&key).filter(|image| image.is_ready())?;
-                let [width, height] = image.size()?;
-                let (width, height) = self.own_size(&key, (width, height));
+                let (width, height) = self.own_size(&key, file_size(image)?);
                 #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
                 let own = (width.max(1) as f32, height.max(1) as f32);
                 Some((image.pixels(), own))
             }
         }
     }
+}
+
+/// How large the picture of the file is that `image` was unpacked from, perhaps with fewer pixels.
+pub(crate) fn file_size(image: &Image) -> Option<(u32, u32)> {
+    let [width, height] = image.size()?;
+    let [wide, high] = image.intrinsic_size()?;
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "the sides of a picture"
+    )]
+    let file = (wide.round() as u32, high.round() as u32);
+    // A drawing is unpacked with more.
+    Some(if attached::is_copy((width, height), file) {
+        file
+    } else {
+        (width, height)
+    })
 }
 
 /// What a picture of the conversation is kept under there.
