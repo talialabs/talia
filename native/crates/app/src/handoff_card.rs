@@ -16,7 +16,7 @@ use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TITLE};
 use crate::rows::Shown;
 use crate::sign_in_view::{alert, button, words};
-use crate::{handoff_link_view, icons};
+use crate::{ask, handoff_link_view, icons};
 
 const TITLE_LINE: &str = "Move this thread";
 
@@ -25,7 +25,8 @@ pub fn view(item: &Item, asked: &Asked, shown: &Shown) -> El {
         Some(form) if asked.state == State::Pending => {
             let allowed = shown.handoffs.allowed();
             let ask = (item.id.as_str(), asked);
-            card(ask, form, allowed, shown.around, shown.machines, shown.look)
+            let stands = (allowed, shown.links.no_answer_now());
+            card(ask, form, stands, shown.around, shown.machines, shown.look)
         }
         _ => line(asked, shown.look),
     }
@@ -154,13 +155,30 @@ fn can_add(form: &Form, around: &Around) -> bool {
         })
 }
 
+/// A button of the card while the connection is cut: it keeps its place and the keyboard, and says
+/// why. What is chosen in the card stays.
+pub(crate) fn waits(look: &Look, label: &str, variant: Variant, away: &str) -> El {
+    let button = Button::new(label).variant(variant).size(Size::Compact);
+    ask::reached(button.unavailable(true).help(away).build(look.paint()))
+}
+
 /// "Add project and move", see [`can_add`].
-fn add_button(ask: (&str, &Asked), form: &Form, around: &Around, look: &Look) -> Option<El> {
+fn add_button(
+    ask: (&str, &Asked),
+    form: &Form,
+    around: &Around,
+    away: Option<&str>,
+    look: &Look,
+) -> Option<El> {
     let target = form.target().filter(|_| can_add(form, around))?;
     let environment = target.environment_id.clone();
     let (item, thread) = (ask.0.to_owned(), ask.1.thread.clone());
     let key = format!("handoff-add-project:{item}:{environment}");
-    let button = Button::new("Add project and move")
+    let label = "Add project and move";
+    if let Some(away) = away {
+        return Some(waits(look, label, Variant::Default, away).key(key));
+    }
+    let button = Button::new(label)
         .variant(Variant::Default)
         .size(Size::Compact)
         .build(look.paint())
@@ -181,13 +199,14 @@ fn add_button(ask: (&str, &Asked), form: &Form, around: &Around, look: &Look) ->
 fn card(
     ask: (&str, &Asked),
     form: &Form,
-    allowed: bool,
+    (allowed, away): (bool, Option<&str>),
     around: &Around,
     machines: &[Machine],
     look: &Look,
 ) -> El {
     let item = ask.0;
     let off = around.held.as_ref().is_some_and(Held::busy) || !allowed;
+    let away = away.filter(|_| !off);
     let title = row()
         .gap(8.0)
         .items_center()
@@ -248,29 +267,47 @@ fn card(
     };
     let retry = again.map(|again| {
         let item = item.to_owned();
-        button(look, "retry", again, Variant::Ghost, false, move |main| {
-            main.retry_handoff(&item);
-        })
+        match away {
+            Some(away) => waits(look, again, Variant::Ghost, away).key("retry"),
+            None => button(look, "retry", again, Variant::Ghost, false, move |main| {
+                main.retry_handoff(&item);
+            }),
+        }
     });
     let declining = item.to_owned();
-    let first = handoff_link_view::button(item, form, off, look)
-        .or_else(|| add_button(ask, form, around, look).filter(|_| !off));
+    let first = handoff_link_view::button(item, form, off, away, look)
+        .or_else(|| add_button(ask, form, around, away, look).filter(|_| !off));
     let move_on = first.unwrap_or_else(|| {
         let nowhere = off || form.destination(&around.known).is_none();
         let known = around.known.clone();
         let item = item.to_owned();
+        let label = match around.held {
+            Some(Held::Adding) => "Adding the project…",
+            _ => "Move",
+        };
+        if let Some(away) = away {
+            return waits(look, label, Variant::Default, away).key("move");
+        }
         button(
             look,
             "move",
-            match around.held {
-                Some(Held::Adding) => "Adding the project…",
-                _ => "Move",
-            },
+            label,
             Variant::Default,
             nowhere,
             move |main| main.move_thread(&item, &known),
         )
     });
+    let not_now = match away {
+        Some(away) => waits(look, "Not now", Variant::Ghost, away).key("not-now"),
+        None => button(
+            look,
+            "not-now",
+            "Not now",
+            Variant::Ghost,
+            off,
+            move |main| main.decline_handoff(&declining),
+        ),
+    };
     let actions = row()
         .key("actions")
         .gap(6.0)
@@ -278,14 +315,7 @@ fn card(
         .flex_wrap()
         .children(retry)
         .child(move_on)
-        .child(button(
-            look,
-            "not-now",
-            "Not now",
-            Variant::Ghost,
-            off,
-            move |main| main.decline_handoff(&declining),
-        ));
+        .child(not_now);
     let none = !matches!(&form.offered, Some(Ok(machines)) if !machines.is_empty())
         && form.link.linkable.is_empty();
     col().py(6.0).child(

@@ -10,6 +10,7 @@ use talia_native_client::thread::RunStatus;
 use crate::app::App;
 use crate::scenes::{Scene, show, thread_of, user};
 use crate::spread_scenes::not_reached;
+use crate::{handoff_request_scenes, link_scenes, navigate_scenes, secret_scenes};
 
 /// A thread on screen while its server is away, in the middle of a turn.
 pub(crate) fn away(app: &mut App, dark: bool, connection: Connection) {
@@ -19,6 +20,17 @@ pub(crate) fn away(app: &mut App, dark: bool, connection: Connection) {
         "Why does the fog signal start so late?",
     )];
     show(app, dark, thread_of(items, &[("r1", RunStatus::Running)]));
+    cut(app, connection);
+}
+
+/// What is asked or read while the connection is gone.
+fn cut_over(app: &mut App, dark: bool, shown: fn(&mut App, bool)) {
+    shown(app, dark);
+    cut(app, waiting());
+}
+
+/// The server of what is shown is away.
+fn cut(app: &mut App, connection: Connection) {
     let now = app.now;
     if let Some(main) = app.main_mut() {
         main.environment = "Workshop".to_owned();
@@ -184,6 +196,30 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("offline-long-dark", |app| long(app, true, waiting())),
     ("offline-long-refused", |app| long(app, false, refused())),
     ("offline-banner", |app| away(app, false, waiting())),
+    ("offline-secret", |app| {
+        cut_over(app, false, secret_scenes::asked);
+    }),
+    ("offline-secret-dark", |app| {
+        cut_over(app, true, secret_scenes::asked);
+    }),
+    ("offline-link", |app| {
+        cut_over(app, false, link_scenes::asked);
+    }),
+    ("offline-link-dark", |app| {
+        cut_over(app, true, link_scenes::asked);
+    }),
+    ("offline-handoff", |app| {
+        cut_over(app, false, handoff_request_scenes::named);
+    }),
+    ("offline-handoff-dark", |app| {
+        cut_over(app, true, handoff_request_scenes::named);
+    }),
+    ("offline-run-thread", |app| {
+        cut_over(app, false, navigate_scenes::found_twice);
+    }),
+    ("offline-run-thread-dark", |app| {
+        cut_over(app, true, navigate_scenes::found_twice);
+    }),
     ("offline-banner-dark", |app| away(app, true, waiting())),
     ("offline-no-network", |app| {
         long(app, false, waiting());

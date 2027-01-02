@@ -192,7 +192,7 @@ fn found_aside(app: &mut App, dark: bool) {
 }
 
 /// And in one that stands in two panes: in the side panel, and beside a workflow's run.
-fn found_twice(app: &mut App, dark: bool) {
+pub(crate) fn found_twice(app: &mut App, dark: bool) {
     let side = scenes::with_aside(app, dark, thread(Older::None));
     let Some(main) = app.main_mut() else {
         return;

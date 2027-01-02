@@ -10,6 +10,7 @@ use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::secrets::Form;
 use crate::app::{App, Main, PaneId};
+use crate::ask;
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::pill_view::still_where;
@@ -18,7 +19,7 @@ use crate::rows::Shown;
 pub fn view(item: &Item, asked: &Request, shown: &Shown) -> El {
     let form = shown.secrets.form(&item.id);
     match form {
-        Some(form) if asked.open() => card(shown.pane, &item.id, asked, form, shown.look, false),
+        Some(form) if asked.open() => card(shown.links, &item.id, asked, form, shown.look, false),
         _ => line(asked, shown.look),
     }
 }
@@ -29,7 +30,7 @@ pub(crate) fn above(main: &Main, item: &Item, look: &Look, in_pill: bool) -> Opt
         return None;
     };
     let form = main.secrets.form(&item.id).filter(|_| asked.open())?;
-    Some(card(main.pane(), &item.id, asked, form, look, in_pill))
+    Some(card(main, &item.id, asked, form, look, in_pill))
 }
 
 /// An answered card, or one that only the thread it came from can answer.
@@ -55,7 +56,8 @@ fn line(asked: &Request, look: &Look) -> El {
         )
 }
 
-fn card(pane: PaneId, item: &str, asked: &Request, form: &Form, look: &Look, in_pill: bool) -> El {
+fn card(main: &Main, item: &str, asked: &Request, form: &Form, look: &Look, in_pill: bool) -> El {
+    let pane = main.pane();
     // With little room the note on privacy goes under the name, which keeps its words whole.
     let title = row()
         .gap(8.0)
@@ -105,7 +107,7 @@ fn card(pane: PaneId, item: &str, asked: &Request, form: &Form, look: &Look, in_
             .child(title)
             .children(reason(asked, look))
             .child(col().key("fields").gap(8.0).children(fields))
-            .child(actions(item, asked, form, look, in_pill))
+            .child(actions(main, item, asked, form, look, in_pill))
             .children(error),
     )
 }
@@ -239,39 +241,55 @@ fn field(
         )
 }
 
-fn actions(item: &str, asked: &Request, form: &Form, look: &Look, in_pill: bool) -> El {
-    let button =
-        |words: &str, variant: Variant| Button::new(words).variant(variant).size(Size::Compact);
-    let save = item.to_owned();
-    let decline = item.to_owned();
+fn actions(
+    main: &Main,
+    item: &str,
+    asked: &Request,
+    form: &Form,
+    look: &Look,
+    in_pill: bool,
+) -> El {
+    // Without a connection they keep their place, and the keyboard.
+    let away = main.no_answer_now().filter(|_| !form.busy);
+    let button = |words: &str, variant: Variant| {
+        let button = Button::new(words).variant(variant).size(Size::Compact);
+        match away {
+            Some(away) => button.unavailable(true).help(away),
+            None => button,
+        }
+    };
+    let (to_save, to_decline) = (item.to_owned(), item.to_owned());
+    let save = button("Save securely", Variant::Default)
+        .shortcut("enter")
+        .show_shortcut()
+        .disabled(away.is_none() && !form.complete(asked))
+        .busy(form.busy)
+        .build(look.paint())
+        .key("save");
+    let decline = button("Decline", Variant::Ghost)
+        .disabled(form.busy)
+        .build(look.paint())
+        .key("decline");
+    let [save, decline] = match away {
+        Some(_) => [save, decline].map(ask::reached),
+        None => [
+            save.on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.save_secret(&to_save);
+                }
+            }),
+            decline.on_press(still_where(in_pill, move |app: &mut App, _: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.decline_secret(&to_decline);
+                }
+            })),
+        ],
+    };
     row()
         .key("actions")
         .gap(6.0)
         .justify_end()
         .flex_wrap()
-        .child(
-            button("Save securely", Variant::Default)
-                .shortcut("enter")
-                .show_shortcut()
-                .disabled(!form.complete(asked))
-                .busy(form.busy)
-                .build(look.paint())
-                .key("save")
-                .on_press(move |app: &mut App| {
-                    if let Some(main) = app.main_mut() {
-                        main.save_secret(&save);
-                    }
-                }),
-        )
-        .child(
-            button("Decline", Variant::Ghost)
-                .disabled(form.busy)
-                .build(look.paint())
-                .key("decline")
-                .on_press(still_where(in_pill, move |app: &mut App, _: &mut Tx| {
-                    if let Some(main) = app.main_mut() {
-                        main.decline_secret(&decline);
-                    }
-                })),
-        )
+        .child(save)
+        .child(decline)
 }

@@ -529,7 +529,7 @@ fn more(
     let others = { main.over_notices(now).into_iter() }
         .filter(|over| face.about != About::Notice(*over))
         .filter_map(|over| Some((over, notices_over_view::said(app, look, main, over)?)))
-        .map(|(over, said)| (over, said.below(look)));
+        .map(|(over, said)| (over, said.below(look, room)));
     // What is asked stays where it is when the connection goes: the notice of that comes over it, or
     // in a low pane to the end of what scrolls.
     let (away, others): (Vec<_>, Vec<_>) =

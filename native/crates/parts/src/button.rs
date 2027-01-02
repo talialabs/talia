@@ -471,7 +471,8 @@ impl Button {
     }
 
     /// The keys that do the same, as "cmd+enter": what reads the screen aloud and the tooltip say
-    /// them. The place listens for them itself.
+    /// them. The place listens for them itself. One that is [`Self::unavailable`] does not say them,
+    /// as they do nothing then: its help is the reason alone.
     #[must_use]
     pub fn shortcut(self, keys: &'static str) -> Self {
         Self {
@@ -528,7 +529,7 @@ impl Button {
         let spinner = || look.spinner(paint, bounds.icon, &dress);
         let before = { self.before }.map(|glyph| look.sign(paint, glyph, bounds.icon, &dress));
         let says_more = { self.help.as_ref() }.is_some_and(|help| *help != self.words);
-        let keyed = self.keys.is_some();
+        let told = self.keys.filter(|_| !look.unavailable);
         let mut button = rune_kit::Button::new(self.words)
             .disabled(look.passed_over())
             .aria_disabled(look.unavailable || look.at_work())
@@ -553,7 +554,7 @@ impl Button {
         if let Some(sign) = before {
             button = button.leading(pulled(sign));
         }
-        if let Some(keys) = self.keys {
+        if let Some(keys) = told {
             button = button.shortcut(keys);
         }
         if let Some(help) = self.help {
@@ -569,7 +570,7 @@ impl Button {
         // The kit puts the keys into the tooltip, and they are read as keys.
         let built = if says_more {
             built
-        } else if keyed {
+        } else if told.is_some() {
             built.description("")
         } else {
             said_by_help(built)

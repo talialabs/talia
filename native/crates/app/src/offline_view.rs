@@ -7,7 +7,7 @@ use crate::app::{App, Main};
 use crate::connection_details_view::{At, panel, toggle};
 use crate::look::{Look, SMALL_MEDIUM, TINY};
 use crate::notices_over_view::Said;
-use crate::pill_view::once_still;
+use crate::pill_view::{once_still, room};
 use crate::{icons, sidebar};
 
 type Press = Box<dyn Fn(&mut App, &mut Tx)>;
@@ -16,7 +16,7 @@ type Press = Box<dyn Fn(&mut App, &mut Tx)>;
 pub(crate) fn on_page(look: &Look, main: &Main) -> Option<El> {
     said(look, main, false).map(|said| {
         let told = said.told();
-        said.below(look).child(told)
+        said.below(look, room(look, main)).child(told)
     })
 }
 

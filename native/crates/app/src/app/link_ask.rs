@@ -204,6 +204,12 @@ impl App {
         let Some(main) = self.server_mut(&server) else {
             return;
         };
+        // What is typed stays in the dialog. No code is made on the other machine either, as the
+        // answer with it would not arrive.
+        if main.no_answer_now().is_some() {
+            main.say_no_answer();
+            return;
+        }
         if let Some(held) = used {
             return main.use_peer_link(&held.id);
         }

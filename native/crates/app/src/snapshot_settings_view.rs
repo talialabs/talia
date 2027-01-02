@@ -302,16 +302,23 @@ pub(crate) fn sound(look: &Look, choices: &Choices) -> El {
         one("snap-shot-click", "Click", Some(Sound::Click)),
         one("snap-shot-silent", "None", None),
     ]);
-    // Each can be heard before it is chosen. In a narrow window they stand over two lines.
+    // Each can be heard before it is chosen. In a narrow window both go under the choice.
+    let heard = row()
+        .min_w(0.0)
+        .max_w_full()
+        .shrink()
+        .gap(8.0)
+        .items_center()
+        .child(hear("snap-shot-play-whoosh", "Play Whoosh", Sound::Whoosh).shrink())
+        .child(hear("snap-shot-play-click", "Play Click", Sound::Click).shrink());
     let choices = row()
         .min_w(0.0)
         .shrink()
-        .gap(4.0)
+        .gap(8.0)
         .flex_wrap()
         .items_center()
         .child(all.build(look.paint()))
-        .child(hear("snap-shot-play-whoosh", "Play Whoosh", Sound::Whoosh))
-        .child(hear("snap-shot-play-click", "Play Click", Sound::Click));
+        .child(heard);
     setting(
         look,
         "Sound",

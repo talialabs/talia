@@ -334,7 +334,7 @@ fn context(look: &Look, main: &Main) -> El {
 
 /// That there is no connection, in a line that is there already: in a narrow window the chat lies
 /// over the thread with its notice.
-fn reconnecting(look: &Look, main: &Main) -> Option<El> {
+pub(crate) fn reconnecting(look: &Look, main: &Main) -> Option<El> {
     let said = main.connection_banner()?;
     let words = match said.blocked {
         true => "Offline",

@@ -2594,8 +2594,8 @@ counted from its lines, not measured (scene `usage-pointed`).
   banked credits only in the room that is left. The mark of the pace is two notches at the edges, as a line
   across lay over the words.
   Unlike refurnish and T3, every account's reset is told without a pointer (`Resets`): in the parts where all of
-  a bar's fit there, else each under its part, and where the parts have no words (or one is narrower than its
-  time) in a list under the bar with names and shares. A window that has not begun has no time, and nothing is said of it.
+  a bar's fit there, else each under its part, and where the parts do not name their accounts (or one is narrower
+  than its time) in a list under the bar with names and shares. A window that has not begun has no time, and nothing is said of it.
   These times and those of the details card go down (`app/limits_clock.rs`): one wake at each full minute, and only
   while one of them is on the screen of a window that is seen. 
   A window that names a reset in the past (`Window::drawn`) is drawn as reset, "checking…", or "not read yet"
@@ -7634,7 +7634,10 @@ at its end while a pill stands there.
   send an answer is greyed with the words of Stop and Send (`Main::no_answer_now`); choosing and writing go
   on, but for a choice that would send by itself: that of the only or last question with one choice. Words that
   would decline an approval stay in their field (`Main::message_would_answer_now`). Nothing is queued: an approval kept for minutes could be for something that is over. T3 Code sends
-  nothing then either. A side chat says "Reconnecting" in its line "Context from …".
+  nothing then either. The cards for a secret, for a link and for a move to another machine wait in the
+  same way, and what is typed or chosen in them stays. A greyed button says the reason alone, without its keys
+  (`Button::unavailable` of the parts). A side chat says "Reconnecting" in its line "Context from …", and a thread beside a
+  workflow's run says it in its bar.
 - The conversation has a line for each ("Waits for your approval"), which opens it and answers nothing.
   Other answers than Decline and Approve are in a menu over the window. "Why am I being asked this?"
   reads the server's `fullAccessOverride`.

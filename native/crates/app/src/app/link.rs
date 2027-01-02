@@ -253,6 +253,11 @@ impl Main {
         let (false, Some(asked)) = (card.busy, card.asked.clone()) else {
             return;
         };
+        // It asks the server which machines are linked already.
+        if self.no_answer_now().is_some() {
+            self.say_no_answer();
+            return;
+        }
         // The dialog is drawn for the pane with the keyboard only.
         self.focus_pane(self.pane());
         self.link_cards.close();
@@ -466,6 +471,10 @@ impl Main {
         let (false, true, Some(asked)) = (card.busy, self.link_cards.allowed(), &card.asked) else {
             return;
         };
+        if self.no_answer_now().is_some() {
+            self.say_no_answer();
+            return;
+        }
         let call: Call = link::decline(&asked.thread, item);
         self.change_link(item, |card| {
             card.busy = true;

@@ -16,6 +16,7 @@ use crate::app::link_ask::Shown as Asking;
 use crate::app::link_one::{Held, Way};
 use crate::app::linking::Pick;
 use crate::app::{App, Main};
+use crate::ask;
 use crate::icons;
 use crate::link_level_view;
 use crate::linking_view::{self, ANOTHER, Machines};
@@ -33,7 +34,7 @@ pub fn view(item: &Item, asked: &Asked, shown: &Shown) -> El {
             shown.link_cards.allowed(),
             shown.machines,
             shown.look,
-            false,
+            (false, shown.links.no_answer_now()),
         ),
         _ => line(asked, shown.look),
     }
@@ -47,8 +48,9 @@ pub(crate) fn above(app: &App, main: &Main, item: &Item, look: &Look, in_pill: b
     let card = (main.link_cards.card(&item.id)).filter(|_| asked.state == State::Pending)?;
     let allowed = main.link_cards.allowed();
     let machines = &app.machines.known;
+    let stands = (in_pill, main.no_answer_now());
     Some(pending(
-        &item.id, asked, card, allowed, machines, look, in_pill,
+        &item.id, asked, card, allowed, machines, look, stands,
     ))
 }
 
@@ -97,6 +99,7 @@ fn unknown(asked: &Asked, machines: &[Machine], look: &Look) -> Option<El> {
     })
 }
 
+/// `away`: why nothing can be answered now.
 fn pending(
     item: &str,
     asked: &Asked,
@@ -104,7 +107,7 @@ fn pending(
     allowed: bool,
     machines: &[Machine],
     look: &Look,
-    in_pill: bool,
+    (in_pill, away): (bool, Option<&str>),
 ) -> El {
     let title = approval_text::named(&title(asked, machines));
     let head = row()
@@ -140,32 +143,40 @@ fn pending(
             (None, None) => "Choose machine…",
             _ => "Review link…",
         };
+        // Without a connection they keep their place, and the keyboard.
+        let away = away.filter(|_| !card.busy);
+        let button = |words: &str, variant: Variant| {
+            let button = Button::new(words).variant(variant).size(Size::Compact);
+            match away {
+                Some(away) => button.unavailable(true).help(away),
+                None => button,
+            }
+        };
+        let decline = button("Decline", Variant::Ghost)
+            .disabled(card.busy)
+            .build(look.paint())
+            .key("decline");
+        let review = button(review, Variant::Default)
+            .disabled(card.busy)
+            .build(look.paint())
+            .key("review");
+        let [decline, review] = match away {
+            Some(_) => [decline, review].map(ask::reached),
+            None => [
+                decline.on_press(still_where(in_pill, move |app: &mut App, _: &mut Tx| {
+                    if let Some(main) = app.main_mut() {
+                        main.decline_link(&declining);
+                    }
+                })),
+                review.on_press(move |app: &mut App| app.review_link(&opening)),
+            ],
+        };
         row()
             .key("actions")
             .gap(6.0)
             .justify_end()
-            .child(
-                Button::new("Decline")
-                    .variant(Variant::Ghost)
-                    .size(Size::Compact)
-                    .disabled(card.busy)
-                    .build(look.paint())
-                    .on_press(still_where(in_pill, move |app: &mut App, _: &mut Tx| {
-                        if let Some(main) = app.main_mut() {
-                            main.decline_link(&declining);
-                        }
-                    }))
-                    .key("decline"),
-            )
-            .child(
-                Button::new(review)
-                    .variant(Variant::Default)
-                    .size(Size::Compact)
-                    .disabled(card.busy)
-                    .build(look.paint())
-                    .on_press(move |app: &mut App| app.review_link(&opening))
-                    .key("review"),
-            )
+            .child(decline)
+            .child(review)
     } else {
         row().key("not-allowed").child(words(
             look,
@@ -244,11 +255,17 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let drawn = shown.drawn();
     let send = Button::new(link)
         .variant(Variant::Default)
-        .size(Size::Compact)
-        .disabled(!shown.ready)
-        .build(look.paint())
-        .on_press(move |app: &mut App| app.answer_link(&drawn))
-        .key("answer-link");
+        .size(Size::Compact);
+    // What is typed stays while the connection is gone.
+    let send = match main.no_answer_now().filter(|_| !open.busy) {
+        Some(away) => {
+            let send = send.unavailable(true).help(away).build(look.paint());
+            ask::reached(send)
+        }
+        None => { send.disabled(!shown.ready).build(look.paint()) }
+            .on_press(move |app: &mut App| app.answer_link(&drawn)),
+    };
+    let send = send.key("answer-link");
     content.push(
         row()
             .key("actions")
