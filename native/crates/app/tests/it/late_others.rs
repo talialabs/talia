@@ -743,6 +743,18 @@ fn a_file_over_the_limit_says_so_in_the_large_view_and_is_got_once() {
 }
 
 #[test]
+fn a_servers_error_is_said_in_the_large_view_at_once() {
+    let mut runtime = viewer_tried();
+    let before = viewer_asks(&runtime);
+    let why = "The server answered with 500 Internal Server Error.";
+    refused(&mut runtime, NOT_REACHED, why);
+    assert_eq!(viewer_asks(&runtime), before);
+    let tile = main_of(&runtime).viewer().expect("the large view").tile();
+    assert!(tile.failed() && !tile.unreached());
+    assert!(held(&runtime).ends_with("/late-retry"));
+}
+
+#[test]
 fn the_large_views_retry_leaves_the_keyboard_a_place_when_the_line_is_cut() {
     let mut runtime = viewer_tried();
     breaks(&mut runtime);

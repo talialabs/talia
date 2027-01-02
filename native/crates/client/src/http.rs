@@ -79,14 +79,17 @@ pub enum HttpError {
         it at another address of the machine."
     )]
     CodeSpent,
-    #[error("The server answered with {0}.")]
+    #[error("{ANSWERED}{0}.")]
     Status(StatusCode),
     /// It is busy or cannot, and says in words why.
-    #[error("The server answered with {0}: {1}")]
+    #[error("{ANSWERED}{0}: {1}")]
     Refused(StatusCode, String),
     #[error("The server's answer cannot be read: {0}")]
     Unreadable(String),
 }
+
+/// How the words begin of a server that was reached and gave something else than what was asked for.
+pub(crate) const ANSWERED: &str = "The server answered with ";
 
 /// Said of the port that a machine opens at home (`accountOnly`, talia's own).
 pub(crate) const ACCOUNT_ONLY: &str = "Only the devices of this machine's Talia Connect account get in at \

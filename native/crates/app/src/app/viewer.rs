@@ -922,7 +922,11 @@ impl Main {
                 }
             }
             // Asked again when it is looked at the next time, and when the server is there again.
-            Err(refusal) if refusal.tag == NOT_REACHED && Unloaded::of(&refusal).again => {
+            Err(refusal)
+                if refusal.tag == NOT_REACHED
+                    && Unloaded::of(&refusal).again
+                    && !refusal.is_servers_error() =>
+            {
                 tile.asked = false;
                 tile.unreached = true;
                 tile.why = None;
@@ -1425,7 +1429,7 @@ impl Main {
             }
             // The client gives up what has waited too long only after it has told of the connection
             // there is now (`Main::lost_before_this_connection`).
-            if self.seen.once.insert(key.to_owned()) {
+            if !refusal.is_servers_error() && self.seen.once.insert(key.to_owned()) {
                 return Missed::Again;
             }
         }

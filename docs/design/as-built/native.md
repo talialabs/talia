@@ -7762,6 +7762,9 @@ Side chats and the panes of subagents and linked threads fold as the setting say
   image has one key whatever stands in it (`media::place_of`), since a key that comes and goes moves the button in the tree, and in a line what
   holds it has one too (`lined::drawn`). The box keeps the keyboard while the next connection asks again. In the large
   view it is on the picture, on "Try again" or on "Close", and of a diff on the button of its own card.
+- An image that got no answer is asked for once more by itself: the line may have died before the connection there is now
+  (`Main::picture_missed`). One that the server answered with an error of its own (500) is not (`Refusal::is_servers_error`): it
+  says why at once, as in the web app, and "Retry" or the next connection asks again.
 - A new connection asks for images as a thread that opens does (`Main::pictures_reconnected`): in sight first, no more at a time than the
   line has room for, and those far away when they come into sight. What stands beside the thread or in an opened step is asked for at once,
   also a side chat's: it has a pane of its own, with its own pictures (`Main::tend_pictures`).
