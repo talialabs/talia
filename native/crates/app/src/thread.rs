@@ -348,20 +348,12 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
             if by_hand && let Some(main) = app.main_with_mut(pane) {
                 main.players_wait(now);
             }
+            let stopped = navigate_view::heads(app, pane, &at, by_hand, tx);
             let reads = { app.main_with_mut(pane) }
                 .and_then(|main| main.in_pane(pane, |main| main.reads_on(&at, by_hand)));
             let left = by_hand && { app.main_with_mut(pane) }
                 .and_then(|main| main.in_pane(pane, |main| main.leaves_lent(&at, tx)))
                 .unwrap_or(false);
-            // A hand takes it from a glide, which was as good as the end until then.
-            let left = left
-                || by_hand && { app.main_with_mut(pane) }.is_some_and(|main| {
-                    main.in_pane(pane, |main| {
-                        let glided = main.glides_to_end();
-                        glided && main.sees_end(at.max[1] - at.offset[1] <= 1.0)
-                    })
-                    .unwrap_or(false)
-                });
             let filled = { app.main_with_mut(pane) }
                 .and_then(|main| main.in_pane(pane, |main| main.fills_room(&at, tx)))
                 .unwrap_or(false);
@@ -406,7 +398,7 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
                 // Else its rows would glide there, with the last of them out of sight meanwhile.
                 tx.instant();
                 tx.scroll_to_bottom_instant(timeline);
-            } else if !news && !quote && !left && !filled {
+            } else if !news && !quote && !left && !stopped && !filled {
                 tx.live_only();
             }
         })

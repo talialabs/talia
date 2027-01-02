@@ -14,12 +14,12 @@ pub(crate) struct Pointer {
     finger: bool,
     /// The press goes on and selects.
     selecting: bool,
-    /// The button, or the finger, was not let go.
+    /// The button was not let go. Nothing tells of a finger that is taken away: it is never down.
     down: bool,
 }
 
 /// After so many seconds a press that nobody saw the end of is over: Rune tells of it by a move
-/// without a button, but not for a finger, nor when the system lost the release.
+/// without a button, but not when the system lost the release.
 const HELD: f64 = 30.0;
 
 impl Pointer {
@@ -27,8 +27,9 @@ impl Pointer {
         self.at = at;
     }
 
-    pub(crate) fn up(&mut self) {
-        self.down = false;
+    /// Whether it was held until now.
+    pub(crate) fn up(&mut self) -> bool {
+        std::mem::take(&mut self.down)
     }
 
     pub(crate) fn is_down(&self, clock: f64) -> bool {
@@ -42,7 +43,7 @@ impl Pointer {
         });
         self.clicks = if follows { self.clicks + 1 } else { 1 };
         self.press = Some((clock, at));
-        self.down = true;
+        self.down = !finger;
         self.at = at;
         self.finger = finger;
         self.selecting = false;

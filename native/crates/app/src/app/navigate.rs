@@ -23,7 +23,7 @@ use super::pill::About;
 use super::right::Surface;
 use super::*;
 use crate::group_box::{Top, top_of};
-use crate::line_stays::{Had, Spot};
+use crate::line_stays::{Along, Ground, Had, Spot};
 use crate::linked_view::timeline as linked_timeline;
 use crate::pill_view::{self, ROOM};
 
@@ -421,6 +421,17 @@ impl Main {
         sight.away = away.unwrap_or(sight.away);
     }
 
+    /// Whether the end of this side chat is out of sight in this pane.
+    #[must_use]
+    pub fn side_away(&self, thread: &str) -> bool {
+        let place = self.place();
+        let sights = self
+            .way(Some(thread))
+            .into_iter()
+            .flat_map(|way| &way.sights);
+        { sights }.any(|(of, sight)| of == place && sight.away)
+    }
+
     /// The side chat `thread` has left the pane at `place` for another one. The row of its shown
     /// hit, if that was in sight there, and whether its end was not.
     pub(crate) fn side_sight_left(&mut self, thread: &str, place: &str) -> Option<(String, bool)> {
@@ -660,31 +671,35 @@ impl Main {
         }
     }
 
-    /// The conversations of this pane go along with their agents ([`Lines::follow`]), if they `may`.
+    /// The conversations of this server go along with their agents ([`Lines::follow`]). Whether one
+    /// sets out, whether one is on its way, and whether the way to an end is offered now.
     ///
     /// [`Lines::follow`]: crate::line_stays::Lines::follow
-    pub(super) fn follow_ends(&mut self, may: bool, tx: &mut Tx) -> bool {
-        let may = may && self.is_connected();
-        let mut asks = false;
+    pub(super) fn follow_ends(&mut self, ground: Ground, tx: &mut Tx) -> [bool; 3] {
+        let mut all = [false; 3];
         self.every_pane(|main| {
-            asks |= main.follow_end(may, tx);
-            asks |= main.follow_end_beside(may, tx);
+            let own = main.follow_end(ground, tx);
+            let beside = main.follow_end_beside(ground, tx);
+            let away = own == Along::Stopped && main.sees_end(false);
+            let is = |one| own == one || beside == one;
+            let found = [is(Along::SetsOut), is(Along::Goes), away];
+            all = std::array::from_fn(|at| all[at] || found[at]);
         });
-        asks
+        all
     }
 
-    fn follow_end(&mut self, may: bool, tx: &mut Tx) -> bool {
+    fn follow_end(&mut self, ground: Ground, tx: &mut Tx) -> Along {
         if self.held().is_some() {
-            return false;
+            return Along::Rests;
         }
         let Some(thread) = self.thread().filter(|thread| thread.loaded) else {
-            return false;
+            return Along::Rests;
         };
         let (has, catches_up) = (Had::of(thread), thread.behind || thread.copied);
         let state = &self.navigate;
         let opens = state.opening || state.was_there || state.place.is_some();
         let lent = state.end.lent.is_some() || state.end.is_left();
-        let may = may
+        let free = self.is_connected()
             && !(catches_up || opens || lent || state.away || state.scroll.is_some())
             && self.sync_words().is_none();
         let spot = Spot {
@@ -693,11 +708,11 @@ impl Main {
             thread: self.thread_id().unwrap_or_default().to_owned(),
             place: None,
         };
-        self.lines.follow(tx, &spot, has, may)
+        self.lines.follow(tx, &spot, has, free, ground)
     }
 
     /// The same for the side chat, or the thread of another machine, that it shows.
-    fn follow_end_beside(&mut self, may: bool, tx: &mut Tx) -> bool {
+    fn follow_end_beside(&mut self, ground: Ground, tx: &mut Tx) -> Along {
         let place = Some(self.place().to_owned());
         let (view, timeline, thread) = if let Some(side) = self.side_shown() {
             let view = self.side_chat(side).and_then(Chat::view);
@@ -711,19 +726,26 @@ impl Main {
             let prefix = linked::prefix(machine, thread);
             (view, linked_timeline(&prefix), prefix)
         } else {
-            return false;
+            return Along::Rests;
         };
         let Some(view) = view.filter(|view| view.loaded) else {
-            return false;
+            return Along::Rests;
         };
-        let (has, may) = (Had::of(view), may && !view.behind && !view.copied);
+        let (has, free) = (
+            Had::of(view),
+            self.is_connected() && !view.behind && !view.copied,
+        );
         let spot = Spot {
             pane: self.pane(),
             timeline,
             thread,
             place,
         };
-        self.lines.follow(tx, &spot, has, may)
+        let found = self.lines.follow(tx, &spot, has, free, ground);
+        if found == Along::Stopped && self.side_shown().is_some() {
+            self.side_sees(&spot.thread, None, Some(true));
+        }
+        found
     }
 
     /// It goes to its end, and follows that from now on.

@@ -461,6 +461,7 @@ fn conversation(dark: bool, read: &Read, (pane, place): (PaneId, &str), revision
             let of = (&*of_near.0, &*of_near.1);
             let mut main = app.main_with_mut(pane);
             if let Some(main) = &mut main {
+                main.lines.heads(tx, pane, &seen.timeline, &at, by_hand);
                 main.lines.moved(tx, &seen, &at, !near_end(&at));
             }
             if !main.is_some_and(|main| main.linked_near(pane, of, &at, by_hand, now)) {

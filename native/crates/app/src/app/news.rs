@@ -11,13 +11,17 @@
 
 use std::cell::RefCell;
 
-use rune::Tx;
+use rune::{Tx, WakeKey};
 use talia_native_parts::notice;
 use talia_native_parts::values::{OFFER, quick};
 
 use super::turn_ends::{Turn, one_ended};
 use super::{App, Main};
+use crate::line_stays::{Ground, STANDS};
 use crate::notices_view;
+
+/// The wake of the look at a conversation that glides to its end.
+const STANDS_WAKE: WakeKey = WakeKey::new(306);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Place {
@@ -82,14 +86,30 @@ pub(crate) fn drawing(app: &App) {
 }
 
 /// After all that was heard, and before it is drawn: the conversations whose end is read go along
-/// with what their agents add. Not while a button is held, as by who selects words.
-pub(super) fn follow_ends(app: &mut App, clock: f64, tx: &mut Tx) {
-    let may = !app.still.get() && !app.away && !app.pointer.is_down(clock);
-    let asks =
-        app.each_on_window(|app| { app.main_mut() }.is_some_and(|main| main.follow_ends(may, tx)));
+/// with what their agents add. Nothing moves while a button is held, as by who selects words: it goes
+/// on afterwards. True when the way to an end has to be drawn.
+pub(super) fn follow_ends(app: &mut App, clock: f64, tx: &mut Tx) -> bool {
+    let ground = Ground {
+        still: app.still.get() || app.away,
+        held: app.pointer.is_down(clock),
+        now: app.time(),
+    };
+    let (mut asks, mut goes) = (false, false);
+    let away = app.each_on_window(|app| {
+        let found = { app.main_mut() }.map(|main| main.follow_ends(ground, tx));
+        let [sets_out, on_its_way, away] = found.unwrap_or_default();
+        asks |= sets_out;
+        goes |= sets_out | on_its_way;
+        away
+    });
     if asks {
         app.news.places.ask(Place::End, tx, notice::curve());
     }
+    if goes {
+        // Nothing else looks whether it gets any further.
+        tx.wake_at_unix_key(STANDS_WAKE, ground.now + STANDS);
+    }
+    away
 }
 
 /// At the end of what the window heard: messages and offers that came or went by themselves move.

@@ -1319,6 +1319,8 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
             let (clock, interval) = (tx.clock(), tx.double_click_interval());
             let point = [at.window_x, at.window_y];
             app.pointer.pressed(point, clock, interval, at.touch());
+            // What glides stops under it.
+            tx.request_poll();
             app.low_limit_room.pressed(point[0], app.time());
             app.let_files_go();
             if let Some(main) = app.main() {
@@ -1327,8 +1329,9 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         })
         .on_pointer_move_local(|app: &mut App, at: PointerEvent, tx: &mut Tx| {
             app.pointer.moved([at.window_x, at.window_y]);
-            if !at.pressing {
-                app.pointer.up();
+            if !at.pressing && app.pointer.up() {
+                // What it held up goes on.
+                tx.request_poll();
             }
             app.pointer_at(&at, tx);
             let list = app

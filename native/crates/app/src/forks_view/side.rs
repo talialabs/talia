@@ -4,8 +4,8 @@
 use std::rc::Rc;
 
 use rune::{
-    ClipboardContent, Color, El, GrowthSpec, Icon, KeyEvent, PointerPress, ScrollPos, ScrollSpec,
-    Transition, Tx, col, el, icon, memo, row, text,
+    ClipboardContent, Color, El, GrowthSpec, Icon, KeyEvent, PointerPress, ScrollPos, ScrollSource,
+    ScrollSpec, Transition, Tx, col, el, icon, memo, row, text,
 };
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
@@ -580,7 +580,12 @@ fn conversation(
             navigate_view::side_at_end(app, pane, &of_end, end)
         })
         .on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
+            let by_hand = matches!(at.source, ScrollSource::Direct | ScrollSource::Momentum);
             if let Some(main) = app.main_with_mut(pane) {
+                if main.lines.heads(tx, pane, &seen.timeline, &at, by_hand) {
+                    let away = |main: &mut Main| main.side_sees(&seen.thread, None, Some(true));
+                    main.in_pane(pane, away);
+                }
                 main.lines.moved(tx, &seen, &at, !near_end(&at));
             }
             tx.live_only();

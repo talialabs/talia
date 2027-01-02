@@ -15,6 +15,7 @@ use talia_native_client::pairing::Pairing;
 use talia_native_client::{Action, Event, NOT_REACHED, News, Refusal, Session, Store};
 use talia_native_testing::{Home, Server, call, token_of};
 
+use crate::follow_end::{MARK, WORDS, glides, watch};
 use crate::server::{now, until};
 use crate::window::actions;
 use crate::{FRAME, enter, scene, settle};
@@ -1327,4 +1328,44 @@ fn a_moved_thread_in_front_for_a_closed_tab_is_followed_once_it_is_chosen() {
     });
     turn(&mut runtime);
     assert_eq!(follows(&runtime).len(), 1);
+}
+
+/// What an agent of another machine writes glides up to its end as here, and a wheel that goes up
+/// ends that.
+#[test]
+fn what_is_written_in_a_linked_thread_glides() {
+    let (mut runtime, number) = opened_long();
+    let mut said = readings(20, 40);
+    let mut ordinal = 400;
+    let mut says = |runtime: &mut Runtime<App>, id: &str, text: &str| {
+        ordinal += 1;
+        let words = json!({"text": text, "streaming": true});
+        said.push(item(id, "assistant_message", ordinal, words));
+        let visible: Vec<Value> = said.iter().map(listed).collect();
+        let mut snapshot = snapshot();
+        snapshot["snapshotSequence"] = ordinal.into();
+        snapshot["projection"]["turnItems"] = said.clone().into();
+        snapshot["projection"]["visibleTurnItems"] = visible.into();
+        let news = News::Values(vec![snapshot]);
+        runtime.update(move |app, tx| {
+            let main = app.main_mut().expect("the main screen");
+            main.heard(Event::Streamed { number, news });
+            talia_native::app::poll(app, 0.0, tx);
+        });
+    };
+    says(&mut runtime, "mark", MARK);
+    watch(&mut runtime, 60);
+    for (id, up) in [("one", false), ("two", true)] {
+        let before = top_of(&runtime, MARK);
+        says(&mut runtime, id, WORDS);
+        if !up {
+            glides(id, before, &watch(&mut runtime, 60), 0);
+            continue;
+        }
+        watch(&mut runtime, 4);
+        let (x, y) = runtime.find("linked-timeline").expect("the thread");
+        runtime.wheel(x, y, 6.0);
+        let all = watch(&mut runtime, 60);
+        assert!(all.iter().all(|now| (now - all[0]).abs() < 0.6), "{all:?}");
+    }
 }
