@@ -26,6 +26,7 @@ mod appearance;
 mod approval_text;
 mod archive;
 mod arrow_choices;
+mod at_once;
 mod at_rest;
 mod attached_words;
 mod background;

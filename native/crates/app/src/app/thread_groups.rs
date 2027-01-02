@@ -9,7 +9,6 @@ use std::sync::Arc;
 
 use rune::TextEdit;
 use serde_json::Value;
-use talia_native_client::Call;
 use talia_native_client::commits::refusal_words;
 use talia_native_client::group_icon;
 use talia_native_client::project_setup::icon as project_icon;
@@ -341,7 +340,7 @@ impl App {
         let payload = thread_groups::set(&command, &change.thread, group, change.was.as_ref());
         sent.borrow_mut().waiting += 1;
         let sent = Rc::clone(sent);
-        main.call(Call::command(payload), move |main, answer| {
+        main.triage_at_once(payload, move |main, answer| {
             let mut sent = sent.borrow_mut();
             sent.waiting -= 1;
             if let Err(refusal) = answer {

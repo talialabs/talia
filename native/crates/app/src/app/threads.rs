@@ -67,6 +67,8 @@ pub struct State {
     archiving: HashSet<String>,
     /// Those a command that takes them out of the list is not answered for.
     parking: HashSet<String>,
+    /// Those of them that were taken back since: the answer no longer closes their tab.
+    stays: HashSet<String>,
     /// The open thread that was told to leave the list.
     parting: Option<menu::Parting>,
     /// The presses of the line under a put-away conversation that are under way.
@@ -408,8 +410,11 @@ impl Main {
     pub(super) fn mark_visited(&mut self, thread: &str, at: &str) {
         let command = self.new_id("command");
         let payload = actions::visit(&command, thread, at, false);
-        self.call(Call::command(payload).repeatable(), |main, answer| {
+        self.show_seen(thread, at);
+        let id = thread.to_owned();
+        self.call(Call::command(payload).repeatable(), move |main, answer| {
             if let Err(refusal) = answer {
+                main.show_unseen(&id);
                 let notice = Notice::error("Failed to mark thread read");
                 main.notify(notice.text(refusal.text));
             }

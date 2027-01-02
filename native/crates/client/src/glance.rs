@@ -174,6 +174,12 @@ impl Glance {
         self.woke &= self.raise_unseen;
     }
 
+    /// Its latest run counts as not seen; `facts` have that already.
+    pub(crate) fn unread(&mut self, facts: &Facts) {
+        self.unseen = facts.has_result();
+        (self.failure_seen, self.woke) = (false, false);
+    }
+
     /// A task of it is at work on another server, which its own run, a wait or a failure outranks.
     /// Whether that says something new of it.
     pub(crate) fn works_elsewhere(&mut self) -> bool {

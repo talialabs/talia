@@ -6,15 +6,15 @@ use std::sync::Arc;
 
 use rune::{PointerPress, TextEdit, Tx};
 use serde_json::Value;
-use talia_native_client::Call;
 use talia_native_client::commits::refusal_words;
 use talia_native_client::notices::undo::{Claim, Done};
 use talia_native_client::shell::order::{Step, Told};
-use talia_native_client::shell::{Section, ThreadRow};
+use talia_native_client::shell::{Section, ShellView, ThreadRow};
 use talia_native_client::threads::actions::{self, Offers, RowAction};
 use talia_native_client::threads::snooze::{self, Preset};
 use talia_native_client::tidy::Pick;
 use talia_native_client::time::Millis;
+use talia_native_client::{Call, Refusal};
 
 use crate::app::{App, Main};
 
@@ -221,7 +221,7 @@ impl Main {
                 self.in_pane(pane, |main| main.visits.mark_unread(thread));
             }
         }
-        self.send_row_action(&row, action, payload, |_, _| {});
+        self.send_row_action(&row, action, payload, true, |_, _| {});
     }
 
     /// Pins the thread above all others (`pinThread` without a key).
@@ -255,7 +255,8 @@ impl Main {
                 Told::PinTop => self.pin_on_top(&command, &step.thread),
                 _ => step.command(&command),
             };
-            self.send_row_action(&row, action, payload, then);
+            // The list stands as the drop leaves it already (`drag.rs`).
+            self.send_row_action(&row, action, payload, false, then);
             return;
         }
         if matches!(step.told, Told::PinnedKey(_)) {
@@ -281,7 +282,7 @@ impl Main {
         };
         let command = self.new_id("command");
         if let Some(payload) = RowAction::Archive.command(&command, thread) {
-            self.send_row_action(&row, RowAction::Archive, payload, |_, _| {});
+            self.send_row_action(&row, RowAction::Archive, payload, true, |_, _| {});
         }
     }
 
@@ -293,7 +294,7 @@ impl Main {
         };
         let command = self.new_id("command");
         if let Some(payload) = RowAction::Unpin.command(&command, thread) {
-            self.send_row_action(&row, RowAction::Unpin, payload, |_, _| {});
+            self.send_row_action(&row, RowAction::Unpin, payload, true, |_, _| {});
         }
     }
 
@@ -310,7 +311,7 @@ impl Main {
         };
         let command = self.new_id("command");
         let payload = actions::snooze(&command, thread, &until);
-        self.send_row_action(&row, RowAction::Snooze, payload, |_, _| {});
+        self.send_row_action(&row, RowAction::Snooze, payload, true, |_, _| {});
     }
 
     /// The user has read that it woke: it is told as seen, which is all the word goes by.
@@ -335,16 +336,18 @@ impl Main {
 
     /// Whether this thread is on its way out of the list from under the user, who is moved off it
     /// once the server has answered.
-    pub(in crate::app) fn departs(&self, thread: &str) -> bool {
+    pub(crate) fn departs(&self, thread: &str) -> bool {
         (self.threads.parting.as_ref()).is_some_and(|it| it.thread == thread)
     }
 
-    /// `then` hears whether the server took it.
+    /// `at_once`: the list shows it before the server has answered. `then` hears whether the
+    /// server took it.
     fn send_row_action(
         &mut self,
         row: &Arc<ThreadRow>,
         action: RowAction,
         payload: Value,
+        at_once: bool,
         then: impl FnOnce(&mut Self, bool) + 'static,
     ) {
         // Whether the open thread leaves the list. One of a server that is not shown is not open
@@ -359,6 +362,15 @@ impl Main {
             RowAction::Settle | RowAction::Snooze | RowAction::Archive
         ) {
             self.threads.parking.insert(row.id.clone());
+            self.threads.stays.remove(&row.id);
+        } else if matches!(
+            action,
+            RowAction::Unsettle | RowAction::Wake | RowAction::Pin
+        ) && self.threads.parking.remove(&row.id)
+        {
+            // Taken back before the server had answered: nobody goes on from it.
+            self.threads.stays.insert(row.id.clone());
+            self.threads.parting.take_if(|it| it.thread == row.id);
         }
         if action == RowAction::Archive {
             self.threads.archiving.insert(row.id.clone());
@@ -368,16 +380,18 @@ impl Main {
                 thread: row.id.clone(),
                 project: row.project_id.clone(),
                 after: self.own_after(&row.id),
+                list: Arc::clone(&self.view.shell),
                 with: self.threads.leaving.clone(),
                 batch: Vec::new(),
                 looked: false,
                 answered: false,
             });
         }
+        let leaving = self.threads.parking.contains(&row.id);
         let (id, project) = (row.id.clone(), row.project_id.clone());
         let batch = self.sending_batch(row, action);
         let undo = self.before_row_action(row, action, leaves);
-        self.triage(payload, move |main, answer| {
+        let answered = move |main: &mut Self, answer: Result<Value, Refusal>| {
             main.threads.archiving.remove(&id);
             main.threads.parking.remove(&id);
             (main.threads.bringing_back).retain(|(one, does)| *one != id || *does != action);
@@ -389,6 +403,9 @@ impl Main {
                     main.forget_pin(&id);
                 }
                 main.threads.parting.take_if(|it| it.thread == id);
+                if leaving {
+                    main.threads.stays.remove(&id);
+                }
                 return;
             }
             // An archived thread has no place in the list whose change could be undone.
@@ -404,6 +421,9 @@ impl Main {
             ) {
                 return;
             }
+            if main.threads.stays.remove(&id) {
+                return;
+            }
             // The app goes on from it: the next one may be of another server.
             if let Some(parting) = &mut main.threads.parting
                 && parting.thread == id
@@ -417,7 +437,12 @@ impl Main {
                     main.new_thread_in(&project);
                 }
             });
-        });
+        };
+        if at_once {
+            self.triage_at_once(payload, answered);
+        } else {
+            self.triage(payload, answered);
+        }
     }
 
     /// What `action` ends of what could be undone (`useThreadActions`), and how to undo it.
@@ -548,7 +573,7 @@ impl Main {
         }
         let command = self.new_id("command");
         let payload = actions::rename(&command, &thread, &title);
-        self.call(Call::command(payload), |main, answer| {
+        self.triage_at_once(payload, |main, answer| {
             if let Err(refusal) = answer {
                 main.notify(Notice::error(RowAction::Rename.failed()).text(refusal.text));
             }
@@ -564,6 +589,8 @@ pub(in crate::app) struct Parting {
     /// Those after it in the list as it was then, the nearest first and from the top again; each
     /// with its server where that may be another.
     after: Vec<(Option<Arc<str>>, String)>,
+    /// The list of its server as it was then.
+    list: Arc<ShellView>,
     /// Those of its server that are put away with it.
     with: Vec<String>,
     /// Those of every server that are put away by the same press.
@@ -578,12 +605,18 @@ impl App {
     /// Before anything is heard, so that the list is still the one the press was made in: what
     /// comes after a thread that was told to leave it, over all servers.
     pub(crate) fn look_past_parting(&mut self) {
-        let Some(main) = self.main() else { return };
+        let Some(main) = self.main_mut() else { return };
         let waiting = main.threads.parting.as_ref();
         let Some(parting) = waiting.filter(|it| !it.looked && !it.answered) else {
             return;
         };
-        let after = self.listed_after(main, &parting.thread);
+        let (thread, list) = (parting.thread.clone(), Arc::clone(&parting.list));
+        // Its row is among the settled ones already.
+        let shown = std::mem::replace(&mut main.view.shell, list);
+        let after = { self.main() }.and_then(|main| self.listed_after(main, &thread));
+        if let Some(main) = self.main_mut() {
+            main.view.shell = shown;
+        }
         self.go_on_to(after);
     }
 

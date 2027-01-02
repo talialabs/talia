@@ -514,7 +514,8 @@ fn over_the_first(app: &App, main: &Main, dark: bool, line: El) -> El {
 /// Under the last message of a thread that is put away: that it is, and the way back. Under one
 /// whose snooze is over: that it woke, until the user has seen that (`ThreadStatusLine.tsx`).
 fn put_away(app: &App, main: &Main, dark: bool) -> Option<El> {
-    let thread = main.thread_row()?;
+    // One that is on its way out is left in a moment.
+    let thread = { main.thread_row() }.filter(|thread| !main.departs(&thread.id))?;
     let asleep = (thread.snooze.as_ref()).filter(|snooze| snooze.until > app.now);
     // `does`: what the button does to the thread; none dismisses the wake.
     let (sign, words, action, does) = if let Some(snooze) = asleep {

@@ -861,10 +861,20 @@ fn the_buttons_of_a_row_do_what_its_menu_does() {
         commands(&runtime),
         [json!({"type": "thread.settle", "threadId": "t1"})]
     );
+    // What is refused leaves the row with the buttons it had.
+    let refuse = |runtime: &mut Runtime<App>| {
+        let refusal = Refusal {
+            tag: String::new(),
+            text: "It is busy.".into(),
+        };
+        answer(runtime, "orchestration.dispatchCommand", Err(refusal));
+    };
+    refuse(&mut runtime);
     press_on_row(&mut runtime, "t1", "Snooze thread");
     choose(&mut runtime, "In 1 hour");
     let sent = commands(&runtime);
     assert_eq!(sent.last().expect("a command")["type"], "thread.snooze");
+    refuse(&mut runtime);
 
     row_is(&mut runtime, "t1", ThreadRow::settled);
     press_on_row(&mut runtime, "t1", "Un-settle thread");

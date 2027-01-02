@@ -284,12 +284,13 @@ impl App {
         rows
     }
 
-    /// Every row of every server, each in the section it is listed in.
+    /// Every row of every server as that has it, each in the section it is listed in. What was
+    /// pressed and is not there yet says nothing of where a drop has come to.
     pub(super) fn every_row<'a>(&'a self, main: &'a Main) -> Vec<Rows<'a>> {
         let shelved = working_shelf(main);
         self.every_screen(main)
             .map(|(server, screen)| {
-                let rows = &screen.view.shell.threads;
+                let rows = &screen.server_shell().threads;
                 let rows = if shelved {
                     Cow::Borrowed(&rows[..])
                 } else {
