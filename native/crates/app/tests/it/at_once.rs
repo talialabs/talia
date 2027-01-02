@@ -3,17 +3,19 @@
 
 use std::sync::Arc;
 
-use rune::Runtime;
+use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::scenes;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::shell::short_drag::Verb;
 use talia_native_client::shell::{Section, ThreadRow, ThreadState};
 use talia_native_client::usage::iso;
 use talia_native_client::{Action, Event, NOT_CONNECTED, NOT_REACHED, Refusal, Store, View};
 use talia_native_testing::{Home, Server};
 
-use crate::one_list::{drag_above, pair_both, serve, started};
+use crate::drag::hold;
+use crate::one_list::{pair_both, serve, started};
 use crate::server::until;
 use crate::threads::{choose, on_a_real_server, right_click, row_of};
 use crate::tidy::pick;
@@ -350,19 +352,25 @@ fn an_undo_sends_no_time_that_was_guessed_here() {
     assert_eq!(sent.get("restoreUnsettledAt"), None, "{sent}");
 }
 
-/// `t3` is settled, and before its answer `t4` is let go above `t2`.
-fn dragged_before_the_answer() -> (Runtime<App>, View) {
+/// `t3` is settled, and before its answer `thread` is let go above `onto`. Also what the list said
+/// then that letting go does besides.
+fn dragged_before_the_answer(thread: &str, onto: &str) -> (Runtime<App>, View, Option<Verb>) {
     let (mut runtime, list) = listed();
-    assert!(!is_above(&runtime, "t4", "t2"));
     press(&mut runtime, SETTLE);
-    drag_above(&mut runtime, "t4", "t2");
-    assert!(is_above(&runtime, "t4", "t2"), "it stands there at once");
-    assert_eq!(
-        kinds(&runtime),
-        ["thread.settle"],
-        "told after the answer alone"
+    assert!(!is_above(&runtime, thread, onto));
+    let [x, y, _, h] = row_of(&runtime, thread);
+    let to = [x + 40.0, row_of(&runtime, onto)[1] + 8.0];
+    hold(&mut runtime, [x + 40.0, y + h / 2.0], to);
+    let verb = runtime.state.drop_verb();
+    runtime.pointer_up(to[0], to[1]);
+    settle(&mut runtime);
+    assert!(
+        is_above(&runtime, thread, onto),
+        "it stands there when let go"
     );
-    (runtime, list)
+    let all = kinds(&runtime);
+    assert_eq!(all, ["thread.settle"], "told after the answer alone");
+    (runtime, list, verb)
 }
 
 fn is_above(runtime: &Runtime<App>, one: &str, other: &str) -> bool {
@@ -371,32 +379,70 @@ fn is_above(runtime: &Runtime<App>, one: &str, other: &str) -> bool {
 
 #[test]
 fn a_row_dragged_before_the_answer_of_another_is_told_after_it() {
-    let (mut runtime, list) = dragged_before_the_answer();
-    taken(&mut runtime, 13);
-    assert_eq!(kinds(&runtime).len(), 1, "the list is not that far yet");
-    let settled = |row: &mut ThreadRow| *row = row.clone().settled();
-    news(&mut runtime, &list, 13, settled);
-    assert_eq!(kinds(&runtime)[1], "thread.active.reorder");
-    assert!(is_above(&runtime, "t4", "t2"));
+    // `t1` is pinned: what is let go between it and `t2` is pinned too, and the list says so.
+    for (thread, onto, over, verb, command) in [
+        ("t5", "t4", "t2", None, "thread.active.reorder"),
+        ("t4", "t2", "t1", Some(Verb::Pin), "thread.pin"),
+    ] {
+        let stands = |runtime: &Runtime<App>| {
+            assert!(is_above(runtime, over, thread) && is_above(runtime, thread, onto));
+            let row = main_of(runtime).view.shell.thread(thread);
+            row.expect("the thread").pinned
+        };
+        let (mut runtime, list, said) = dragged_before_the_answer(thread, onto);
+        assert_eq!(said, verb, "{thread}");
+        stands(&runtime);
+        taken(&mut runtime, 13);
+        assert_eq!(kinds(&runtime).len(), 1, "the list is not that far yet");
+        let settled = |row: &mut ThreadRow| *row = row.clone().settled();
+        news(&mut runtime, &list, 13, settled);
+        assert_eq!(kinds(&runtime)[1], command);
+        assert_eq!(stands(&runtime), verb.is_some());
 
-    // A refusal is an answer too: the other goes back, and this one goes where it was let go.
-    let (mut runtime, _) = dragged_before_the_answer();
-    let number = told(&runtime)[0].0;
-    answer(&mut runtime, number, refused("", "It is busy."));
-    assert_eq!(t3(&runtime).section, Section::Active);
-    assert_eq!(kinds(&runtime)[1], "thread.active.reorder");
-    assert!(is_above(&runtime, "t4", "t2"));
+        // A refusal is an answer too: the other goes back, and this one goes where it was let go.
+        let (mut runtime, _, said) = dragged_before_the_answer(thread, onto);
+        assert_eq!(said, verb, "{thread}");
+        let number = told(&runtime)[0].0;
+        answer(&mut runtime, number, refused("", "It is busy."));
+        assert_eq!(t3(&runtime).section, Section::Active);
+        assert_eq!(kinds(&runtime)[1], command);
+        assert_eq!(stands(&runtime), verb.is_some());
+    }
 }
 
 #[test]
 fn a_press_on_the_dragged_row_counts_and_not_the_drop_before_it() {
-    let (mut runtime, _) = dragged_before_the_answer();
-    press(&mut runtime, "t4/card/row-buttons/row-settle");
+    let (mut runtime, ..) = dragged_before_the_answer("t5", "t4");
+    press(&mut runtime, "t5/card/row-buttons/row-settle");
     for (number, _) in told(&runtime) {
         answer(&mut runtime, number, refused("", "It is busy."));
     }
     assert_eq!(kinds(&runtime), ["thread.settle", "thread.settle"]);
-    assert!(!is_above(&runtime, "t4", "t2"));
+    assert!(!is_above(&runtime, "t5", "t4"));
+}
+
+#[test]
+fn the_keyboard_goes_to_the_next_row_when_its_own_leaves_with_the_press() {
+    let (mut runtime, _) = listed();
+    runtime.update(|_, tx| tx.focus_in("t3", "row-settle", true));
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(kinds(&runtime), ["thread.settle"]);
+    let held = runtime.elements().into_iter().find(|one| one.focused);
+    let held = held.expect("something has the keyboard").path;
+    assert!(held.ends_with("t4/card"), "{held}");
+    // And its Menu key opens the menu of that row.
+    runtime.key(KeyEvent::from(Key::ContextMenu));
+    settle(&mut runtime);
+    choose(&mut runtime, "Settle");
+    let sent = actions(&runtime).iter().rev().find_map(|one| match one {
+        Action::Call { call, .. } if call.payload["type"] == "thread.settle" => {
+            Some(call.payload["threadId"].clone())
+        }
+        _ => None,
+    });
+    assert_eq!(sent, Some(json!("t4")));
 }
 
 #[test]

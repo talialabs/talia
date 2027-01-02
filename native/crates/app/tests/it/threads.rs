@@ -897,15 +897,11 @@ fn the_buttons_of_a_row_do_what_its_menu_does() {
 #[test]
 fn the_menu_key_opens_the_menu_of_the_row_that_has_the_keyboard() {
     let mut runtime = scene("tools");
-    runtime.update(|app, _| app.main_mut().expect("the main screen").snoozed_open = Some(true));
-    row_is(&mut runtime, "t1", |row| {
-        row.snoozed(scenes::NOW + 3_600_000)
-    });
-    let elements = runtime.elements();
-    let found = elements.iter().find(|one| one.path.ends_with("t1/card"));
-    let card = found.expect("the row").path.clone();
-    runtime.update(move |_, tx| tx.focus(card.clone(), true));
+    runtime.update(|_, tx| tx.focus_in("t3", "card", true));
     settle(&mut runtime);
+    let held = runtime.elements().into_iter().find(|one| one.focused);
+    let held = held.expect("something has the keyboard").path;
+    assert!(held.ends_with("t3/card"), "{held}");
     runtime.key(KeyEvent::from(Key::ContextMenu));
     settle(&mut runtime);
     choose(&mut runtime, "Rename…");

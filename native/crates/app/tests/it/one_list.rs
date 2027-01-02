@@ -673,7 +673,7 @@ fn above(runtime: &Runtime<App>, first: &str, second: &str) -> bool {
 }
 
 /// Drags the card of `thread` to the upper part of the card of `onto`.
-pub(crate) fn drag_above(runtime: &mut Runtime<App>, thread: &str, onto: &str) {
+fn drag_above(runtime: &mut Runtime<App>, thread: &str, onto: &str) {
     let [x, y, _, h] = card(runtime, thread);
     let to = card(runtime, onto)[1] + 8.0;
     runtime.pointer_down(x + 40.0, y + h / 2.0);
