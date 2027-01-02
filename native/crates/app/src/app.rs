@@ -1669,6 +1669,7 @@ impl App {
             .chain(main.linked_retry_at())
             .chain(banners.into_iter().flatten())
             .chain(main.offline_changes_at(self.now))
+            .chain(main.config_wait_ends_at())
             .chain(main.icons_due())
             .chain(note)
             .chain(main.access_changes_at(self.now))
@@ -2191,6 +2192,7 @@ impl Main {
         }
         self.settle_limits();
         self.offline_tick(now);
+        changed |= self.config_wait_tick(now);
         changed |= self.side_advance_due(now);
         changed |= self.linked_retry_due(now);
         self.each_pane(|main| {

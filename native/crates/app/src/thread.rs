@@ -114,9 +114,9 @@ fn under(
         .thread_row()
         .and_then(|row| Some((row, row.runs_under.as_deref()?)));
     let Some((row, parent)) = alone else {
-        return col()
-            .child(pill_view::view(app, cx, main, dark))
-            .child(composer::view(app, main, dark, details, narrow));
+        return col().child(pill_view::view(app, cx, main, dark)).children(
+            (!main.list_to_come()).then(|| composer::view(app, main, dark, details, narrow)),
+        );
     };
     let look = app.look(dark);
     subagent::bar(

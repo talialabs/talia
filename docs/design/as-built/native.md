@@ -3888,9 +3888,10 @@ thread and the width of the list stay.
 - At the very first start with a server nothing is kept, and the client says so (`Event::NoKeptConfig`).
   Until the configuration comes `Main::config_to_come` is true: signs of accounts and machines, the
   model with its account and effort, and the card from "Limits" on are left empty, in their room where it
-  is known, and come in one frame. Take `Main::drawn_machine` for a machine's sign, not a guess. It ends
-  with the first failed connection: a guess is better than nothing then. Before the first list
-  `card_to_come` keeps the room of the details card, so that the message field does not jump.
+  is known, and come in one frame. Take `Main::drawn_machine` for a machine's sign, not a guess. Before
+  the first list the message field is left out too (`list_to_come`): it takes nothing yet, and nobody
+  knows whether the details card will stand beside it. Both end with the first failed connection, when
+  the server refuses, and six seconds after the connection (`CONFIG_WAIT`): a guess is better than nothing.
 - The window opens before it is known which server is opened (`App::resume` runs after the first
   frame). It is empty until then (`Phase::Starting`), not the form "Connect to your server". Where the
   system may ask for the token (Keychain) the form comes after 0.6 s and says what is waited for.

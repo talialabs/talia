@@ -208,7 +208,7 @@ async fn a_message_is_answered_and_a_turn_stopped() {
     })
     .await;
     // Nothing but that the server took the two messages.
-    while let Some(event) = client.event() {
+    while let Some(event) = told(&mut client) {
         assert!(matches!(event, Event::Sent { .. }), "{event:?}");
     }
     assert!(woken.load(Ordering::Relaxed) > 4);
@@ -250,7 +250,7 @@ async fn a_message_sent_right_after_another_goes_into_its_turn() {
     })
     .await;
     // The server took both.
-    while let Some(event) = client.event() {
+    while let Some(event) = told(&mut client) {
         assert!(matches!(event, Event::Sent { .. }), "{event:?}");
     }
 }
@@ -342,7 +342,7 @@ async fn two_threads_are_followed_at_once() {
     let view = until(&mut client, "only one", |view| view.beside.is_empty()).await;
     assert!(thread(&view).is_some());
     // Nothing went wrong on the way.
-    let told: Vec<Event> = std::iter::from_fn(|| client.event()).collect();
+    let told: Vec<Event> = std::iter::from_fn(|| told(&mut client)).collect();
     assert!(
         told.iter().all(|event| matches!(event, Event::Sent { .. })),
         "{told:?}"
@@ -531,10 +531,16 @@ async fn the_card_counts_against_the_base_and_runs_an_action() {
 }
 
 /// The next event that is not about something else.
+/// The next thing it tells, but for what every client here tells first: that nothing was kept of
+/// the server's configuration, as each test starts on an empty computer.
+fn told(client: &mut Client) -> Option<Event> {
+    std::iter::from_fn(|| client.event()).find(|event| *event != Event::NoKeptConfig)
+}
+
 async fn event(client: &mut Client) -> Event {
     let waited = tokio::time::timeout(PATIENCE, async {
         loop {
-            match client.event() {
+            match told(client) {
                 Some(Event::Sent { .. }) => {}
                 Some(event) => return event,
                 None => tokio::task::yield_now().await,

@@ -44,12 +44,13 @@ pub fn column(app: &App, main: &Main, dark: bool) -> El {
         .pb(8.0)
         .child(row().h(44.0).window_drag())
         .child(
-            surface()
+            col()
                 .key("details")
                 .role("region")
                 .label("Thread details")
                 .grow(1.0)
                 .min_h(0.0)
+                .corners([0.0, 12.0, 12.0, 0.0])
                 .fill(look.panel)
                 // The report button is in this corner.
                 .pb(crate::report_box_view::BELOW)
@@ -65,24 +66,6 @@ pub fn column(app: &App, main: &Main, dark: bool) -> El {
                         .child(card(look, app, main, app.now, 14.0)),
                 ),
         )
-}
-
-/// The column's end of the thread's panel: only the corners at the window's edge are round.
-fn surface() -> El {
-    col().corners([0.0, 12.0, 12.0, 0.0])
-}
-
-/// The room of the column before the list has come, so that the message field is at its place from
-/// the start.
-pub fn empty_column(app: &App, dark: bool) -> El {
-    col()
-        .w(WIDTH)
-        .ml(-COVER)
-        .h_full()
-        .pr(8.0)
-        .pb(8.0)
-        .pt(44.0)
-        .child(surface().grow(1.0).fill(app.look(dark).panel))
 }
 
 /// One surface; what tells its groups apart is a line.

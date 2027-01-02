@@ -1199,12 +1199,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     let beside = talk.filter(|_| inline && !hidden);
     let details = beside.is_some();
     let alone = main.is_alone();
-    let to_come = talk.is_none() && inline && alone && main.card_to_come();
-    let taken = if details && alone || to_come {
-        panel::WIDTH
-    } else {
-        0.0
-    };
+    let taken = if details && alone { panel::WIDTH } else { 0.0 };
     let room = width - sidebar::width(main, width) - taken;
     let shared = std::cell::RefCell::new(&mut *cx);
     let in_pane = Cell::new(false);
@@ -1214,8 +1209,6 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         drawn.map(|drawn| pane_view::own(talk, drawn).key("details-column"))
     };
     let card = beside.filter(|_| alone).and_then(card);
-    let card =
-        card.or_else(|| to_come.then(|| panel::empty_column(app, dark).key("details-column")));
     let card = app.page_turns.details("details-column", card);
     let floating = talk.filter(|_| !inline).and_then(|talk| {
         let drawn = main.with_pane(talk, |main| {

@@ -4,13 +4,15 @@ use std::sync::Arc;
 
 use rune::{Color, ElementInfo, Runtime};
 use serde_json::{Value, json};
-use talia_native::app::App;
 use talia_native::app::pages::Page;
+use talia_native::app::{App, Main, Screen, Server};
 use talia_native_client::connection::State;
-use talia_native_client::{Action, Event, Store};
+use talia_native_client::shell::ShellView;
+use talia_native_client::{Action, Event, Store, View};
 
+use crate::double_press::wait;
 use crate::window::{actions, main_of};
-use crate::{FRAME, scene, scene_folder, scene_in, settle};
+use crate::{FRAME, goes_on, scene, scene_folder, scene_in, scene_timed, settle};
 
 fn find(runtime: &Runtime<App>, key: &str) -> Option<ElementInfo> {
     let mut all = runtime.elements().into_iter();
@@ -222,25 +224,71 @@ fn without_a_connection_the_model_is_named_as_well_as_it_is_known() {
     assert!(find(&runtime, "model").is_some());
 }
 
-/// Until the list is there nobody knows which thread is opened, but that it has the card beside it.
-#[test]
-fn the_message_field_stands_still_when_the_first_list_comes() {
-    let mut runtime = scene("limits-plain");
-    let field = at(&runtime, "composer").rect;
-    let view = main_of(&runtime).view.clone();
+/// A server that this computer has never seen: its list and its configuration are on their way.
+fn never_seen(runtime: &mut Runtime<App>) {
     runtime.update(|app, _| {
-        let main = app.main_mut().expect("the main screen");
-        main.view.shell = Arc::default();
+        let mut main = Main::new(Server::Scripted(Vec::new()));
+        main.view.connection = State::Connected { failures: 0 };
+        main.heard(Event::NoKeptConfig);
+        app.screen = Screen::Main(Box::new(main));
     });
+    settle(runtime);
+}
+
+fn show(runtime: &mut Runtime<App>, view: &View) {
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("the main screen");
+        main.show(view.clone(), tx);
+    });
+}
+
+/// Until the list is there nobody knows which thread is opened, and whether the card is beside it:
+/// the message field comes with the list and is at its place at once, also where there is no thread.
+#[test]
+fn the_message_field_comes_at_its_place_with_the_first_list() {
+    for empty in [false, true] {
+        let mut runtime = scene("limits-plain");
+        let mut view = main_of(&runtime).view.clone();
+        if empty {
+            view.thread = None;
+            view.shell = Arc::new(ShellView {
+                loaded: true,
+                ..ShellView::default()
+            });
+        }
+        never_seen(&mut runtime);
+        assert!(find(&runtime, "composer").is_none());
+        show(&mut runtime, &view);
+        runtime.frame(FRAME);
+        let first = at(&runtime, "composer").rect;
+        settle(&mut runtime);
+        assert_eq!(at(&runtime, "composer").rect, first, "no thread: {empty}");
+        assert_eq!(find(&runtime, "card-surface").is_none(), empty);
+    }
+}
+
+/// A server that is connected and says neither its list nor its configuration, as one that is much
+/// older: what is known is shown after six seconds, and not before.
+#[test]
+fn nothing_stays_empty_when_the_server_does_not_speak() {
+    let mut runtime = scene_timed("limits-plain", goes_on);
+    let view = main_of(&runtime).view.clone();
+    let poll = |runtime: &mut Runtime<App>, seconds: f64| {
+        wait(runtime, seconds);
+        runtime.update(|app, tx| {
+            talia_native::app::poll(app, 0.0, tx);
+        });
+        settle(runtime);
+    };
+    never_seen(&mut runtime);
+    poll(&mut runtime, 0.0);
+    poll(&mut runtime, 5.5);
+    assert!(find(&runtime, "composer").is_none());
+    poll(&mut runtime, 1.0);
+    assert!(find(&runtime, "composer").is_some());
+    show(&mut runtime, &view);
     settle(&mut runtime);
-    assert!(find(&runtime, "card-surface").is_none());
-    let before = at(&runtime, "composer").rect;
-    assert!((before[0] - field[0]).abs() < 0.5, "{before:?} {field:?}");
-    assert!((before[2] - field[2]).abs() < 0.5, "{before:?} {field:?}");
-    runtime.update(|app, _| app.main_mut().expect("the main screen").view = view);
-    settle(&mut runtime);
-    assert!(find(&runtime, "card-surface").is_some());
-    assert_eq!(at(&runtime, "composer").rect, field);
+    assert!(find(&runtime, "model").is_some());
 }
 
 /// An account that is to grant access first: its row is there from the start, and says nothing
