@@ -1,21 +1,25 @@
-wait 2500
+# The last thing that the app's own script says, and what its frame says.
+until secret born
+until app {"hello":"from
+until said from a frame
 run taliaSays("{\"data\":{\"hello\":\"\\u0436  \\\"quoted\\\"\"}}")
-wait 300
+until app {"heard"
 at 60 30
 press
-wait 300
+until said secret copy
 run taliaSays("{\"copied\":1,\"ok\":true}")
-wait 200
+until app {"copied":1}
 at 60 80
 press
 wait 200
 at 60 130
 press
-wait 200
+until app {"window":0}
 wheel 30
-wait 200
+until said secret chain
 key Escape
-wait 200
+until said secret escape
 at 60 180
 press
-wait 1500
+until left
+until secret born

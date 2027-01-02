@@ -28,4 +28,7 @@
     document.body.append(link);
     link.click();
   }, 300);
+  // Last: over this the steps see that all of the above has run.
+  const ran = document.body.appendChild(document.createElement('div'));
+  ran.style.cssText = 'position: absolute; left: 300px; top: 20px; width: 30px; height: 30px; cursor: help';
 </script>

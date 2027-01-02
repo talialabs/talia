@@ -108,7 +108,7 @@ def cases(part):
 def steps(part):
     scripts = [quote((SCRIPTS / name).read_text(), safe="") for name in ("page.js", "console.js")]
     print("> here 0 1", "> drives 0 " + " ".join(scripts), "size 1 640 480 1", "> open 1 BASE/windows 1",
-          "> kept 1 1", "wait 2500", sep="\n")
+          "> kept 1 1", "until at|1|1|BASE/windows|Windows|0|", "wait 500", sep="\n")
     new = FIRST
     for number, (script, comes) in enumerate(cases(part), 1000):
         if script[0] is None:

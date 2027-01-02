@@ -80,7 +80,8 @@ cat >"$work/steps" <<'END'
 size 1 300 200 1
 > open 1 BASE/cookie
 > seen 1 1
-wait 2000
+until |had
+wait 1000
 END
 run "$work/profile" "$work/steps"
 heard 'at\|1\|1\|BASE/cookie\|had kept=yes\|0\|0\|0'
@@ -106,7 +107,8 @@ cat >"$work/steps" <<'END'
 size 1 300 200 1
 > open 1 BASE/cookie
 > seen 1 1
-wait 2000
+until |had
+wait 1000
 END
 run "$work/import" "$work/steps"
 heard 'at\|1\|1\|BASE/cookie\|had brought=from there\|0\|0\|0'
