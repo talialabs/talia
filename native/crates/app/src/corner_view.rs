@@ -43,7 +43,7 @@ signs! {
 /// Which of them there are now: the details, the fill.
 fn shown(main: &Main) -> Option<(bool, bool)> {
     let pane = main.panel_pane()?;
-    main.with_pane(pane, |main| main.page().is_none())
+    main.with_pane(pane, |main| main.pane_page().is_none())
         .filter(|there| *there)?;
     let fills = !main.is_narrow() && (main.side_pane_shown() || main.is_filled());
     Some((main.card_pane().is_some(), fills))

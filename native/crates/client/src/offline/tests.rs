@@ -1184,7 +1184,11 @@ fn models_and_the_last_limits_are_kept_without_whose_they_are() {
     };
     assert_eq!(limits(&kept)[0], limits(&whole)[0]);
     // Of these there is more to show than what an account says of itself.
-    assert_eq!(limits(&kept)[1..], [None, None, None]);
+    assert_eq!(limits(&kept)[1..3], [None, None]);
+    // That there are none is known from the start, and not in whose words.
+    let none = limits(&kept)[3].clone().expect("its row");
+    assert_eq!(none.unavailable, Some(("probeFailed".to_owned(), None)));
+    assert!(none.windows.is_empty());
 
     // Each new reading is kept, and one that is quoted from now on goes.
     let news = json!({"type": "providerStatuses", "payload": {"providers": providers(50)}});

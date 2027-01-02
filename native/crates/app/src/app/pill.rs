@@ -203,7 +203,17 @@ impl Main {
             ..
         } = self.whole();
         let of_turn = self.has_pill() && working.or(*compacting).is_some();
-        of_turn || self.pill_comes() || self.pill_face(now).is_some()
+        of_turn || self.pill_comes() || self.pill_face(now).is_some() || self.was_told_of_turn()
+    }
+
+    /// The pill has said what the last turn changed, and went when that was old. Its room stays
+    /// until the next turn: it goes by the time alone, and what one reads would jump with it.
+    fn was_told_of_turn(&self) -> bool {
+        { self.ended_here() }.is_some_and(|(run, _)| {
+            self.pill.old.as_deref() == Some(run)
+                && self.has_pill()
+                && self.changed_by(run).is_some()
+        })
     }
 
     /// Leaves out of the conversation what the pill says: that it thinks, and the subagents of the
@@ -528,6 +538,11 @@ impl Main {
 
     fn just_changed(&self, now: Millis) -> Option<String> {
         let (run, _) = self.just_ended(now)?;
+        self.changed_by(run)
+    }
+
+    /// What the pill says that a turn changed, or that it had subagents.
+    fn changed_by(&self, run: &str) -> Option<String> {
         let thread = self.thread()?;
         if let Some(changed) = doing::changed(thread, run) {
             return Some(match changed.count {
