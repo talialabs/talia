@@ -80,17 +80,31 @@ fn model(one: &Value) -> Value {
     kept.into()
 }
 
+/// Why an account has no limits to show (`ServerProviderUsageLimits`).
+const REASONS: [&str; 2] = ["unsupported", "probeFailed"];
+
 /// What was read of an account's limits. None where that is not all that is shown of them: of one
 /// whose requests go through a hub, whose numbers are told by the addresses of its accounts, and of
-/// one with quotas of another source. Nor why there are none, which may have an address in it.
+/// one with quotas of another source. Where there are none only the kind of reason is kept, so that
+/// their row is there from the start: what the provider says of it may have an address in it.
 fn limits(provider: &Value, quoted: &[String]) -> Option<Value> {
     let read = &provider["usageLimits"];
-    let told = read["unavailable"].is_object() || read["needsUsageAccess"] == true;
+    let asks = read["needsUsageAccess"] == true;
+    let none = read["unavailable"].is_object();
     let elsewhere = provider["auth"]["endpoint"].is_string()
         || quoted.iter().any(|one| provider["instanceId"] == **one);
     let windows: Vec<Value> = each(&read["windows"], |one| only(one, &WINDOW).into());
-    (!told && !elsewhere && !windows.is_empty())
-        .then(|| json!({"checkedAt": read["checkedAt"], "windows": windows}))
+    if asks || elsewhere {
+        return None;
+    }
+    if none {
+        let reason = REASONS
+            .into_iter()
+            .find(|one| read["unavailable"]["reason"] == *one)?;
+        let why = json!({"reason": reason});
+        return Some(json!({"checkedAt": read["checkedAt"], "windows": [], "unavailable": why}));
+    }
+    (!windows.is_empty()).then(|| json!({"checkedAt": read["checkedAt"], "windows": windows}))
 }
 
 fn providers(all: &Value, quoted: &[String]) -> Value {

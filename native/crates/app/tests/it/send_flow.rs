@@ -12,6 +12,7 @@ use talia_native::app::{self, App, Main};
 use talia_native::composer;
 use talia_native::field::Menu;
 use talia_native::scenes::NOW;
+use talia_native_client::changes::{Totals, Turn};
 use talia_native_client::devices::component;
 use talia_native_client::events::Failure;
 use talia_native_client::preferences::{self, COMPOSER_CONTEXT};
@@ -2251,6 +2252,64 @@ fn goes_up_once(places: &[f32]) -> f32 {
         assert!((-0.1..most).contains(&by), "step {at}: {places:?}");
     }
     far
+}
+
+/// The pill says for a while what the turn changed, and goes by itself: nobody did anything, and
+/// what one reads stays where it is.
+#[test]
+fn what_is_read_stays_when_the_pill_grows_old() {
+    for size in [SIZE, (400.0, 860.0)] {
+        let (mut runtime, _) = runs_on(size, true);
+        let lines = 60;
+        server_says(&mut runtime, |thread, _| {
+            writes_lines(thread, true, RunStatus::Running, lines);
+        });
+        settle(&mut runtime);
+        server_says(&mut runtime, |thread, row| {
+            writes_lines(thread, false, RunStatus::Completed, lines);
+            let changed = Turn {
+                run: "run".into(),
+                ordinal: 9,
+                ready: true,
+                totals: Totals {
+                    count: 1,
+                    additions: 1,
+                    ..Totals::default()
+                },
+                completed: Some(NOW + 3_000),
+                files: vec!["src/lamp.rs".into()],
+                cut: false,
+            };
+            thread.turns = vec![changed].into();
+            listed(row, "ended and seen");
+        });
+        settle(&mut runtime);
+        let last = |runtime: &Runtime<App>| {
+            let words = line_of_it(lines - 1);
+            let all = runtime.elements();
+            let mut found = { all.iter() }.filter(|one| is_seen(one) && !one.exiting);
+            let found = found.find(|one| one.text.as_deref() == Some(&words));
+            found.expect("the last line").rect[1]
+        };
+        let pill = |runtime: &Runtime<App>| {
+            let all = runtime.elements();
+            let words = { all.iter() }.filter(|one| one.path.contains("/pill-line"));
+            words.filter_map(|one| one.text.clone()).collect::<String>()
+        };
+        assert!(pill(&runtime).contains("1 file changed"), "{size:?}");
+        let stood = last(&runtime);
+        later(14.0);
+        for frame in 0..30 {
+            time_goes_on(&mut runtime);
+            runtime.frame(FRAME);
+            let now = last(&runtime);
+            assert!(
+                (now - stood).abs() < STANDS,
+                "{size:?} {frame}: {stood} {now}"
+            );
+        }
+        assert_eq!(pill(&runtime), "", "{size:?}");
+    }
 }
 
 /// The steps make room for the line that says how long they took, and the answer, which one reads,
