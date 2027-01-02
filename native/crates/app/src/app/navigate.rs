@@ -63,6 +63,15 @@ pub struct State {
     sought: usize,
     /// Its pane shows something else, and the conversation will be drawn anew.
     behind: bool,
+    /// Of a side chat, in place of `away` and `seen`: what each pane shows of it, by its place.
+    sights: Vec<(String, Sight)>,
+}
+
+/// What one pane shows of a side chat, which can stand in two.
+#[derive(Default)]
+struct Sight {
+    away: bool,
+    seen: Range<usize>,
 }
 
 /// So many pages are loaded to find where the reader was, and no more: a rewind may have taken it.
@@ -90,6 +99,8 @@ pub enum Scroll {
 /// Find in the thread, while its bar is open.
 pub struct Find {
     pub query: TextEdit,
+    /// The keyboard is in the bar, or went from there to something that is not written in.
+    pub(crate) in_bar: bool,
     /// What is searched: the field's words.
     pub words: String,
     /// Where the search starts, and how many hits from there.
@@ -128,6 +139,7 @@ impl Find {
     fn new() -> Self {
         Self {
             query: TextEdit::new(""),
+            in_bar: false,
             words: String::new(),
             start: None,
             offset: 0,
@@ -303,6 +315,52 @@ impl Main {
             Some(side) => self.side_navigate(side),
             None => Some(&mut self.navigate),
         }
+    }
+
+    /// The rows in sight of this conversation in this pane, and whether its end is not.
+    fn sight(&self, side: Option<&str>) -> Option<(&Range<usize>, bool)> {
+        let way = self.way(side)?;
+        if side.is_none() {
+            return Some((&way.seen, way.away));
+        }
+        let here = way.sights.iter().find(|(place, _)| *place == self.place());
+        // Asked for from beside it.
+        let (_, sight) = here.or(way.sights.last())?;
+        Some((&sight.seen, sight.away))
+    }
+
+    /// The side chat `thread` shows something else in this pane.
+    pub(crate) fn side_sees(
+        &mut self,
+        thread: &str,
+        seen: Option<Range<usize>>,
+        away: Option<bool>,
+    ) {
+        let place = self.place().to_owned();
+        let Some(way) = self.side_navigate(thread) else {
+            return;
+        };
+        let at = way.sights.iter().position(|(one, _)| *one == place);
+        let at = at.unwrap_or_else(|| {
+            way.sights.push((place, Sight::default()));
+            way.sights.len() - 1
+        });
+        let sight = &mut way.sights[at].1;
+        sight.seen = seen.unwrap_or_else(|| sight.seen.clone());
+        sight.away = away.unwrap_or(sight.away);
+    }
+
+    /// The side chat `thread` has left the pane at `place` for another one. The row of its shown
+    /// hit, if that was in sight there.
+    pub(crate) fn side_sight_left(&mut self, thread: &str, place: &str) -> Option<String> {
+        let way = self.side_navigate(thread)?;
+        let at = way.sights.iter().position(|(one, _)| one == place)?;
+        let (_, sight) = way.sights.remove(at);
+        let row = way.find.as_ref().filter(|find| find.hit.is_some())?;
+        let row = row.row.clone()?;
+        let mut rows = self.rows_read(Some(thread));
+        let at = rows.position(|one| one.key() == row)?;
+        sight.seen.contains(&at).then_some(row)
     }
 
     /// Find in this conversation, while its bar is open.
@@ -633,8 +691,8 @@ impl Main {
 
     #[must_use]
     pub fn current_turn_of(&self, side: Option<&str>) -> Option<usize> {
-        let way = self.way(side)?;
-        navigate::current_index(&way.seen, &way.turns)
+        let (seen, _) = self.sight(side)?;
+        navigate::current_index(seen, &self.way(side)?.turns)
     }
 
     /// The message before or after the one being read; none at an end.
@@ -648,7 +706,7 @@ impl Main {
         let current = self.current_turn_of(side)?;
         if forward {
             let next = current + 1;
-            (way.away && next < way.turns.len()).then_some(next)
+            (self.sight(side)?.1 && next < way.turns.len()).then_some(next)
         } else {
             current.checked_sub(1)
         }
@@ -767,7 +825,7 @@ impl Main {
 
     /// The first message, plan or card in sight: where a new search starts.
     fn find_position(&self, side: Option<&str>) -> Option<Start> {
-        let from = self.way(side)?.seen.start;
+        let from = self.sight(side).map_or(0, |(seen, _)| seen.start);
         let entry = self.rows_read(side).skip(from).find_map(|row| match row {
             Row::Item(item) | Row::Answer(item) => entry_of(item),
             _ => None,

@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use rune::TextEdit;
+use rune::{TextEdit, Tx};
 use serde_json::{Value, json};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::doing;
@@ -31,6 +31,7 @@ use crate::app::right::Surface;
 use crate::app::to_do::BEFORE_IT;
 use crate::app::turns::QueueEdit;
 use crate::app::{Aside, Main, PaneId, WHOLE, navigate};
+use crate::forks_view::{SIDE_FIELD, SIDE_PANE};
 
 mod ask;
 mod command;
@@ -825,6 +826,52 @@ impl Main {
         }
     }
 
+    /// What this pane reads beside a thread, by the name that its conversation has on the screen
+    /// (`line_stays::Spot::thread`): a side chat, or a thread of another machine.
+    fn beside_read(&self) -> Option<String> {
+        match self.surface() {
+            Some(Surface::Linked {
+                machine, thread, ..
+            }) => Some(talia_native_client::linked::prefix(machine, thread)),
+            _ => self.side_shown().map(str::to_owned),
+        }
+    }
+
+    /// The places of the panes that read `thread` beside a thread.
+    pub(crate) fn places_beside(&self, thread: &str) -> Vec<String> {
+        let shown = self.of_all_panes(|main| {
+            let reads = main.beside_read().is_some_and(|one| one == thread);
+            reads.then(|| main.place().to_owned())
+        });
+        shown.into_iter().flatten().collect()
+    }
+
+    /// The keyboard has come to this pane by itself, as by Tab, and may be in a field of a side
+    /// chat that another pane shows too. That one had the field until now, and has let go of it:
+    /// without this, the field that the keyboard is in would be drawn as one that is left.
+    pub(crate) fn side_caret_came(&mut self, tx: &Tx) {
+        let Some(thread) = self.side_shown().map(str::to_owned) else {
+            return;
+        };
+        let pane = self.pane_key();
+        let Some(path) = tx.focused_path().filter(|_| tx.focus_within(&pane)) else {
+            return;
+        };
+        let has = |key: &str| path.split('/').any(|part| part == key);
+        if !has(&format!("{SIDE_PANE}{thread}")) {
+            return;
+        }
+        if has(crate::navigate_view::FIELD) {
+            if let Some(find) = self.find_mut(Some(&thread)) {
+                find.query.focused = true;
+            }
+        } else if has(&format!("{SIDE_FIELD}{thread}"))
+            && let Some(chat) = self.forks.side.chats.get_mut(&thread)
+        {
+            chat.field.focused = true;
+        }
+    }
+
     /// Whether some pane shows `thread` as a side chat.
     pub(crate) fn shows_side(&self, thread: &str) -> bool {
         self.of_all_panes(|main| main.side_shown() == Some(thread))
@@ -903,6 +950,9 @@ impl Main {
         if changed {
             self.each_pane(Self::settle_requests);
         }
+        let read = self.of_all_panes(Self::beside_read);
+        let read: Vec<String> = read.into_iter().flatten().collect();
+        self.lines.keep_shown(&read);
         // A linked thread in a tab is read as long as it is shown, as these are.
         self.refold_linked();
     }

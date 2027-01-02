@@ -41,7 +41,7 @@ pub fn pane(app: &App, main: &Main, dark: bool, machine: &str, thread: &str) -> 
         Some(_) => conversation(
             dark,
             read,
-            main.pane(),
+            (main.pane(), main.place()),
             look.versioned(broadcast_view::of_main(main, main.linked_revision())),
         ),
         None => waiting(look, read, machine, thread),
@@ -344,7 +344,7 @@ fn row_at(
     })
 }
 
-fn conversation(dark: bool, read: &Read, pane: PaneId, revision: u64) -> El {
+fn conversation(dark: bool, read: &Read, (pane, place): (PaneId, &str), revision: u64) -> El {
     let (machine, thread) = read.at();
     let at = (machine.to_owned(), thread.to_owned());
     let (of_key, of_row, of_height) = (at.clone(), at.clone(), at.clone());
@@ -436,6 +436,7 @@ fn conversation(dark: bool, read: &Read, pane: PaneId, revision: u64) -> El {
         pane,
         timeline: format!("linked-pane-{prefix}/linked-timeline"),
         thread: prefix,
+        place: Some(place.to_owned()),
     };
     let (laid, seen) = (spot.clone(), spot.clone());
     col()

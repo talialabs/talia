@@ -532,6 +532,7 @@ fn conversation(
         pane,
         timeline: timeline(main, thread),
         thread: thread.to_owned(),
+        place: Some(main.place().to_owned()),
     };
     let (laid, seen) = (spot.clone(), spot.clone());
     col()
@@ -772,6 +773,15 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> 
     } else {
         line
     };
+    let written = thread.to_owned();
+    let line = line.on_focus_within_change(move |app: &mut App, within: bool, _: &mut Tx| {
+        let find = app
+            .main_mut()
+            .and_then(|main| main.find_mut(Some(&written)));
+        if let Some(find) = find.filter(|_| within) {
+            find.in_bar = false;
+        }
+    });
     let corners = mentions::corners(main.suggestions_in(Some(thread)).is_some());
     line.mx(INSET)
         .mt(6.0)

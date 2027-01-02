@@ -638,6 +638,241 @@ fn find_goes_on_in_the_pane_with_the_keyboard() {
     }
 }
 
+/// The elements of this key, from the left: in the two panes with the same side chat.
+fn both_panes(runtime: &Runtime<App>, key: &str) -> Vec<String> {
+    let all = runtime.elements().into_iter();
+    let all = all.filter(|one| !one.exiting && one.key.as_deref() == Some(key));
+    let mut all: Vec<_> = all.map(|one| (one.rect[0], one.path.to_string())).collect();
+    all.sort_by(|a, b| a.0.total_cmp(&b.0));
+    all.into_iter().map(|one| one.1).collect()
+}
+
+/// A press of the pointer on this, by its key or its path. What follows it is for the caller to
+/// draw: `Runtime::click` lands every motion first.
+fn push(runtime: &mut Runtime<App>, what: &str) {
+    settle(runtime);
+    let found = runtime
+        .elements()
+        .into_iter()
+        .find(|one| !one.exiting && (one.key.as_deref() == Some(what) || *one.path == *what));
+    let Some(found) = found else {
+        panic!("no {what}");
+    };
+    let [x, y, wide, high] = found.rect;
+    let (x, y) = (x + wide / 2.0, y + high / 2.0);
+    runtime.pointer_move(x, y);
+    settle(runtime);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+}
+
+/// The one thing with the keyboard, by its path.
+fn held(runtime: &Runtime<App>) -> String {
+    let held = runtime.elements().into_iter().filter(|one| one.focused);
+    let held: Vec<String> = held.map(|one| one.path.to_string()).collect();
+    assert_eq!(held.len(), 1, "{held:?}");
+    held.into_iter().next().unwrap_or_default()
+}
+
+fn tab_key(back: bool) -> KeyEvent {
+    KeyEvent {
+        key: Key::Tab,
+        mods: Mods {
+            shift: back,
+            ..Mods::default()
+        },
+    }
+}
+
+/// Tab and Shift+Tab until the keyboard is in `field`, as far as from one pane to the other. What is
+/// typed then is in it.
+fn walk_to(runtime: &mut Runtime<App>, field: &str, back: bool) {
+    for _ in 0..200 {
+        stroke(runtime, tab_key(back));
+        if held(runtime).starts_with(field) {
+            return;
+        }
+    }
+    panic!("{field} is not reached, back: {back}");
+}
+
+/// The same side chat in two panes, and the keyboard goes between them by Tab: every key is for the
+/// pane that it is in, also where Tab stops at fields only, as on a Mac.
+#[test]
+fn tab_goes_from_one_pane_to_the_other_and_the_keys_follow() {
+    for (controls, back) in [(true, false), (true, true), (false, false), (false, true)] {
+        let mut runtime = beside_a_run(true);
+        runtime.set_full_keyboard_access(controls);
+        let fields = both_panes(&runtime, "side-field-thread-notes");
+        assert_eq!(fields.len(), 2);
+        push(&mut runtime, &fields[0]);
+        settle(&mut runtime);
+        let mut said = String::new();
+        for to in [1, 0, 1] {
+            let way = format!("controls: {controls}, back: {back}, to {to}");
+            walk_to(&mut runtime, &fields[to], back);
+            typed(&mut runtime, "a");
+            said.push('a');
+            assert!(held(&runtime).starts_with(&fields[to]), "{way}");
+            let chat = main_of(&runtime).side_chat(NOTES).expect("the chat");
+            assert_eq!(chat.field.text, said, "{way}");
+            assert_eq!(main_of(&runtime).side_has_keyboard(), Some(NOTES));
+
+            stroke(&mut runtime, command('f'));
+            let bars = both_panes(&runtime, "thread-find-field");
+            assert!(held(&runtime).starts_with(&bars[to]), "{way}");
+            stroke(&mut runtime, KeyEvent::from(Key::Escape));
+            assert!(both_panes(&runtime, "thread-find").is_empty());
+            assert!(held(&runtime).starts_with(&fields[to]), "{way}");
+        }
+    }
+}
+
+/// From the find bar of the one to that of the other, where Tab stops at fields only.
+#[test]
+fn tab_goes_from_bar_to_bar() {
+    let mut runtime = beside_a_run(true);
+    runtime.set_full_keyboard_access(false);
+    let fields = both_panes(&runtime, "side-field-thread-notes");
+    push(&mut runtime, &fields[0]);
+    settle(&mut runtime);
+    stroke(&mut runtime, command('f'));
+    let bars = both_panes(&runtime, "thread-find-field");
+    for (to, back) in [(1, false), (0, true)] {
+        walk_to(&mut runtime, &bars[to], back);
+        typed(&mut runtime, "a");
+        assert!(held(&runtime).starts_with(&bars[to]));
+    }
+    let find = main_of(&runtime).find_of(Some(NOTES));
+    assert!(find.expect("find is open").query.text.contains('a'));
+}
+
+/// The turn keys go on from what their own pane shows, whichever of the two moved last.
+#[test]
+fn the_turn_keys_go_by_the_pane_with_the_keyboard() {
+    let mut runtime = beside_a_run(true);
+    let fields = both_panes(&runtime, "side-field-thread-notes");
+    let turn = |runtime: &Runtime<App>| main_of(runtime).current_turn_of(Some(NOTES));
+    push(&mut runtime, &fields[0]);
+    settle(&mut runtime);
+    let last = turn(&runtime).expect("a turn is read");
+    for step in 1..=5 {
+        stroke(&mut runtime, alt("b"));
+        assert_eq!(turn(&runtime), Some(last - step));
+    }
+    // The other one still is at its end, and goes back from there.
+    push(&mut runtime, &fields[1]);
+    settle(&mut runtime);
+    assert_eq!(turn(&runtime), Some(last));
+    stroke(&mut runtime, alt("b"));
+    assert_eq!(turn(&runtime), Some(last - 1));
+    push(&mut runtime, &fields[0]);
+    settle(&mut runtime);
+    assert_eq!(turn(&runtime), Some(last - 5));
+    stroke(&mut runtime, alt("n"));
+    assert_eq!(turn(&runtime), Some(last - 4));
+}
+
+/// Where the middle of this is, from the top of the window.
+fn stands(runtime: &Runtime<App>, key: &str) -> Option<f32> {
+    let all = runtime.elements().into_iter();
+    let one = all
+        .filter(|one| !one.exiting && one.path.contains(PANE))
+        .find(|one| one.key.as_deref() == Some(key))?;
+    Some(one.rect[1] + one.rect[3] / 2.0)
+}
+
+/// The side chat goes to a tab and back. The bar, its words, the hit and the keyboard come along, and
+/// no picture shows its end meanwhile.
+#[test]
+fn a_find_goes_along_to_a_tab_and_back() {
+    for size in [(1_360.0, 800.0), (400.0, 800.0)] {
+        let mut runtime = with(scene_in("turns", size, || NOW));
+        focus(&mut runtime, SIDE);
+        stroke(&mut runtime, command('f'));
+        typed(&mut runtime, "lamp");
+        let hits = ["side-answer-1", "side-answer-9", "side-answer-19"];
+        found(&mut runtime, SIDE, &hits);
+        stroke(&mut runtime, KeyEvent::from(Key::Enter));
+        assert_eq!(label(&runtime, SIDE), "2/3");
+        for way in ["to-tab", "to-panel", "to-tab"] {
+            push(&mut runtime, way);
+            for frame in 0..4 {
+                runtime.frame(1.0 / 60.0);
+                let at = stands(&runtime, "side-answer-9");
+                assert!(at.is_some(), "{size:?} {way}, frame {frame}");
+                assert_eq!(stands(&runtime, "side-ask-19"), None, "{way}: the end");
+            }
+            settle(&mut runtime);
+            let hit = stands(&runtime, "thread-find-hit").expect("the hit is marked");
+            assert!(hit > 0.0 && hit < size.1, "{size:?} {way}: {hit}");
+            assert_eq!(label(&runtime, SIDE), "2/3");
+            let held = held(&runtime);
+            assert!(held.contains("/thread-find-field"), "{way}: {held}");
+        }
+        typed(&mut runtime, "s");
+        assert_eq!(words(&runtime)[0], some("lamps"));
+        stroke(&mut runtime, KeyEvent::from(Key::Escape));
+        assert!(held(&runtime).contains(&format!("/{FIELD}")));
+    }
+}
+
+/// Written in, while the find stays open, the field has the keyboard after the move.
+#[test]
+fn the_message_field_keeps_the_keyboard_beside_an_open_find() {
+    let mut runtime = both();
+    focus(&mut runtime, SIDE);
+    stroke(&mut runtime, command('f'));
+    typed(&mut runtime, "lamp");
+    focus(&mut runtime, SIDE);
+    typed(&mut runtime, "ab");
+    push(&mut runtime, "to-tab");
+    settle(&mut runtime);
+    assert!(held(&runtime).contains(&format!("/{FIELD}")));
+    typed(&mut runtime, "c");
+    let chat = main_of(&runtime).side_chat(ASIDE).expect("the side chat");
+    assert_eq!(chat.field.text, "abc");
+    assert_eq!(words(&runtime)[0], some("lamp"));
+}
+
+/// Without a find the same words stay at the top, and one who was at the end stays there.
+#[test]
+fn the_place_in_a_side_chat_goes_along_to_a_tab_and_back() {
+    let mut runtime = both();
+    focus(&mut runtime, SIDE);
+    push(&mut runtime, "to-tab");
+    settle(&mut runtime);
+    assert!(stands(&runtime, "side-answer-19").is_some(), "at its end");
+    push(&mut runtime, "to-panel");
+    settle(&mut runtime);
+    assert!(stands(&runtime, "side-answer-19").is_some(), "at its end");
+    for _ in 0..8 {
+        stroke(&mut runtime, alt("b"));
+    }
+    let turn = |runtime: &Runtime<App>| main_of(runtime).current_turn_of(SIDE);
+    let read = turn(&runtime).expect("a turn is read");
+    assert!(read < 15, "{read}");
+    for way in ["to-tab", "to-panel", "to-tab"] {
+        push(&mut runtime, way);
+        runtime.frame(1.0 / 60.0);
+        assert!(stands(&runtime, "side-ask-19").is_none(), "{way}: the end");
+        settle(&mut runtime);
+        assert_eq!(turn(&runtime), Some(read), "{way}");
+    }
+    // Closed and opened again it is at its end, as ever.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.close_surface(&format!("side:{ASIDE}"));
+    });
+    settle(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_side_chat(ASIDE);
+    });
+    settle(&mut runtime);
+    assert!(stands(&runtime, "side-answer-19").is_some());
+}
+
 #[test]
 fn the_bar_is_whole_in_a_narrow_window() {
     let mut runtime = with(scene_in("turns", (400.0, 800.0), || NOW));

@@ -1440,7 +1440,7 @@ task).
   group" (with groups to join, a list of them and "New group…"), and on the open thread's menu the user's own keys
   beside pin, settle and regenerate title. A session the server says may only read sees what changes something greyed,
   in this menu and a row's, with the reason as the entry's help (`ORCHESTRATION_OPERATE_DENIED_MESSAGE`). The server
-  is asked what the session may do when a menu first opens. A side chat's panel has no find, as in the web app.
+  is asked what the session may do when a menu first opens. A side chat's tab has no menu entry for its find, which its key opens.
 - "Share with guest…" (`client/src/guest_share.rs`, `app/src/app/guest_share.rs`, `guest_share_view.rs`; also in a
   row's menu and the palette) stands there while Labs has guest links on, no policy turns Connect off, and the session
   is known to have `access:write` and `orchestration:read`. The server says the link once: it is a `Secret` in the open
@@ -6048,6 +6048,13 @@ are picked in the page's header. Details are in
   `side`. With the keyboard in it, find, "Copy reference" and the turn keys are its own. Otherwise than in the web app,
   which has one find in a window, the thread and its side chat can each have one open. A side chat is followed as a whole, so
   a hit is never in turns that are still to be loaded. It has no overview and no button to its end.
+- A side chat that goes to a tab, to the side panel or below the chat is another list in another pane. The mark of
+  `line_stays.rs` that is mounted with it asks where it was read before (`navigate_view::comes_along`), so its first frame
+  is there: at the shown hit, if that was in sight, or at the same words. A linked thread too. Closed and opened again it is
+  at its end. The keyboard goes to its find if it was there (`tabs_view::focus_moved`), and else to its field, as for any tab.
+- Shown in two panes, a side chat has one find and one field, but each pane has its own rows in sight (`State::sights`), which
+  the turn keys go by. Only the pane with the keyboard hands out the field. Tab gives a field the keyboard before its pane has
+  it, so the field is told once the pane does (`Main::side_caret_came`). On a Mac that is the next stop after the other one.
 - Where the server says `threadFindProgressive`, find is a stream: the first hit is gone to at once, and
   "Counting…" stands where the numbers will. "Next" and "previous" pressed meanwhile are gone when the count
   is there; the web app greys them, and shows "1/…". A count that finds the thread grown ignores its first hit.

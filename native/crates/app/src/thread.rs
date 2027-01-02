@@ -327,6 +327,7 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
         pane,
         timeline: main.scroll_key(),
         thread: main.thread_id().unwrap_or_default().to_owned(),
+        place: None,
     };
     let (laid, read) = (spot.clone(), spot.clone());
     col()
