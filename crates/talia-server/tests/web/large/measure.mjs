@@ -266,7 +266,7 @@ await measure(
   () => shown(page, new RegExp(`step ${turns}\\b`)).waitFor(),
 );
 
-const answers = conversation(page).getByText("This is the second paragraph.");
+const answers = conversation(page).getByText("This is the second line.");
 await measure(
   "send a message in it, until the answer",
   async () => {

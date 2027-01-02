@@ -5,7 +5,13 @@
 //
 //   PARITY RUN       thinking, a comment, a command with output, a final answer
 //   PARITY ITEMS     an edit, a read and a tool of an extension
-//   PARITY HOLD      a comment, a command that goes on, then nothing until it is aborted
+//   PARITY HOLD      a comment, a command that goes on, then nothing until it is aborted.
+//                    The abort is answered at once, and the run ends once the server asks
+//                    for the state: its Stop is then ahead of the end
+//   PARITY HOLD OUT  the same, but the run ends at once, and the abort is answered when
+//                    the server has read the usage: the end is then ahead of its Stop.
+//                    The real Pi writes the end and the answer in this order, but with
+//                    nothing between them, and which one a server handles first is chance
 //   PARITY STEER     waits for a second prompt and answers with it
 //   PARITY ASK       asks whether a command may run, and says what the answer was
 //   PARITY QUESTION  asks the user to pick, and says what was picked
@@ -218,6 +224,11 @@ const toolEnd = (id, name, text, isError = false, details) =>
   });
 
 let settle;
+/** How a run that holds ends when it is aborted: "behind" its Stop or "ahead" of it. */
+let holding;
+/** What goes on once the server asks for the state, or for the usage. */
+let onState;
+let onStats;
 const waiting = new Map();
 const ask = (request) =>
   new Promise((resolve) => {
@@ -327,7 +338,9 @@ async function run(text) {
     say("Holding until interrupted.");
     const id = call("bash");
     await toolStart(id, "bash", { command: "sleep 600" });
+    holding = text.includes("PARITY HOLD OUT") ? "ahead" : "behind";
     await stopped;
+    holding = undefined;
     toolEnd(id, "bash", "Command aborted", true);
     begin();
     end("aborted");
@@ -540,6 +553,12 @@ async function compact(request) {
 function handle(request) {
   switch (request.type) {
     case "get_state":
+      if (onState !== undefined) {
+        onState();
+        onState = undefined;
+        // The run writes its end first.
+        return void setImmediate(handle, request);
+      }
       return reply(request, {
         model,
         thinkingLevel,
@@ -594,11 +613,19 @@ function handle(request) {
     case "get_messages":
       return reply(request, { messages: session.entries.map((entry) => entry.message) });
     case "get_session_stats":
-      return reply(request, { contextUsage: { contextWindow: model.contextWindow, tokens: 1_234 } });
+      reply(request, { contextUsage: { contextWindow: model.contextWindow, tokens: 1_234 } });
+      onStats?.();
+      onStats = undefined;
+      return;
     case "clear_queue":
       return reply(request, { steering: queued.splice(0), followUp: [] });
     case "abort":
-      settle?.();
+      if (holding === "ahead") {
+        onStats = () => reply(request);
+        return settle();
+      }
+      if (holding === "behind") onState = settle;
+      else settle?.();
       return reply(request);
     case "compact":
       return void compact(request);
