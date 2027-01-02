@@ -9,7 +9,6 @@ use std::sync::Arc;
 use std::sync::mpsc;
 
 use rune::{Pixels, ScrollSource, TextEdit, WakeKey, Waker};
-use talia_native_client::Refusal;
 use talia_native_client::approval_text;
 use talia_native_client::attached::{self, Source};
 use talia_native_client::file_tools;
@@ -53,6 +52,8 @@ pub enum Kind {
 
 /// What a person reads about a document of one kind.
 pub(crate) struct Words {
+    /// What such a file is.
+    pub name: &'static str,
     pub loading: &'static str,
     unread: &'static str,
     slow_to_load: &'static str,
@@ -78,6 +79,7 @@ impl Kind {
     pub(crate) const fn words(self) -> &'static Words {
         match self {
             Self::Pdf => &Words {
+                name: "PDF",
                 loading: "Loading PDF\u{2026}",
                 unread: "Unable to open PDF.",
                 slow_to_load: "This PDF took too long to load. Try again.",
@@ -94,6 +96,7 @@ impl Kind {
                 undrawn: "This PDF page could not render.",
             },
             Self::Slides => &Words {
+                name: "presentation",
                 loading: "Loading...",
                 unread: "This presentation could not be loaded.",
                 slow_to_load: "This presentation took too long to load.",
@@ -110,6 +113,7 @@ impl Kind {
                 undrawn: "This slide could not be drawn.",
             },
             Self::Document => &Words {
+                name: "document",
                 loading: "Loading...",
                 unread: "This document could not be loaded.",
                 slow_to_load: "This document took too long to load.",
@@ -275,6 +279,8 @@ pub enum Status {
     Failed {
         why: &'static str,
         again: bool,
+        /// Its file did not come, and why.
+        unread: Option<Unread>,
     },
     /// With `anyway` only until a person asks for it all the same.
     TooLarge {
@@ -753,14 +759,16 @@ impl Main {
         self.doc = Some(Doc::new(key.clone(), kind, number));
         let call = pdf::address(&thread, &file_tools::absolute(&key.0, &key.1));
         self.call(call, move |main, answer| {
-            let address = answer
-                .as_ref()
-                .ok()
-                .and_then(|value| attached::address(value).map(str::to_owned));
+            let address = match &answer {
+                Ok(value) => attached::address(value)
+                    .map(str::to_owned)
+                    .ok_or_else(Unread::nowhere),
+                Err(refusal) => Err(Unread::of(refusal)),
+            };
             main.in_pdf(number, |main| {
-                let Some(address) = address else {
-                    main.pdf_failed(number, Kind::Pdf.words().unread);
-                    return;
+                let address = match address {
+                    Ok(address) => address,
+                    Err(why) => return main.pdf_unread(number, Kind::Pdf, why),
                 };
                 main.get_file(
                     Source::Path(address),
@@ -768,7 +776,9 @@ impl Main {
                     move |main, file| {
                         main.in_pdf(number, |main| match file {
                             Ok(file) => main.pdf_bytes(number, &file.bytes),
-                            Err(refusal) => main.pdf_unreached(number, &refusal),
+                            Err(refusal) => {
+                                main.pdf_unread(number, Kind::Pdf, Unread::of(&refusal))
+                            }
                         });
                     },
                 );
@@ -799,10 +809,7 @@ impl Main {
                     }
                     Ok(_) | Err(Unread::TooLarge) => Status::TooLarge { anyway: !is_large },
                     Err(why) => {
-                        main.pdf_failed(number, kind.words().unread);
-                        if let Some(doc) = main.doc_of(number) {
-                            doc.is_unreached = why == Unread::Lost;
-                        }
+                        main.pdf_unread(number, kind, why);
                         return;
                     }
                 };
@@ -821,7 +828,7 @@ impl Main {
         }
     }
 
-    /// The server is back: an Office file that this pane did not get is asked for again.
+    /// The server is back: a PDF or an Office file that this pane did not get is asked for again.
     pub(in crate::app) fn office_reconnected(&mut self) {
         if self.doc.as_ref().is_some_and(|doc| doc.is_unreached) {
             self.pdf_retry();
@@ -871,6 +878,11 @@ impl Main {
         self.pdf.places.insert(key, place);
     }
 
+    /// Whether the shown document cannot be shown.
+    pub(crate) fn is_pdf_failed(&self) -> bool {
+        { self.doc.as_ref() }.is_some_and(|doc| matches!(doc.status, Status::Failed { .. }))
+    }
+
     /// Loads the shown document from the start, after it failed.
     pub(crate) fn pdf_retry(&mut self) {
         if let Some(doc) = self.doc.take() {
@@ -892,7 +904,11 @@ impl Main {
         }
         self.keep_pdf_place();
         if let Some(doc) = self.doc_of(number) {
-            doc.status = Status::Failed { why, again };
+            doc.status = Status::Failed {
+                why,
+                again,
+                unread: None,
+            };
             doc.worker = None;
             doc.office = None;
             doc.file = Arc::default();
@@ -904,11 +920,18 @@ impl Main {
         self.pdf_give_up(number, Kind::Pdf.words().too_large, false);
     }
 
-    fn pdf_unreached(&mut self, number: u64, refusal: &Refusal) {
-        if refusal.text.contains("length limit") {
+    /// The file of a document did not come.
+    fn pdf_unread(&mut self, number: u64, kind: Kind, why: Unread) {
+        if why == Unread::TooLarge {
             self.pdf_too_large(number);
-        } else {
-            self.pdf_failed(number, Kind::Pdf.words().unread);
+            return;
+        }
+        self.pdf_failed(number, kind.words().unread);
+        if let Some(doc) = self.doc_of(number) {
+            doc.is_unreached = matches!(why, Unread::Lost(_));
+            if let Status::Failed { unread, .. } = &mut doc.status {
+                *unread = Some(why);
+            }
         }
     }
 

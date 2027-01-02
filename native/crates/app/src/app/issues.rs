@@ -9,12 +9,14 @@ use talia_native_client::issues::{
 };
 use talia_native_client::reactions::{self, Reaction};
 use talia_native_client::time::{Millis, millis};
+use talia_native_client::unloaded::Unloaded;
 use talia_native_client::{Call, NOT_REACHED, Refusal, Store};
 
 use super::Main;
 use super::pages::Page;
 use super::right::Surface;
 use super::saved_views::{SavedViews, ViewsPage, Words};
+use crate::late::Lost;
 
 /// The wait after the last letter of a search (the web app's).
 const SEARCH_AFTER: Millis = 300;
@@ -147,6 +149,8 @@ pub struct Opened {
     /// Where they carry on, once a page of them was read.
     older_cursor: Option<Option<String>>,
     pub loading_older: bool,
+    /// Why those before did not come, also while they are asked for again.
+    older_lost: Option<Lost>,
     pub posting: bool,
     pub moving: bool,
     /// The threads it is linked to.
@@ -285,6 +289,10 @@ impl Opened {
         { self.older.iter() }
             .filter(move |old| !shown.iter().any(|new| new.id == old.id))
             .chain(shown)
+    }
+
+    pub(crate) fn older_lost(&self) -> Option<&Lost> {
+        self.older_lost.as_ref()
     }
 
     #[must_use]
@@ -1104,7 +1112,31 @@ impl Main {
         }
     }
 
+    /// The server is there again: comments of the issue that is shown that did not come are asked
+    /// for.
+    pub(super) fn issue_comments_reconnected(&mut self) {
+        let id = match self.surface() {
+            Some(Surface::Issue { id, .. }) => Some(id.clone()),
+            _ => self.issues.selected().map(str::to_owned),
+        };
+        let Some(id) = id else {
+            return;
+        };
+        let Some(opened) = self.issues.opened(&id) else {
+            return;
+        };
+        let older = opened.older_lost().is_some_and(|lost| self.asks_anew(lost));
+        let all = { opened.detail.as_ref() }.is_some_and(|detail| detail.comments_unavailable);
+        if older {
+            self.older_issue_comments(&id);
+        }
+        if all && !self.issues.opened(&id).is_some_and(|one| one.loading) {
+            self.read_issue(&id, true, true);
+        }
+    }
+
     pub fn older_issue_comments(&mut self, id: &str) {
+        let over = self.connection_number();
         let Some(opened) = self.issues.opened.get_mut(id) else {
             return;
         };
@@ -1115,6 +1147,10 @@ impl Main {
             return;
         }
         opened.loading_older = true;
+        if let Some(lost) = &mut opened.older_lost {
+            lost.asked = true;
+        }
+        let host = issues::provider_name(&opened.reference.tracker).to_owned();
         let call = issues::comments(&opened.reference, &cursor);
         let of = id.to_owned();
         self.call(call, move |main, answer| {
@@ -1122,16 +1158,27 @@ impl Main {
                 return;
             };
             opened.loading_older = false;
+            opened.older_lost = None;
             let page = answer
-                .ok()
-                .and_then(|answer| serde_json::from_value::<CommentsPage>(answer).ok());
+                .map_err(|refusal| Lost::of_host(&refusal, &host, over))
+                .and_then(|answer| {
+                    serde_json::from_value::<CommentsPage>(answer).map_err(|_| {
+                        let why = Unloaded::again("The server's answer could not be read.");
+                        Lost::new(why, false, over)
+                    })
+                });
             match page {
-                Some(mut page) => {
+                Ok(mut page) => {
                     page.comments.append(&mut opened.older);
                     opened.older = page.comments;
                     opened.older_cursor = Some(page.next_cursor);
                 }
-                None => opened.problem = Some("Older comments could not be read".to_owned()),
+                Err(lost) => {
+                    opened.older_lost = Some(lost.clone());
+                    if main.asks_anew(&lost) {
+                        main.older_issue_comments(&of);
+                    }
+                }
             }
         });
     }

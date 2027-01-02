@@ -16,6 +16,7 @@ use talia_native_client::file_tools::font::{self, Refused};
 use super::Key;
 use super::bytes::Unread;
 use crate::app::Main;
+use crate::late::Told;
 
 /// The size of the sample in points; it is drawn at twice that.
 pub(crate) const SAMPLE: (f32, f32) = (560.0, 200.0);
@@ -28,7 +29,6 @@ const LINES: [(&str, u32, u32); 3] = [
 /// The most pieces of outline that the sample may be made of. A real font needs a few thousand;
 /// a hostile one of a few KB can ask for thousands of millions, which the drawer would all keep.
 const MAX_PIECES: usize = 500_000;
-const UNREAD: &str = "The font could not be loaded.";
 
 type Sample = Arc<OnceLock<Result<Pixels, Refused>>>;
 
@@ -57,8 +57,9 @@ impl Held {
 /// What the view draws.
 pub(crate) enum Shown<'a> {
     Loading,
-    /// Why it is not shown, and whether it can be asked for again.
-    Not(String, bool),
+    Failed(Told),
+    /// Why it is not shown.
+    Not(String),
     Sample(&'a Pixels),
 }
 
@@ -81,7 +82,7 @@ impl State {
     /// See [`Unread::again`]; `opened` is the file that was opened again.
     pub(super) fn ask_again(&mut self, opened: Option<&Key>) {
         (self.held).retain(
-            |key, held| !matches!(held.got, Got::Unread(why) if why.again(opened == Some(key))),
+            |key, held| !matches!(&held.got, Got::Unread(why) if why.again(opened == Some(key))),
         );
     }
 
@@ -268,12 +269,14 @@ impl Main {
         let held = self.file_tools.fonts.held.get(key);
         match held.map(|held| &held.got) {
             None | Some(Got::Loading) => Shown::Loading,
-            Some(Got::Unread(Unread::TooLarge)) => Shown::Not(Refused::TooLarge.to_string(), false),
-            Some(Got::Unread(_)) => Shown::Not(UNREAD.to_owned(), true),
+            Some(Got::Unread(Unread::TooLarge)) => Shown::Not(Refused::TooLarge.to_string()),
+            Some(Got::Unread(why)) => {
+                { self.unread_told("font", why) }.map_or(Shown::Loading, Shown::Failed)
+            }
             Some(Got::Read(sample)) => match sample.get() {
                 None => Shown::Loading,
                 Some(Ok(pixels)) => Shown::Sample(pixels),
-                Some(Err(refused)) => Shown::Not(refused.to_string(), false),
+                Some(Err(refused)) => Shown::Not(refused.to_string()),
             },
         }
     }

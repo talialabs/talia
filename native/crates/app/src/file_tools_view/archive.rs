@@ -10,11 +10,11 @@ use talia_native_client::file_tools::archive::Row;
 use talia_native_client::{approval_text, attached};
 use talia_native_parts::button::{Button, Size, Variant};
 
+use super::again;
 use crate::app::file_tools::Key;
 use crate::app::file_tools::archive::{Member, Shown};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY};
-use crate::pressed_words;
 use crate::{broadcast_view, file_icons, icons};
 
 /// A row of a folder, and a line of a text.
@@ -31,17 +31,12 @@ pub(super) fn view(app: &App, main: &Main, key: &Key, dark: bool) -> El {
     let look = app.look(dark);
     match main.archive_shown(key) {
         Shown::Loading => said(look, "Loading...".to_owned()),
-        Shown::Failed(why) => {
-            let of = key.clone();
-            let again = pressed_words::act("Try again")
-                .build(look.paint())
-                .key("archive-again")
-                .on_press(move |app: &mut App| {
-                    if let Some(main) = app.main_mut() {
-                        main.archive_again(&of);
-                    }
-                });
-            said(look, why.to_owned()).child(row().pt(8.0).child(again))
+        Shown::Failed(told) => {
+            let (of, still) = (key.clone(), key.clone());
+            let press = move |main: &mut Main| main.archive_again(&of);
+            let offers = move |main: &Main| matches!(main.archive_shown(&still), Shown::Failed(_));
+            let again = again(look, &told, ("archive-again", "archive"), press, offers);
+            said(look, told.words).children(again)
         }
         Shown::Refused(refused) => said(look, refused.to_string()),
         Shown::Open {

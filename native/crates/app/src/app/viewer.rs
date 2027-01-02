@@ -202,7 +202,7 @@ pub(super) enum Missed {
 }
 
 /// What came is no picture, or one that nothing here can draw.
-const UNREADABLE: &str = "The file cannot be shown as an image.";
+pub(crate) const UNREADABLE: &str = "The file cannot be shown as an image.";
 
 /// The viewer, over the window.
 #[derive(Default)]

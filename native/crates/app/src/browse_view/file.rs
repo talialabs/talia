@@ -17,7 +17,7 @@ use super::button;
 use crate::app::browse::file::COPIED;
 use crate::app::{App, Main, Screen};
 use crate::broadcast_view;
-use crate::file_view::{SCROLL, line_key};
+use crate::file_view::{LINES, SCROLL, line_key};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
 use crate::pane_view;
@@ -319,8 +319,8 @@ pub(crate) fn listing(
     let gutter = f32::from(digits) * 8.0 * wider + 12.0;
     #[expect(clippy::cast_precision_loss, reason = "a line's length")]
     let long = painted.widest as f32 * CHARACTER * wider + gutter + 34.0;
-    let rows = col()
-        .key("lines")
+    let rows = crate::late::holds(main, col(), LINES)
+        .key(LINES)
         .role("list")
         .label("Lines of the file")
         .w_full()

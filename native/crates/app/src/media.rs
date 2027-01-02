@@ -259,7 +259,7 @@ fn waiting(
     let key = viewer::attached_key(&one.id);
     let at = sent_place(beside, &one.id);
     let place = stands(el()).fill(look.raised);
-    match missing(look, place, size, (main, &at), &key, &one.name) {
+    match missing(look, place, size, (main, &at), &key, What::Image(&one.name)) {
         (told, true) => told,
         (place, false) => place.label(one.name.as_str()),
     }
@@ -269,21 +269,20 @@ fn waiting(
 /// `place`, which is this large, with why the picture under `key` is not in it. The place as it was
 /// while that is only on its way, and then false. `at` is the key of its
 /// place.
-fn missing(
+pub(crate) fn missing(
     look: &Look,
     place: El,
     size: (f32, f32),
     (main, at): (&Main, &str),
     key: &str,
-    name: &str,
+    what: What,
 ) -> (El, bool) {
-    let what = What::Image(name);
     let Some(told) = late::told(what, &main.picture_stand(key)) else {
         return (place, false);
     };
     let again = told
         .retry
-        .map(|asked| late::retry_image(look.paint(), name, asked, (key, at)));
+        .map(|asked| late::retry_image(look.paint(), what, asked, (key, at)));
     // For the keyboard, which was on "Retry". It stays here while the next connection asks again.
     let holds = main.seen().is_tried(at);
     let shown = late::in_box(look, place, size, &told, again);
@@ -418,7 +417,7 @@ impl Bare {
         let sign = icon(&icons::WARNING, 14.0).color(ink).shrink_by(0.0);
         let again = told.retry.zip(kept).map(|(asked, kept)| {
             let key = viewer::kept(of.beside, of.source);
-            late::retry_image(kept.paint(), of.alt, asked, (&key, of.place))
+            late::retry_image(kept.paint(), What::Image(of.alt), asked, (&key, of.place))
         });
         let held = match laid {
             Laid::Line => row().items_center().gap(6.0).child(sign).child(said),
@@ -702,7 +701,7 @@ fn place_of(key: &str, spot: &str) -> String {
 }
 
 /// The same for a picture of a sent message, which only a side chat of a fork shows once more.
-fn sent_place(beside: Option<&str>, id: &str) -> String {
+pub(crate) fn sent_place(beside: Option<&str>, id: &str) -> String {
     match beside {
         Some(thread) => format!("picture:{thread}:{id}"),
         None => format!("picture:{id}"),
@@ -736,7 +735,7 @@ fn looked(look: &Look, key: &str, name: &str, of: (&Main, &str)) -> (El, bool) {
     let place = stands(el().size(wide, high))
         .clip_rounded(8.0)
         .fill(look.raised);
-    match missing(look, place, (wide, high), of, key, name) {
+    match missing(look, place, (wide, high), of, key, What::Image(name)) {
         (told, true) => (edged(told), true),
         (place, false) => {
             let said = text("Loading image…").font(TINY).color(look.muted).wrap();

@@ -10,6 +10,7 @@ use rune::{
 use talia_native_client::file_tools::table::column_label;
 use talia_native_office::sheets::{Cells, Layout};
 
+use super::again;
 use crate::app::file_tools::Key;
 use crate::app::file_tools::sheets::{Drawn, HEAD, Shown, cells_in, numbers, parts, tiles_in};
 use crate::app::{App, Main, PaneId};
@@ -34,9 +35,12 @@ pub(crate) fn view(app: &App, main: &Main, key: &Key, dark: bool) -> El {
     let look = app.look(dark);
     match main.sheets_shown(key) {
         Shown::Loading => said(look, "Loading..."),
-        Shown::Failed(why) => {
-            let again = button(look, "sheets-again", "Try again", key, Main::sheets_again);
-            said(look, why).child(again)
+        Shown::Failed(told) => {
+            let (of, still) = (key.clone(), key.clone());
+            let press = move |main: &mut Main| main.sheets_again(&of);
+            let offers = move |main: &Main| matches!(main.sheets_shown(&still), Shown::Failed(_));
+            let again = again(look, &told, ("sheets-again", "workbook"), press, offers);
+            said(look, &told.words).children(again)
         }
         Shown::TooLarge { anyway } => {
             let load = anyway.then(|| {

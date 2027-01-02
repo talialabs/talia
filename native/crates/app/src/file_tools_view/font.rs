@@ -1,32 +1,27 @@
 //! A font in the File tab: a sample drawn with it.
 
-use rune::{El, ScrollSpec, SurfaceFit, col, el, row, text};
+use rune::{El, ScrollSpec, SurfaceFit, col, el, text};
 
+use super::again;
+use crate::app::Main;
 use crate::app::file_tools::Key;
 use crate::app::file_tools::font::{SAMPLE, Shown};
-use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY};
-use crate::pressed_words;
 
 pub(super) fn view(look: &Look, main: &Main, key: &Key) -> El {
     match main.font_shown(key) {
         Shown::Loading => said(look, "Loading...".to_owned()),
-        Shown::Not(why, again) => {
+        Shown::Failed(told) => {
+            let (of, still) = (key.clone(), key.clone());
+            let press = move |main: &mut Main| main.font_again(&of);
+            let offers = move |main: &Main| matches!(main.font_shown(&still), Shown::Failed(_));
+            let again = again(look, &told, ("font-again", "font"), press, offers);
+            said(look, told.words).children(again)
+        }
+        Shown::Not(why) => {
             let title = text("No preview for this file")
                 .font(SMALL)
                 .color(look.text);
-            let again = again.then(|| {
-                let key = key.clone();
-                let button = pressed_words::act("Try again")
-                    .build(look.paint())
-                    .key("font-again")
-                    .on_press(move |app: &mut App| {
-                        if let Some(main) = app.main_mut() {
-                            main.font_again(&key);
-                        }
-                    });
-                row().pt(8.0).child(button)
-            });
             col()
                 .key("font")
                 .grow(1.0)
@@ -40,7 +35,6 @@ pub(super) fn view(look: &Look, main: &Main, key: &Key) -> El {
                         .color(look.muted)
                         .wrap(),
                 )
-                .children(again)
         }
         Shown::Sample(pixels) => {
             let (width, height) = SAMPLE;

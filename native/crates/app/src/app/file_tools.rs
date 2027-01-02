@@ -23,6 +23,7 @@ use talia_native_client::attached::{self, Decoded, File, Source};
 use talia_native_client::file_tools::diff::Difference;
 use talia_native_client::file_tools::{self, Form, Viewer, Views, markdown};
 use talia_native_client::time::Millis;
+use talia_native_client::unloaded::Unloaded;
 use talia_native_client::{NOT_REACHED, Refusal, Store};
 
 use super::Main;
@@ -31,6 +32,8 @@ use super::moving;
 use super::notices::Notice;
 use super::pdf::Kind;
 use super::right::Surface;
+use super::viewer::UNREADABLE;
+use bytes::Unread;
 
 pub use edit::{Disk, Editing, Room};
 pub use page::{At, Preview};
@@ -118,7 +121,7 @@ enum Embedded {
 pub enum Picture {
     Loading,
     Ready(Shown),
-    Failed,
+    Failed(Unread),
 }
 
 pub struct Shown {
@@ -347,17 +350,29 @@ impl Main {
                         Err(refusal) => main.without_file_picture(&key, &refusal),
                     });
                 }
-                None => main.keep_file_picture(key, None),
+                None => {
+                    let pictures = &mut main.file_tools.pictures;
+                    pictures.insert(key, Picture::Failed(Unread::nowhere()));
+                }
             },
             Err(refusal) => main.without_file_picture(&key, &refusal),
         });
+    }
+
+    /// "Retry" in the place of a picture that did not come.
+    pub(crate) fn file_picture_again(&mut self, path: &str) {
+        let Some(key) = self.key_of(path) else {
+            return;
+        };
+        self.file_tools.pictures.remove(&key);
+        self.load_file_picture(key);
     }
 
     /// Only the server's "no" is for good; after anything else it is asked again.
     fn without_file_picture(&mut self, key: &Key, refusal: &Refusal) {
         let pictures = &mut self.file_tools.pictures;
         if refusal.tag != NOT_REACHED {
-            pictures.insert(key.clone(), Picture::Failed);
+            pictures.insert(key.clone(), Picture::Failed(Unread::of(refusal)));
         } else if matches!(pictures.get(key), Some(Picture::Loading)) {
             pictures.remove(key);
         }
@@ -371,7 +386,8 @@ impl Main {
             _ => None,
         };
         let (zoom, area) = before.unwrap_or((None, (0.0, 0.0)));
-        let picture = decoded.map_or(Picture::Failed, |decoded| {
+        let unreadable = Unread::Failed(Unloaded::for_good(UNREADABLE));
+        let picture = decoded.map_or(Picture::Failed(unreadable), |decoded| {
             Picture::Ready(Shown {
                 zoom,
                 area,

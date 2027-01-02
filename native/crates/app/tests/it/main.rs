@@ -132,6 +132,7 @@ mod keychain;
 mod keys;
 mod late;
 mod late_others;
+mod late_places;
 mod layout_page;
 mod likely_next;
 mod limits_clock;

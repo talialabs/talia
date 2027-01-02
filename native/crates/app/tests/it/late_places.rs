@@ -1,0 +1,330 @@
+//! What does not come outside of the words of a thread says why, and is tried again in one way: by
+//! its "Retry" with pointer and keys, and once by itself when the connection is back.
+
+use rune::{ElementInfo, Key, KeyEvent, Runtime};
+use serde_json::{Value, json};
+use talia_native::app::App;
+use talia_native::late_others_scenes::refuse;
+use talia_native::{issues_scenes, scenes};
+use talia_native_client::{Action, NOT_REACHED, Refusal, pull_code, pull_talk};
+
+use crate::late_others::{breaks, comes_back, files, labelled, with_words};
+use crate::window::actions;
+use crate::{scene_in, settle};
+
+const WHY: &str = "The disk of the server does not answer.";
+const LIMITED: &str = "API rate limit exceeded";
+
+struct Place {
+    scene: &'static str,
+    /// What is missing, as the sentences have it.
+    what: &'static str,
+    /// The same as its button has it.
+    of: &'static str,
+    why: &'static str,
+    asked: fn(&Runtime<App>) -> usize,
+    /// It goes on saying why while it is asked for again.
+    stays: bool,
+}
+
+fn calls(runtime: &Runtime<App>, method: &str, of: impl Fn(&Value) -> bool) -> usize {
+    let asked = actions(runtime).iter().filter(|action| {
+        matches!(action, Action::Call { call, .. } if call.method == method && of(&call.payload))
+    });
+    asked.count()
+}
+
+const PLACES: [Place; 8] = [
+    Place {
+        scene: "late-annotation",
+        what: "the screenshot",
+        of: "the screenshot",
+        why: WHY,
+        asked: |runtime| files(runtime, "shot-1"),
+        stays: true,
+    },
+    Place {
+        scene: "late-rest",
+        what: "the rest of this file",
+        of: "the rest of this file",
+        why: WHY,
+        asked: |runtime| files(runtime, "foghorn.log"),
+        stays: true,
+    },
+    Place {
+        scene: "late-database",
+        what: "this database",
+        of: "this database",
+        why: WHY,
+        asked: |runtime| files(runtime, "tides.db"),
+        stays: false,
+    },
+    Place {
+        scene: "late-pull-comments",
+        what: "more comments",
+        of: "more comments",
+        why: LIMITED,
+        asked: |runtime| calls(runtime, pull_talk::MORE, |_| true),
+        stays: true,
+    },
+    Place {
+        scene: "late-pull-diff",
+        what: "this diff",
+        of: "the diff of pnpm-lock.yaml",
+        why: LIMITED,
+        asked: |runtime| {
+            calls(runtime, pull_code::DIFF, |of| {
+                of["path"] == "pnpm-lock.yaml"
+            })
+        },
+        stays: true,
+    },
+    Place {
+        scene: "late-pull-diff",
+        what: "the rest of this diff",
+        of: "the rest of this diff",
+        why: LIMITED,
+        asked: |runtime| calls(runtime, pull_code::DIFF, |of| of["cursor"] == "2"),
+        stays: true,
+    },
+    Place {
+        scene: "late-issue-older",
+        what: "older comments",
+        of: "older comments",
+        why: LIMITED,
+        asked: |runtime| calls(runtime, "issues.comments", |_| true),
+        stays: true,
+    },
+    Place {
+        scene: "late-issue-comments",
+        what: "the comments",
+        of: "the comments",
+        why: "GitHub did not give them",
+        asked: |runtime| calls(runtime, "issues.detail", |_| true),
+        stays: true,
+    },
+];
+
+impl Place {
+    fn open(&self) -> Runtime<App> {
+        let mut runtime = scene_in(self.scene, (1360.0, 2000.0), || scenes::NOW);
+        settle(&mut runtime);
+        runtime
+    }
+
+    fn name(&self) -> String {
+        format!("{}: {}", self.scene, self.what)
+    }
+
+    /// What it says, as far as it does.
+    fn said(&self, runtime: &Runtime<App>) -> Option<String> {
+        let words = format!("Couldn't load {}: ", self.what);
+        with_words(runtime, &words)?.text
+    }
+
+    fn retry(&self, runtime: &Runtime<App>) -> Option<ElementInfo> {
+        labelled(runtime, &format!("Retry loading {}", self.of))
+    }
+
+    fn retrying(&self, runtime: &Runtime<App>) -> Option<ElementInfo> {
+        labelled(runtime, &format!("Loading {} again", self.of))
+    }
+}
+
+#[test]
+fn each_place_says_why_and_is_asked_for_once_by_a_press() {
+    for place in PLACES {
+        crate::still::forget();
+        let name = place.name();
+        let mut runtime = place.open();
+        let said = place
+            .said(&runtime)
+            .unwrap_or_else(|| panic!("{name} says nothing"));
+        assert!(said.contains(place.why), "{name}: {said}");
+        let before = (place.asked)(&runtime);
+        let button = place.retry(&runtime).expect(&name);
+        runtime.click(&button.path);
+        settle(&mut runtime);
+        assert_eq!((place.asked)(&runtime), before + 1, "{name}");
+        assert_eq!(place.said(&runtime).is_some(), place.stays, "{name}");
+        if let Some(button) = place.retrying(&runtime) {
+            runtime.click(&button.path);
+            settle(&mut runtime);
+        }
+        assert_eq!(place.retrying(&runtime).is_some(), place.stays, "{name}");
+        assert_eq!((place.asked)(&runtime), before + 1, "{name}: twice");
+    }
+}
+
+#[test]
+fn each_place_is_tried_again_with_the_keys() {
+    for place in PLACES {
+        crate::still::forget();
+        let name = place.name();
+        let mut runtime = place.open();
+        let before = (place.asked)(&runtime);
+        runtime.focus_by_role("button", &format!("Retry loading {}", place.of));
+        runtime.key(KeyEvent::from(Key::Enter));
+        settle(&mut runtime);
+        assert_eq!((place.asked)(&runtime), before + 1, "{name}");
+        // The keyboard is on what was pressed, or on what has its place.
+        let held = runtime.elements().into_iter().any(|one| one.focused);
+        assert!(held, "{name}: the keyboard is nowhere");
+    }
+}
+
+#[test]
+fn each_place_waits_for_the_connection_and_is_asked_for_once_when_it_is_back() {
+    for place in PLACES {
+        crate::still::forget();
+        let name = place.name();
+        let mut runtime = place.open();
+        let before = (place.asked)(&runtime);
+        breaks(&mut runtime);
+        let said = place.said(&runtime).expect(&name);
+        assert!(said.contains(place.why), "{name}: {said}");
+        let waits = "It is tried again when the connection is back.";
+        assert!(said.ends_with(waits), "{name}: {said}");
+        assert!(place.retry(&runtime).is_none(), "{name}");
+        comes_back(&mut runtime);
+        assert_eq!((place.asked)(&runtime), before + 1, "{name}");
+        // The next one asks for nothing that is under way.
+        breaks(&mut runtime);
+        comes_back(&mut runtime);
+        let asked = (place.asked)(&runtime);
+        assert!(asked <= before + 2, "{name}: {asked} after {before}");
+    }
+}
+
+/// The answers to all that was asked for over a line that was cut.
+fn cut(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        refuse(main, NOT_REACHED, "The connection broke.");
+    });
+    settle(runtime);
+}
+
+#[test]
+fn what_was_lost_with_the_connection_is_no_failure() {
+    for (scene, words) in [
+        ("late-annotation-away", "The screenshot loads"),
+        ("late-database-away", "This database loads"),
+    ] {
+        crate::still::forget();
+        let mut runtime = scene_in(scene, (1360.0, 2000.0), || scenes::NOW);
+        settle(&mut runtime);
+        cut(&mut runtime);
+        let words = format!("Not connected. {words} when the connection is back.");
+        assert!(with_words(&runtime, &words).is_some(), "{scene}");
+        assert!(with_words(&runtime, "Couldn't load").is_none(), "{scene}");
+        comes_back(&mut runtime);
+        assert!(with_words(&runtime, &words).is_none(), "{scene}");
+    }
+}
+
+#[test]
+fn a_screenshot_that_is_gone_has_no_retry_and_its_place_keeps_its_size() {
+    let place = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        let found = all.find(|one| {
+            let key = one.key.as_deref().unwrap_or_default();
+            key.starts_with("annotation-picture:")
+        });
+        found.expect("the place of the screenshot").rect
+    };
+    let screenshot = &PLACES[0];
+    let mut runtime = screenshot.open();
+    let first = place(&runtime);
+    assert!(first[3] > 200.0, "{first:?}");
+    let button = screenshot.retry(&runtime).expect("Retry");
+    runtime.click(&button.path);
+    settle(&mut runtime);
+    assert_eq!(place(&runtime), first);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let why = "Attachment was not found.";
+        refuse(main, "AssetAttachmentNotFoundError", why);
+    });
+    settle(&mut runtime);
+    let said = screenshot.said(&runtime).expect("why");
+    assert!(said.contains("not found"), "{said}");
+    assert!(screenshot.retry(&runtime).is_none());
+    assert_eq!(place(&runtime), first);
+}
+
+#[test]
+fn an_answer_that_comes_takes_the_reason_away() {
+    let more = &PLACES[3];
+    let mut runtime = more.open();
+    let button = more.retry(&runtime).expect("Retry");
+    runtime.click(&button.path);
+    settle(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let answer = json!({"comments": [{"id": "t1-2", "author": {"login": "cal"},
+            "body": "It does, on a full disk.", "createdAt": "2026-12-21T13:00:00.000Z"}],
+            "nextCursor": null});
+        issues_scenes::answer(main, pull_talk::MORE, Ok(answer));
+    });
+    settle(&mut runtime);
+    assert!(more.said(&runtime).is_none());
+    assert!(with_words(&runtime, "on a full disk").is_some());
+}
+
+#[test]
+fn images_of_a_pull_request_say_why_and_one_press_gets_those_of_a_text() {
+    let mut runtime = scene_in("late-pull-images", (1360.0, 2000.0), || scenes::NOW);
+    settle(&mut runtime);
+    // The two of the comment in one line, and the changed file in its own place.
+    assert!(with_words(&runtime, "Couldn't load 2 images: ").is_some());
+    assert!(with_words(&runtime, "Couldn't load the image “lamp.png”: ").is_some());
+    let before = actions(&runtime).len();
+    let button = labelled(&runtime, "Retry loading 2 images").expect("Retry");
+    runtime.click(&button.path);
+    settle(&mut runtime);
+    let asked = actions(&runtime).len() - before;
+    assert_eq!(asked, 2, "{:?}", &actions(&runtime)[before..]);
+    assert!(labelled(&runtime, "Loading 2 images again").is_some());
+}
+
+#[test]
+fn a_forge_that_says_no_for_good_has_no_retry() {
+    let older = &PLACES[6];
+    let mut runtime = older.open();
+    let button = older.retry(&runtime).expect("Retry");
+    runtime.click(&button.path);
+    settle(&mut runtime);
+    let refusal = Refusal {
+        tag: "IssueTrackerError".to_owned(),
+        text: json!({"_tag": "IssueTrackerError", "reason": "not-found",
+            "detail": "The issue is not there any more."})
+        .to_string(),
+    };
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        issues_scenes::answer(main, "issues.comments", Err(refusal));
+    });
+    settle(&mut runtime);
+    assert!(older.said(&runtime).is_some());
+    assert!(older.retry(&runtime).is_none());
+    assert!(older.retrying(&runtime).is_none());
+}
+
+#[test]
+fn all_of_it_is_in_a_window_400_wide() {
+    for place in PLACES {
+        crate::still::forget();
+        let runtime = scene_in(place.scene, (400.0, 2000.0), || scenes::NOW);
+        let Some(button) = place.retry(&runtime) else {
+            // The list stands where the page beside it does in a wide window.
+            continue;
+        };
+        let [x, _, wide, _] = button.rect;
+        assert!(
+            x >= 0.0 && x + wide <= 400.0,
+            "{}: {button:?}",
+            place.name()
+        );
+    }
+}

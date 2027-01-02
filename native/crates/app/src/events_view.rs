@@ -892,10 +892,10 @@ fn held(shown: &Shown, item: &str, context: &Value) -> Vec<El> {
     held.map(|(index, mut held)| {
         if let Some(card) = &held.annotation {
             let attachment = card.attachment.as_ref();
-            let picture = match attachment.and_then(|id| shown.pictures.get(id)) {
-                Some(Loaded::Ready(picture)) => Some(picture.pixels()),
-                _ => None,
-            };
+            let loaded = attachment.and_then(|id| shown.pictures.get(id));
+            let of = (shown.links, shown.beside);
+            let id = attachment.map(String::as_str);
+            let picture = annotation_card::sent_picture(look, of, id, loaded);
             let open = shown.aside.events.told;
             let drawn = col()
                 .key(format!("held:{index}"))

@@ -5,6 +5,7 @@
 use std::borrow::Cow;
 
 use rune::{El, Tx, col, icon, row, text};
+use talia_native_client::Refusal;
 use talia_native_client::output::{Detail, Fetch};
 use talia_native_client::readable_error;
 use talia_native_client::unloaded::Unloaded;
@@ -26,6 +27,20 @@ pub(crate) enum What<'a> {
     EarlierTurns,
     /// By the words that stand for it, or its file's name; may be empty.
     Image(&'a str),
+    /// So many of a text, which the line stands under.
+    Images(usize),
+    /// The picture of a page on the card of an annotation.
+    Screenshot,
+    /// Of a file that is shown from its beginning.
+    RestOfFile,
+    /// A file that is shown whole or not at all, by what it is: "database".
+    File(&'static str),
+    /// The files that follow in a pull request.
+    RestOfDiff,
+    Comments,
+    OlderComments,
+    /// Of one conversation of a pull request.
+    MoreComments,
 }
 
 impl What<'_> {
@@ -40,6 +55,15 @@ impl What<'_> {
                 "" => "this image".into(),
                 alt => format!("the image “{alt}”").into(),
             },
+            Self::Images(1) => "an image".into(),
+            Self::Images(count) => format!("{count} images").into(),
+            Self::Screenshot => "the screenshot".into(),
+            Self::RestOfFile => "the rest of this file".into(),
+            Self::File(kind) => format!("this {kind}").into(),
+            Self::RestOfDiff => "the rest of this diff".into(),
+            Self::Comments => "the comments".into(),
+            Self::OlderComments => "older comments".into(),
+            Self::MoreComments => "more comments".into(),
         }
     }
 
@@ -62,6 +86,15 @@ impl What<'_> {
                 "" => "The image loads".into(),
                 alt => format!("The image “{alt}” loads").into(),
             },
+            Self::Images(1) => "An image loads".into(),
+            Self::Images(count) => format!("{count} images load").into(),
+            Self::Screenshot => "The screenshot loads".into(),
+            Self::RestOfFile => "The rest of this file loads".into(),
+            Self::File(kind) => format!("This {kind} loads").into(),
+            Self::RestOfDiff => "The rest of this diff loads".into(),
+            Self::Comments => "The comments load".into(),
+            Self::OlderComments => "Older comments load".into(),
+            Self::MoreComments => "More comments load".into(),
         }
     }
 }
@@ -77,14 +110,89 @@ pub(crate) struct Stand {
     pub away: bool,
 }
 
+/// What was asked for in vain, also while it is asked for again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Lost {
+    pub why: Unloaded,
+    /// The number of the connection it was asked over.
+    on: u64,
+    /// The server was not reached.
+    unreached: bool,
+    pub asked: bool,
+}
+
+impl Lost {
+    /// `asked_over`: [`Main::connection_number`] as it was asked for.
+    pub fn new(why: Unloaded, unreached: bool, asked_over: u64) -> Self {
+        Self {
+            unreached: unreached && why.again,
+            why,
+            on: asked_over,
+            asked: false,
+        }
+    }
+
+    /// Of a refusal of what comes from the forge or the tracker `host`.
+    pub fn of_host(refusal: &Refusal, host: &str, asked_over: u64) -> Self {
+        let why = Unloaded::of_host(refusal, host);
+        Self::new(why, refusal.is_unreached(), asked_over)
+    }
+}
+
+impl Main {
+    /// Whether it is to be asked for once more by itself: there is another connection than the one
+    /// it was asked over. That can also be so as the refusal comes, since the client gives up what
+    /// was asked before only after it told of the new connection.
+    pub(crate) fn asks_anew(&self, lost: &Lost) -> bool {
+        !lost.asked && lost.why.again && self.reached_since(Some(lost.on))
+    }
+
+    /// How it stands with what has such a loss. What was lost with the connection waits for the
+    /// next one, and did not fail.
+    pub(crate) fn stand_of(&self, lost: Option<&Lost>) -> Stand {
+        let waits = |lost: &&Lost| lost.unreached && !self.is_connected();
+        Stand {
+            why: { lost.filter(|lost| !waits(lost)) }.map(|lost| lost.why.clone()),
+            asked: lost.is_some_and(|lost| lost.asked),
+            away: self.is_away(),
+        }
+    }
+
+    /// Whether the place of such a loss has "Retry" now.
+    pub(crate) fn offers_again(&self, lost: Option<&Lost>) -> bool {
+        let stand = self.stand_of(lost);
+        !stand.away && stand.why.is_some_and(|why| why.again)
+    }
+}
+
 /// What is said of it.
 #[derive(Clone, PartialEq, Eq, Hash)]
-pub(crate) struct Told {
+pub struct Told {
     pub words: String,
     /// It went wrong, and does not only wait for the connection.
     pub failed: bool,
     /// "Retry" is offered: whether it was pressed.
     pub retry: Option<bool>,
+}
+
+impl Told {
+    /// Words that are no failure and have no button.
+    pub fn plain(words: &str) -> Self {
+        Self {
+            words: words.to_owned(),
+            failed: false,
+            retry: None,
+        }
+    }
+
+    /// Words of a failure that another try may get past.
+    pub fn broken(words: &str) -> Self {
+        Self {
+            words: words.to_owned(),
+            failed: true,
+            retry: Some(false),
+        }
+    }
 }
 
 /// `None` while it is only on its way.
@@ -184,6 +292,55 @@ pub(crate) fn said_with(
     )
 }
 
+/// The line of what is no step: why it is not here, with its button. `key` is that of the line,
+/// whatever it says.
+pub(crate) fn line(look: &Look, key: impl Into<String>, told: &Told, retry: Option<El>) -> El {
+    row()
+        .key(key.into())
+        .role("status")
+        .min_h(LINE)
+        .gap(8.0)
+        .items_center()
+        .child(words(look, told))
+        .children(retry)
+}
+
+/// As high as its button, so that the line stays as it is when that goes.
+pub(crate) const LINE: f32 = 24.0;
+
+/// A "Retry" that leaves the keyboard to what has the key `place` when it goes. `offers`: whether it
+/// is there still.
+pub(crate) fn to_place(retry: El, place: &str, offers: impl Fn(&Main) -> bool + 'static) -> El {
+    let place = place.to_owned();
+    retry.on_focus_change(move |app: &mut App, has: bool, tx: &mut Tx| {
+        let Some(main) = app.main_mut() else {
+            return;
+        };
+        if has {
+            main.late_tried = Some(place.clone());
+        } else if !offers(main) {
+            // The button went, and Rune may have given the keyboard to the next one.
+            pane_view::focus_when_shown(main, tx, &place, true);
+        }
+    })
+}
+
+/// `place`, which can hold the keyboard once the "Retry" of [`to_place`] in it had it.
+pub(crate) fn holds(main: &Main, place: El, key: &str) -> El {
+    match main.late_tried.as_deref() == Some(key) {
+        true => place.focusable(true),
+        false => place,
+    }
+}
+
+/// The same for the place of a picture, whose "Retry" is that of [`retry_image`].
+pub(crate) fn holds_picture(main: &Main, place: El, key: &str) -> El {
+    match main.seen().is_tried(key) {
+        true => place.focusable(true),
+        false => place,
+    }
+}
+
 /// What is said, on as many lines as it takes.
 pub(crate) fn words(look: &Look, told: &Told) -> El {
     text(told.words.as_str())
@@ -222,13 +379,13 @@ pub(crate) fn retry(
         })
 }
 
-/// The same for the picture under `key`, where `place` is the key of its place. Once the button goes
+/// The same for the picture under `key`, which is `what`, where `place` is the key of its place. Once the button goes
 /// the keyboard is on the picture as soon as that is there, or on what says why it is not.
-pub(crate) fn retry_image(paint: Paint, alt: &str, asked: bool, (key, place): (&str, &str)) -> El {
+pub(crate) fn retry_image(paint: Paint, what: What, asked: bool, (key, place): (&str, &str)) -> El {
     let (key, tried) = (key.to_owned(), key.to_owned());
     let (place, there) = (place.to_owned(), place.to_owned());
     let press = move |main: &mut Main| main.try_picture(&tried, &there);
-    retry(paint, What::Image(alt), asked, press).on_focus_change(
+    retry(paint, what, asked, press).on_focus_change(
         move |app: &mut App, has: bool, tx: &mut Tx| {
             let Some(main) = app.main_mut() else {
                 return;

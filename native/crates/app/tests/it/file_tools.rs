@@ -83,7 +83,14 @@ fn a_drawing_is_shown_at_its_own_size_and_a_broken_file_says_so() {
         main.keep_file_picture_of("art/broken.png", b"not a picture");
     });
     settle(&mut runtime);
-    assert!(says(&runtime, "Unable to load image."));
+    assert!(says(
+        &runtime,
+        "Couldn't load this image: The file cannot be shown as an image."
+    ));
+    assert!(
+        runtime.find("picture-again").is_none(),
+        "it would be the same"
+    );
 }
 
 #[test]
@@ -785,7 +792,10 @@ fn a_line_too_long_to_list_leaves_the_beginning_and_is_still_copied() {
 fn a_rest_that_does_not_arrive_is_said_to_be_missing() {
     let runtime = scene("file-large-broken");
     assert!((runtime.elements().iter()).any(|one| {
-        one.text.as_deref() == Some("The file is large. The rest of it could not be loaded.")
+        {
+            let said = one.text.as_deref().unwrap_or_default();
+            said.starts_with("Couldn't load the rest of this file")
+        }
     }));
     assert!(main_of(&runtime).whole_file("logs/foghorn.log").is_none());
 }
@@ -1327,7 +1337,9 @@ fn lost_and_asked_for_again(name: &'static str, said: &str) -> Runtime<App> {
                 });
         });
         settle(runtime);
-        assert!(reads(runtime, said), "{name}");
+        let mut shown = runtime.elements().into_iter();
+        let says = shown.any(|one| one.text.is_some_and(|text| text.starts_with(said)));
+        assert!(says, "{name}");
     };
     open(&mut runtime);
     loses(&mut runtime);
@@ -1355,12 +1367,11 @@ fn lost_and_asked_for_again(name: &'static str, said: &str) -> Runtime<App> {
 
 #[test]
 fn a_file_of_a_message_that_did_not_reach_the_server_is_asked_for_again() {
-    let mut runtime = lost_and_asked_for_again("log.db", "This database could not be loaded.");
+    let mut runtime = lost_and_asked_for_again("log.db", "Couldn't load this database");
     signs(&mut runtime);
     assert_eq!(largest_of_last_fetch(&runtime), LARGE_BYTES);
-    lost_and_asked_for_again("log.tgz", "This archive could not be loaded.");
-    let said = "The font could not be loaded. Save it to open in another app.";
-    lost_and_asked_for_again("log.woff2", said);
+    lost_and_asked_for_again("log.tgz", "Couldn't load this archive");
+    lost_and_asked_for_again("log.woff2", "Couldn't load this font");
 }
 
 #[test]

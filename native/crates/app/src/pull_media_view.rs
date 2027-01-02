@@ -5,19 +5,20 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use rune::{El, Image, IntersectionEntry, IntersectionSpec, Tx, col, el, row, text};
+use rune::{El, Image, IntersectionEntry, IntersectionSpec, Tx, col, el, row};
 use rune_kit::Markdown;
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pictures::held::{self, Held, Place};
 use talia_native_client::pull_shelf::{MOST_PER_PAGE, Miss};
+use talia_native_client::unloaded::Unloaded;
 use talia_native_client::{pull_html, pull_media};
-use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::pull_code::{Code, File};
 use crate::app::pull_media::Key;
 use crate::app::{App, Main};
 use crate::git_actions::pull::{built, pulled_markdown};
-use crate::look::{Look, TINY};
+use crate::late::{self, Stand, Told, What};
+use crate::look::Look;
 use crate::media::{self, lined};
 use crate::pane_view;
 
@@ -92,51 +93,92 @@ fn wanting(main: &Main, element: &str, shown: El, keys: Vec<Key>, unknown: Vec<S
         })
 }
 
+/// The key of what holds a text and its pictures.
+fn text_place(key: &str) -> String {
+    format!("{key}-pictures")
+}
+
+/// The button that gets `keys` again, which leaves the keyboard to `place` when it goes.
+fn again(look: &Look, what: What, asked: bool, keys: Vec<Key>, place: &str) -> El {
+    let still = keys.clone();
+    let button = late::retry(look.paint(), what, asked, move |main| {
+        for key in &keys {
+            main.retry_pull_picture(key);
+        }
+    });
+    late::to_place(button, place, move |main| {
+        still.iter().any(|key| {
+            main.offers_pull_picture(key) || main.pull_media.missing(key) == Some(Miss::NoRoom)
+        })
+    })
+}
+
 /// Why some of a text's pictures are not there, and for those that can be tried again the button.
-/// `over` of them are past what one page gets.
-fn missed(look: &Look, main: &Main, keys: &[Key], over: usize) -> Vec<El> {
+/// `over` of them are past what one page gets, and `place` is the key of what holds the text.
+fn missed(look: &Look, main: &Main, keys: &[Key], over: usize, place: &str) -> Vec<El> {
     let missing = |miss: Miss| -> Vec<Key> {
         let of = keys
             .iter()
             .filter(|key| main.pull_media.missing(key) == Some(miss));
         of.cloned().collect()
     };
-    let said = |words: String| text(words).font(TINY).color(look.muted).role("status");
-    let pictures = |count: usize| if count == 1 { "picture" } else { "pictures" };
+    let pictures = |count: usize| if count == 1 { "image" } else { "images" };
     let mut lines = Vec::new();
-    let again = |keys: Vec<Key>, words: String, id: &'static str| {
-        let button = Button::new("Try again")
-            .variant(Variant::Ghost)
-            .size(Size::Micro)
-            .build(look.paint())
-            .on_press(move |app: &mut App| {
-                act(app, |main| {
-                    keys.iter().for_each(|key| main.retry_pull_picture(key));
-                });
-            });
-        let line = row().key(id).gap(8.0).items_center();
-        line.child(said(words)).child(button)
-    };
-    let failed = missing(Miss::Failed);
-    if !failed.is_empty() {
-        let count = failed.len();
-        let words = format!("{count} {} could not be loaded", pictures(count));
-        lines.push(again(failed, words, "failed-pictures"));
+    // What waits for the connection, what can be tried again, and what is gone for good.
+    let mut groups: [(Vec<Key>, Stand); 3] = Default::default();
+    for key in { keys.iter() }.filter(|key| main.pull_media.lost(key).is_some()) {
+        let stand = main.pull_picture_stand(key);
+        let group = match &stand.why {
+            None if !stand.away => continue,
+            None => 0,
+            Some(why) if why.again => 1,
+            Some(_) => 2,
+        };
+        let (keys, all) = &mut groups[group];
+        match (&mut all.why, stand.why) {
+            (Some(all), Some(why)) if !all.why.contains(&why.why) => {
+                all.why = format!("{} {}", all.why, why.why);
+            }
+            (Some(_), _) => {}
+            (all, why) => *all = why,
+        }
+        // It is pressed again as long as one of them can be.
+        all.asked = stand.asked && (keys.is_empty() || all.asked);
+        all.away |= stand.away;
+        keys.push(key.clone());
+    }
+    let names = ["waiting-pictures", "failed-pictures", "gone-pictures"];
+    for ((keys, stand), name) in groups.into_iter().zip(names) {
+        if keys.is_empty() {
+            continue;
+        }
+        let what = What::Images(keys.len());
+        let Some(told) = late::told(what, &stand) else {
+            continue;
+        };
+        let retry = { told.retry }.map(|asked| again(look, what, asked, keys, place));
+        lines.push(late::line(look, name, &told, retry));
     }
     let large = missing(Miss::NoRoom);
     if !large.is_empty() {
         let count = large.len();
-        let words = format!(
+        let told = Told::plain(&format!(
             "{count} {} too large to load beside the others",
             pictures(count)
-        );
-        lines.push(again(large, words, "large-pictures"));
+        ));
+        let retry = again(look, What::Images(count), false, large, place);
+        lines.push(late::line(look, "large-pictures", &told, Some(retry)));
     }
     let many = missing(Miss::TooMany).len() + over;
     if many > 0 {
         let is = if many == 1 { "is" } else { "are" };
         let words = format!("{many} more {} {is} not loaded", pictures(many));
-        lines.push(said(words).key("more-pictures"));
+        lines.push(late::line(
+            look,
+            "more-pictures",
+            &Told::plain(&words),
+            None,
+        ));
     }
     lines
 }
@@ -202,7 +244,8 @@ pub(crate) fn pulled_tuned(
     let written = pull_media::shown(words, |address| ready.contains_key(address));
     let written = pull_media::placed(&written);
     let keys: Vec<Key> = sources.iter().map(|source| of(source)).collect();
-    let lines = missed(look, main, &keys, over);
+    let place = text_place(&key);
+    let lines = missed(look, main, &keys, over, &place);
     // The toolkit draws a picture that is alone in its paragraph. Any other stands in its line.
     let room = main.pull_media.room(&named(main, &key)).unwrap_or(ROOM);
     let lined = lined::of(&written, |one| {
@@ -239,11 +282,12 @@ pub(crate) fn pulled_tuned(
         });
     }
     let unknown = pull_media::unknown(words);
-    let mut shown = built(look, markdown);
-    if !lines.is_empty() {
-        shown = col().key(format!("{key}-pictures")).gap(4.0).child(shown);
-        shown = lines.into_iter().fold(shown, El::child);
-    }
+    // Always there, so that what the words hold keeps its place when a line comes or goes.
+    let shown = late::holds(main, col().role("group"), &place)
+        .key(place)
+        .gap(4.0)
+        .child(built(look, markdown))
+        .children(lines);
     // Its width is the room its pictures have, never what they take.
     wanting(main, &key, shown.w_full(), keys, unknown)
 }
@@ -302,12 +346,9 @@ pub(crate) fn file(look: &Look, main: &Main, tab: &Code, file: &File) -> Option<
         repository: detail.repository.clone(),
         source: address,
     };
-    let said = |words: &str, role: &'static str| {
-        text(words.to_owned())
-            .font(TINY)
-            .color(look.muted)
-            .role(role)
-    };
+    let element = format!("pull-picture:{}", file.path);
+    // One key whatever stands there, for the keyboard.
+    let place = format!("{element}:place");
     let shown = if let Some((image, _)) = main.pull_media.ready(&key) {
         let [width, height] = image.size().unwrap_or([1, 1]);
         #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
@@ -315,7 +356,7 @@ pub(crate) fn file(look: &Look, main: &Main, tab: &Code, file: &File) -> Option<
         let open = key.clone();
         let path = file.path.clone();
         media::stands(el())
-            .key("image")
+            .key(place)
             .role("button")
             .focusable(true)
             .label(format!("Preview {}", file.path))
@@ -327,33 +368,39 @@ pub(crate) fn file(look: &Look, main: &Main, tab: &Code, file: &File) -> Option<
                 act(app, |main| main.open_pull_picture(&open, &path));
             })
     } else {
-        match main.pull_media.missing(&key) {
-            Some(Miss::Failed) => {
-                let again = key.clone();
-                said("This image could not be loaded. Try again", "button")
-                    .key("failed")
-                    .focusable(true)
-                    .on_press(move |app: &mut App| {
-                        act(app, |main| main.retry_pull_picture(&again));
-                    })
+        let name = file.path.rsplit('/').next().unwrap_or(&file.path);
+        let what = What::Image(name);
+        let stand = main.pull_picture_stand(&key);
+        let told = late::told(what, &stand);
+        let (told, retry) = match (told, main.pull_media.missing(&key)) {
+            (Some(told), _) => {
+                let retry =
+                    { told.retry }.map(|asked| again(look, what, asked, vec![key.clone()], &place));
+                (told, retry)
             }
-            Some(Miss::NoRoom) => {
-                let again = key.clone();
-                said("This image is too large to load now. Try again", "button")
-                    .key("large")
-                    .focusable(true)
-                    .on_press(move |app: &mut App| {
-                        act(app, |main| main.retry_pull_picture(&again));
-                    })
+            (None, Some(Miss::NoRoom)) => {
+                let told = Told::plain("This image is too large to load now.");
+                let retry = again(look, what, false, vec![key.clone()], &place);
+                (told, Some(retry))
             }
-            Some(Miss::TooMany) => {
-                said("This image is not loaded: the page has too many.", "status").key("many")
+            (None, Some(Miss::TooMany)) => {
+                let words = "This image is not loaded: the page has too many.";
+                (Told::plain(words), None)
             }
-            Some(Miss::Other) => said("This image could not be loaded.", "alert").key("other"),
-            None => media::stands(said("Loading image\u{2026}", "status")).key("loading"),
-        }
+            (None, Some(Miss::Other)) => {
+                let why = Stand {
+                    why: Some(Unloaded::for_good("It is not an image.")),
+                    ..Stand::default()
+                };
+                let told = late::told(what, &why);
+                (told.unwrap_or_else(|| Told::plain("")), None)
+            }
+            (None, _) => (Told::plain("Loading image\u{2026}"), None),
+        };
+        let line = late::line(look, "pull-picture-late", &told, retry);
+        let room = media::stands(row()).min_h(late::LINE).items_center();
+        late::holds(main, room, &place).key(place).child(line)
     };
-    let element = format!("pull-picture:{}", file.path);
     let shown = col()
         .key(element.clone())
         .w_full()

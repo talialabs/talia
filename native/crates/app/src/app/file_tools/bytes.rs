@@ -6,26 +6,44 @@ use std::sync::Arc;
 use serde_json::json;
 use talia_native_client::attached::{self, Source};
 use talia_native_client::file_tools::{Viewer, viewer};
-use talia_native_client::{Call, NOT_REACHED};
+use talia_native_client::unloaded::Unloaded;
+use talia_native_client::{Call, Refusal};
 
 use super::Key;
 use crate::app::Main;
+use crate::late::{self, Stand, Told, What};
 
 /// Why there are no bytes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::app) enum Unread {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unread {
     /// Longer than was asked for.
     TooLarge,
     /// The server was not reached: asked again once it is.
-    Lost,
-    Failed,
+    Lost(Unloaded),
+    Failed(Unloaded),
 }
 
 impl Unread {
     /// Whether it is asked for again: when the server is back, or, with `opened`, when a person
     /// opens the file again.
-    pub(super) fn again(self, opened: bool) -> bool {
-        self == Self::Lost || opened && self == Self::Failed
+    pub(super) fn again(&self, opened: bool) -> bool {
+        matches!(self, Self::Lost(_)) || opened && matches!(self, Self::Failed(_))
+    }
+
+    pub(in crate::app) fn of(refusal: &Refusal) -> Self {
+        // An answer longer than the app reads is told as one that did not arrive.
+        if refusal.text.contains("length limit") {
+            Self::TooLarge
+        } else if refusal.is_unreached() {
+            Self::Lost(Unloaded::of(refusal))
+        } else {
+            Self::Failed(Unloaded::of(refusal))
+        }
+    }
+
+    /// The server's answer has no address to get the file from.
+    pub(in crate::app) fn nowhere() -> Self {
+        Self::Failed(Unloaded::again("The server's answer could not be read."))
     }
 }
 
@@ -35,6 +53,22 @@ pub(crate) fn attachment_key(id: &str) -> Key {
 }
 
 impl Main {
+    /// What is said in the place of a file that did not come, which is a `kind`: "database". `None`
+    /// while it only waits for the connection, or where it is too large, which has words of its own.
+    pub(crate) fn unread_told(&self, kind: &'static str, why: &Unread) -> Option<Told> {
+        let why = match why {
+            Unread::TooLarge => return None,
+            Unread::Lost(_) if !self.is_connected() => None,
+            Unread::Lost(why) | Unread::Failed(why) => Some(why.clone()),
+        };
+        let stand = Stand {
+            why,
+            asked: false,
+            away: self.is_away(),
+        };
+        late::told(What::File(kind), &stand)
+    }
+
     /// Gets the file of `key`, of no more than `largest` bytes where that is said.
     pub(in crate::app) fn get_bytes(
         &mut self,
@@ -52,13 +86,10 @@ impl Main {
         self.call(call, move |main, answer| {
             let path = match &answer {
                 Ok(value) => attached::address(value).map(str::to_owned),
-                Err(refusal) if refusal.tag == NOT_REACHED => {
-                    return then(main, Err(Unread::Lost));
-                }
-                Err(_) => None,
+                Err(refusal) => return then(main, Err(Unread::of(refusal))),
             };
             let Some(path) = path else {
-                return then(main, Err(Unread::Failed));
+                return then(main, Err(Unread::nowhere()));
             };
             let source = match largest {
                 Some(largest) => Source::Sized { path, largest },
@@ -68,16 +99,8 @@ impl Main {
                 source,
                 |_| None,
                 move |main, file| {
-                    let bytes = file.map(|file| file.bytes).map_err(|refusal| {
-                        // An answer longer than the app reads is told as one that did not arrive.
-                        if refusal.text.contains("length limit") {
-                            Unread::TooLarge
-                        } else if refusal.tag == NOT_REACHED {
-                            Unread::Lost
-                        } else {
-                            Unread::Failed
-                        }
-                    });
+                    let bytes = file.map(|file| file.bytes);
+                    let bytes = bytes.map_err(|refusal| Unread::of(&refusal));
                     then(main, bytes);
                 },
             );

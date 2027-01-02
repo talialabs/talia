@@ -8,11 +8,13 @@ use rune::WakeKey;
 use serde_json::json;
 use talia_native_client::attached::{self, Source};
 use talia_native_client::time::Millis;
-use talia_native_client::{Call, NOT_REACHED, Refusal};
+use talia_native_client::unloaded::Unloaded;
+use talia_native_client::{Call, Refusal};
 
 use super::Key;
 use crate::app::Main;
 use crate::app::conversation::Opened;
+use crate::late::{Lost, Stand};
 
 /// Whole files that are kept at once, beside those a pane shows.
 const KEPT: usize = 4;
@@ -60,10 +62,20 @@ struct Fetched {
     fresh: bool,
     /// The newest request did not arrive. What came before it stays.
     lost: bool,
+    /// Why it was asked for in vain, also while it is asked for again.
+    why: Option<Lost>,
     /// How often in a row it did not arrive.
     broken: usize,
     /// Not to be asked for before this is over.
     wait: Option<Wait>,
+}
+
+impl Fetched {
+    fn ask_anew(&mut self) {
+        self.stale = true;
+        self.broken = 0;
+        self.wait = None;
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -95,12 +107,32 @@ impl Main {
         self.file_tools.whole.files.get(&key)?.shown.as_ref()
     }
 
-    /// Whether the newest try for the whole did not arrive, and none is under way.
-    pub(crate) fn whole_is_lost(&self, path: &str) -> bool {
-        let held = self
-            .key_of(path)
-            .and_then(|key| self.file_tools.whole.files.get(&key));
-        held.is_some_and(|held| held.lost)
+    fn whole_lost(&self, path: &str) -> Option<&Lost> {
+        let held = self.file_tools.whole.files.get(&self.key_of(path)?)?;
+        held.why.as_ref()
+    }
+
+    /// How it stands with the rest of a file that is not here.
+    pub(crate) fn whole_stand(&self, path: &str) -> Stand {
+        self.stand_of(self.whole_lost(path))
+    }
+
+    /// Whether its place has "Retry" now.
+    pub(crate) fn offers_whole(&self, path: &str) -> bool {
+        self.offers_again(self.whole_lost(path))
+    }
+
+    /// "Retry": it is asked for at once, and has all its tries again.
+    pub(crate) fn retry_whole(&mut self, path: &str) {
+        let Some(key) = self.key_of(path) else {
+            return;
+        };
+        let held = self.file_tools.whole.files.get_mut(&key);
+        let Some(held) = held.filter(|held| held.why.as_ref().is_some_and(|why| !why.asked)) else {
+            return;
+        };
+        held.ask_anew();
+        self.every_pane(Self::follow_whole);
     }
 
     /// Whether what [`Self::whole_of`] gives is the file as it was last read.
@@ -156,6 +188,7 @@ impl Main {
             let kept = &mut self.file_tools.whole.files;
             kept.retain(|key, _| shown.contains(key));
         }
+        let over = self.connection_number();
         let whole = &mut self.file_tools.whole;
         whole.asked += 1;
         let number = whole.asked;
@@ -164,13 +197,17 @@ impl Main {
         held.stale = false;
         held.fresh = false;
         held.lost = false;
+        if let Some(why) = &mut held.why {
+            why.asked = true;
+        }
         let resource = json!({"_tag": "draft-workspace-file", "cwd": key.0, "path": key.1,
             "disposition": "attachment"});
         let call = Call::read("assets.createUrl", json!({ "resource": resource }));
         self.call(call, move |main, answer| match answer {
             Ok(value) => {
                 let Some(address) = attached::address(&value).map(str::to_owned) else {
-                    main.keep_whole(&key, number, Whole::Failed(Why::Refused));
+                    let why = Unloaded::again("The server's answer could not be read.");
+                    main.refuse_whole(&key, number, Lost::new(why, false, over));
                     return;
                 };
                 main.get_file(
@@ -185,11 +222,11 @@ impl Main {
                             let text = text.into();
                             main.keep_whole(&key, number, Whole::Got { text, lines });
                         }
-                        Err(refusal) => main.without_whole(&key, number, &refusal),
+                        Err(refusal) => main.without_whole(&key, number, over, &refusal),
                     },
                 );
             }
-            Err(refusal) => main.without_whole(&key, number, &refusal),
+            Err(refusal) => main.without_whole(&key, number, over, &refusal),
         });
     }
 
@@ -207,20 +244,31 @@ impl Main {
         if let Some(held) = held.filter(|held| held.number == number) {
             held.broken = 0;
             held.shown = Some(whole);
+            held.why = None;
             held.fresh = true;
             // What is looked for is looked for in all of it.
             self.file_read_again(key);
         }
     }
 
+    /// The server does not give it.
+    fn refuse_whole(&mut self, key: &Key, number: u64, why: Lost) {
+        self.keep_whole(key, number, Whole::Failed(Why::Refused));
+        let held = self.file_tools.whole.files.get_mut(key);
+        if let Some(held) = held.filter(|held| held.number == number) {
+            held.why = Some(why);
+        }
+    }
+
     /// What did not arrive is asked for again after a pause, and not for ever: a file of this
     /// size is not to be started again and again.
-    fn without_whole(&mut self, key: &Key, number: u64, refusal: &Refusal) {
+    fn without_whole(&mut self, key: &Key, number: u64, over: u64, refusal: &Refusal) {
+        let why = Lost::new(Unloaded::of(refusal), refusal.is_unreached(), over);
         // An answer longer than the app reads is told as one that did not arrive.
         if refusal.text.contains("length limit") {
             self.keep_whole(key, number, Whole::Failed(Why::TooLarge));
-        } else if refusal.tag != NOT_REACHED {
-            self.keep_whole(key, number, Whole::Failed(Why::Refused));
+        } else if !refusal.is_unreached() {
+            self.refuse_whole(key, number, why);
         } else {
             let held = self.file_tools.whole.files.get_mut(key);
             if let Some(held) = held.filter(|held| held.number == number) {
@@ -228,6 +276,7 @@ impl Main {
                 held.stale = held.wait.is_some();
                 held.broken += 1;
                 held.lost = true;
+                held.why = Some(why);
             }
         }
     }
@@ -236,10 +285,8 @@ impl Main {
     /// were used up, which without a line they are at once.
     pub(in crate::app) fn whole_reconnected(&mut self) {
         for held in self.file_tools.whole.files.values_mut() {
-            if held.lost {
-                held.stale = true;
-                held.broken = 0;
-                held.wait = None;
+            if held.lost || (held.why.as_ref()).is_some_and(|why| why.why.again && !why.asked) {
+                held.ask_anew();
             }
         }
         self.every_pane(Self::follow_whole);
@@ -271,10 +318,8 @@ impl Main {
     /// The file was read again, so it may have changed: the whole of it is asked for anew.
     pub(in crate::app) fn forget_whole(&mut self, key: &Key) {
         if let Some(held) = self.file_tools.whole.files.get_mut(key) {
-            held.stale = true;
             held.fresh = false;
-            held.broken = 0;
-            held.wait = None;
+            held.ask_anew();
         }
     }
 }

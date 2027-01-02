@@ -14,12 +14,12 @@ use talia_native_client::file_tools::archive::{Archive, Refused, Row, rows};
 use super::Key;
 use super::bytes::Unread;
 use crate::app::Main;
+use crate::late::Told;
 
 /// A larger archive is unpacked beside the window's thread.
 const AT_ONCE: usize = 256 * 1024;
 /// As much of a text in an archive is shown (`BinaryViewer.tsx`).
 const TEXT: usize = 1024 * 1024;
-const UNREAD: &str = "This archive could not be loaded.";
 const OTHER: &str = "Only UTF-8 text and images can be opened inside an archive.";
 /// The longer side a picture is decoded to, in points, and the pixels of a point.
 const SIDE: f32 = 960.0;
@@ -75,7 +75,7 @@ impl Held {
 /// What the view draws.
 pub(crate) enum Shown<'a> {
     Loading,
-    Failed(&'static str),
+    Failed(Told),
     Refused(Refused),
     Open {
         folder: &'a str,
@@ -107,7 +107,7 @@ impl State {
     /// See [`Unread::again`]; `opened` is the file that was opened again.
     pub(super) fn ask_again(&mut self, opened: Option<&Key>) {
         (self.held).retain(
-            |key, held| !matches!(held.got, Got::Unread(why) if why.again(opened == Some(key))),
+            |key, held| !matches!(&held.got, Got::Unread(why) if why.again(opened == Some(key))),
         );
     }
 
@@ -247,7 +247,9 @@ impl Main {
         match &held.got {
             Got::Loading => Shown::Loading,
             Got::Unread(Unread::TooLarge) => Shown::Refused(Refused::TooLarge),
-            Got::Unread(_) => Shown::Failed(UNREAD),
+            Got::Unread(why) => {
+                { self.unread_told("archive", why) }.map_or(Shown::Loading, Shown::Failed)
+            }
             Got::Read(parsed) => match parsed.get() {
                 None => Shown::Loading,
                 Some(Err(refused)) => Shown::Refused(*refused),

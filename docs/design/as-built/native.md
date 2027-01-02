@@ -7765,6 +7765,18 @@ Side chats and the panes of subagents and linked threads fold as the setting say
 - A new connection asks for images as a thread that opens does (`Main::pictures_reconnected`): in sight first, no more at a time than the
   line has room for, and those far away when they come into sight. What stands beside the thread or in an opened step is asked for at once,
   also a side chat's: it has a pane of its own, with its own pictures (`Main::tend_pictures`).
+- Outside of a thread's words the same line and "Retry" stand for the screenshot of an annotation, the rest of a large file, a file that a
+  viewer, the PDF page or the picture tab did not get, and of pull requests and issues a diff asked for by itself, more files, images and comments.
+  What failed is a `late::Lost`: it keeps the number of the connection it was asked over, since the client gives up old requests only
+  after it told of the new one. The next connection asks once more for what another try can help, in panes without a conversation too.
+  The button that loads more, its "Loading" and its "Retry" are one button with one key; when it goes, the keyboard is on what holds it
+  (`late::to_place`, `late::holds`).
+- What a forge or a tracker said goes through `unloaded::host_words`: no command line, no token, no query of an address, and of a path only
+  its last part. A "not found" of a pull request keeps its "Retry", since another account can see it; that of an issue has none.
+  An image of a pull request that the server and the web both refuse says that its host gives it only to who is signed in there, or that
+  it is gone: the two look the same. Images of the web wait for no connection to the server.
+- A viewer shows "Loading..." while it is tried again, not the reason, as its page has room for one of them. The diff panel, the Code tab's own
+  page, the lists of issues and pull requests, usage, environments and workflows said why before, in their own words, and are as they were.
 - A linked thread says "earlier turns", as its button does. The
   button of a diff is named by its file, as an approval can have several.
 - The task list's row names the step under way, or the next one: "Tasks 1/3 · Fill the oil".

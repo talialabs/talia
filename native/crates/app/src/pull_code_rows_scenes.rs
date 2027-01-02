@@ -6,7 +6,7 @@ use crate::{pull_code_scenes, pulls_scenes, scenes};
 
 pub const ALL: &[(&str, scenes::Scene)] = &[("pull-code-long", |app| long(app, false))];
 
-fn long(app: &mut App, dark: bool) {
+pub(crate) fn long(app: &mut App, dark: bool) {
     pulls_scenes::page(app, dark);
     let Some(main) = app.main_mut() else { return };
     main.keep_preference("diffFilesCollapsed", false.into());

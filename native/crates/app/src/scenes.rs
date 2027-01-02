@@ -142,6 +142,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::player_scenes::ALL,
     crate::late_scenes::ALL,
     crate::late_others_scenes::ALL,
+    crate::late_places_scenes::ALL,
     crate::details_card_scenes::ALL,
     crate::task_line_scenes::ALL,
     crate::pill_scenes::ALL,

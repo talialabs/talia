@@ -12,8 +12,7 @@ use talia_native_client::first_run::loopback;
 use super::Key;
 use super::bytes::Unread;
 use crate::app::{Main, PaneId, pull_sharing};
-
-const UNREAD: &str = "This database could not be loaded.";
+use crate::late::Told;
 
 enum Got {
     Loading,
@@ -58,7 +57,7 @@ const fn largest(large: bool) -> usize {
 /// What the view draws.
 pub(crate) enum Shown {
     Loading,
-    Failed(&'static str),
+    Failed(Told),
     /// With `anyway` it is too large only until a person asks for it all the same.
     Refused {
         why: Refused,
@@ -90,7 +89,7 @@ impl State {
     /// See [`Unread::again`]; `opened` is the file that was opened again.
     pub(super) fn ask_again(&mut self, opened: Option<&Key>) {
         (self.held).retain(
-            |key, held| !matches!(held.got, Got::Unread(why) if why.again(opened == Some(key))),
+            |key, held| !matches!(&held.got, Got::Unread(why) if why.again(opened == Some(key))),
         );
     }
 
@@ -192,7 +191,9 @@ impl Main {
                 why: Refused::TooLarge,
                 anyway: !held.large,
             },
-            Got::Unread(_) => Shown::Failed(UNREAD),
+            Got::Unread(why) => {
+                { self.unread_told("database", why) }.map_or(Shown::Loading, Shown::Failed)
+            }
             Got::Read(database) => {
                 let mut view = database.view();
                 if self.judges_file(key) {

@@ -320,7 +320,10 @@ fn a_picture_that_failed_is_not_asked_again_until_it_is_pressed() {
     for number in &numbers {
         refuse(&mut runtime, *number, "");
     }
-    assert!(says(&runtime, "This image could not be loaded. Try again"));
+    assert!(says(
+        &runtime,
+        "Couldn't load the image \u{201c}lamp.png\u{201d}: No."
+    ));
     for _ in 0..3 {
         runtime.update(|app, tx| {
             talia_native::app::poll(app, 0.0, tx);
@@ -328,10 +331,11 @@ fn a_picture_that_failed_is_not_asked_again_until_it_is_pressed() {
         settle(&mut runtime);
     }
     assert_eq!(got(&runtime).len(), first.len());
-    press(&mut runtime, "failed");
+    press(&mut runtime, "late-retry");
     given(&mut runtime);
     assert!(got(&runtime).len() > first.len());
-    assert!(says(&runtime, "Loading image\u{2026}"));
+    // It says why until it is here.
+    assert!(says(&runtime, "Retrying\u{2026}"));
 }
 
 #[test]

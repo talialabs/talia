@@ -21,12 +21,12 @@ const RETRY_DIFF: &str = "Retry loading the diff of src/signal.rs";
 /// The change of another thread ([`change`]).
 const RETRY_LAMP: &str = "Retry loading the diff of src/lamp.rs";
 
-fn with_words(runtime: &Runtime<App>, words: &str) -> Option<ElementInfo> {
+pub(crate) fn with_words(runtime: &Runtime<App>, words: &str) -> Option<ElementInfo> {
     let mut all = runtime.elements().into_iter();
     all.find(|one| one.text.as_deref().is_some_and(|text| text.contains(words)))
 }
 
-fn labelled(runtime: &Runtime<App>, label: &str) -> Option<ElementInfo> {
+pub(crate) fn labelled(runtime: &Runtime<App>, label: &str) -> Option<ElementInfo> {
     let mut all = runtime.elements().into_iter();
     all.find(|one| one.label.as_deref() == Some(label))
 }

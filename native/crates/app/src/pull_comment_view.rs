@@ -16,6 +16,7 @@ use crate::app::dictation::Press;
 use crate::app::{App, Main};
 use crate::git_actions::pull::quiet;
 use crate::issues_view::avatar;
+use crate::late::{self, What};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
 use crate::opened::opened_once_in_pane;
 use crate::pull_talk_view::{REPLY, reactions, rewriting};
@@ -351,24 +352,50 @@ fn set_in(look: &Look, replies: Vec<El>) -> El {
 fn more_replies(look: &Look, main: &Main, one: &Thread) -> Option<El> {
     if let Some(cursor) = one.cursor.clone() {
         let busy = main.pull_more_busy(&one.id);
-        let words = if busy {
-            "Loading..."
-        } else {
-            "Load more comments"
-        };
+        let what = What::MoreComments;
+        let lost = main.pull_more_lost(&one.id, &cursor);
+        let told = lost.and_then(|lost| late::told(what, &main.stand_of(Some(lost))));
         let (page, thread) = (main.pull_key().unwrap_or_default(), one.id.clone());
-        let button = Button::new(words)
-            .variant(Variant::Ghost)
-            .size(Size::Compact)
-            .busy(busy)
-            .build(look.paint())
-            .key(format!("pull-more:{}", one.id))
-            .on_press(move |app: &mut App| {
-                act(app, |main| {
-                    main.load_more_pull_comments(&page, &thread, &cursor);
-                });
-            });
-        return Some(row().key("pull-thread-more").child(button));
+        let at = cursor.clone();
+        let load = move |main: &mut Main| main.load_more_pull_comments(&page, &thread, &at);
+        let button = match &told {
+            Some(told) => { told.retry }.map(|asked| late::retry(look.paint(), what, asked, load)),
+            None => {
+                let words = if busy || lost.is_some() {
+                    "Loading..."
+                } else {
+                    "Load more comments"
+                };
+                let button = Button::new(words)
+                    .variant(Variant::Ghost)
+                    .size(Size::Compact)
+                    .busy(busy || lost.is_some())
+                    .build(look.paint())
+                    .on_press(move |app: &mut App| act(app, |main| load(main)));
+                Some(button)
+            }
+        };
+        // The same button whatever it says, so that it keeps the keyboard. Once it goes the
+        // conversation has that.
+        let (of, place) = (one.id.clone(), format!("pull-thread:{}", one.id));
+        let button = button.map(|button| {
+            let button = button.key(format!("pull-more:{}", one.id));
+            late::to_place(button, &place, move |main| {
+                main.pull_more_busy(&of)
+                    || main
+                        .pull_more_lost(&of, &cursor)
+                        .is_some_and(|lost| main.offers_again(Some(lost)))
+            })
+        });
+        let said = told.map(|told| late::words(look, &told).key("pull-more-why").role("status"));
+        return Some(
+            row()
+                .key("pull-thread-more")
+                .gap(8.0)
+                .items_center()
+                .children(said)
+                .children(button),
+        );
     }
     let left_out = one.count.saturating_sub(one.comments.len() as u64);
     if left_out == 0 {
@@ -497,6 +524,7 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread, qu
         .px(10.0)
         .py(8.0)
         .child(head);
+    let block = late::holds(main, block, &format!("pull-thread:{id}"));
     if folded {
         return block;
     }
