@@ -1,9 +1,11 @@
 //! Pictures of what else does not come: images of answers, messages and steps, earlier messages and
 //! the diff of an approval.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use talia_native_client::output::Detail;
+use talia_native_client::pictures::size_key;
 use talia_native_client::thread::{Kind, Older, RunStatus, Status, ToolKind};
 use talia_native_client::unloaded::Unloaded;
 use talia_native_client::{Action, Event, Refusal};
@@ -24,6 +26,12 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("late-images-away-dark", |app| {
         said(app, true);
+        disconnect(app);
+    }),
+    ("late-images-sized", |app| sized(app, false)),
+    ("late-images-sized-dark", |app| sized(app, true)),
+    ("late-images-sized-away", |app| {
+        known(app, false);
         disconnect(app);
     }),
     ("late-tiles", |app| tiles(app, false)),
@@ -73,6 +81,39 @@ fn said(app: &mut App, dark: bool) {
     if let Some(main) = app.main_mut() {
         main.want_answer_media("said");
     }
+}
+
+/// The same where the server has said how large the images are.
+fn known(app: &mut App, dark: bool) {
+    said(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let mut view = main.view.clone();
+    if let Some(thread) = &mut view.thread {
+        let size = |source, size| (size_key(source), size);
+        let sizes = [
+            size("charts/curves.png", (960, 540)),
+            size("pages/before.png", (320, 200)),
+            size("pages/after.png", (320, 200)),
+            size("signs/lamp.png", (24, 24)),
+            size("charts/harbour.png", (300, 190)),
+        ];
+        let sizes: HashMap<String, (u32, u32)> = sizes.into_iter().collect();
+        let sizes = [("said".to_owned(), Arc::new(sizes))];
+        Arc::make_mut(thread).sizes = Arc::new(sizes.into_iter().collect());
+    }
+    main.show_at_once(view);
+    refold(app);
+}
+
+fn sized(app: &mut App, dark: bool) {
+    known(app, dark);
+    if let Some(main) = app.main_mut() {
+        refuse(main, "", WHY);
+        main.seen_mut().rest();
+    }
+    refold(app);
 }
 
 fn images(app: &mut App, dark: bool) {

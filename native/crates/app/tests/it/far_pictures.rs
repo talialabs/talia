@@ -16,6 +16,7 @@ use talia_native_client::{Action, Beside, Event, NOT_REACHED, Refusal};
 
 use crate::conversation::{pictures_asked, sent_in, twelve_pictures};
 use crate::forks::side_faults::{hear, open_aside};
+use crate::late_others::{breaks, comes_back, refused as all_refused};
 use crate::window::{actions, main_of};
 use crate::{goes_on, later, scene_in, settle};
 
@@ -211,9 +212,8 @@ fn a_first_small_scroll_from_rest_shows_no_empty_box() {
     // Further than to the next picture and less than the margin; the server says nothing more.
     wheel(&mut runtime, 200.0);
     // The boxes that wait, by the height of their middle: under -60 none of them shows.
-    let shown: Vec<f32> = (0..PICTURES)
-        .filter_map(|at| runtime.find(&format!("picture-room:shot-{at}")))
-        .map(|(_, middle)| middle)
+    let shown: Vec<f32> = { waiting(&runtime).into_iter() }
+        .map(|(_, [_, y, _, high])| y + high / 2.0)
         .filter(|middle| *middle > -60.0)
         .collect();
     assert!(shown.is_empty(), "{shown:?}");
@@ -321,18 +321,22 @@ pub(crate) fn connection(runtime: &mut Runtime<App>, state: State) {
     settle(runtime);
 }
 
-/// The boxes of pictures that wait and show, by their keys. The conversation begins 44 points
-/// down.
-fn empty_on_screen(runtime: &Runtime<App>, height: f32) -> Vec<String> {
+/// The boxes of pictures that are not here, by their keys: one that is here is a button.
+fn waiting(runtime: &Runtime<App>) -> Vec<(String, [f32; 4])> {
     let elements = runtime.elements().into_iter();
     elements
-        .filter_map(|one| {
-            let key = one
-                .key
-                .filter(|key| key.starts_with("picture-room:shot-"))?;
-            let [_, y, _, high] = one.rect;
-            (y + high > 44.0 && y < height - 113.0).then_some(key)
-        })
+        .filter(|one| one.role != "button")
+        .filter_map(|one| Some((one.key?, one.rect)))
+        .filter(|(key, _)| key.starts_with("picture:shot-"))
+        .collect()
+}
+
+/// Those of them that show, by their keys. The conversation begins 44 points
+/// down.
+fn empty_on_screen(runtime: &Runtime<App>, height: f32) -> Vec<String> {
+    { waiting(runtime).into_iter() }
+        .filter(|(_, [_, y, _, high])| y + high > 44.0 && *y < height - 113.0)
+        .map(|(key, _)| key)
         .collect()
 }
 
@@ -500,7 +504,7 @@ fn two_panes_with_the_same_pictures_both_get_them() {
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).panes().len(), 2);
     let waiting = empty_on_screen(&runtime, TALL.1);
-    let newest = waiting.iter().filter(|key| *key == "picture-room:shot-23");
+    let newest = waiting.iter().filter(|key| *key == "picture:shot-23");
     assert_eq!(newest.count(), 2, "{waiting:?}");
     all_served(&mut runtime);
     // Also those that waited for room, which the second pane finds by its own rows.
@@ -550,4 +554,40 @@ fn a_thread_that_opens_at_its_last_message_asks_for_what_is_seen_there() {
         items.push(Arc::new(last));
     };
     assert!(asked_undrawn(FAR, TALL, turned).is_empty());
+}
+
+/// All of a thread's pictures failed, and the connection comes back: those on the screen are asked
+/// for, no more at a time than when it was opened, and what is far away waits until it is seen.
+#[test]
+fn a_new_connection_asks_for_what_failed_as_for_a_thread_that_opens() {
+    let mut runtime = opened_in(FAR, FOUR);
+    for _ in 0..40 {
+        all_refused(&mut runtime, "", "The disk does not answer.");
+        wheel(&mut runtime, -500.0);
+    }
+    all_refused(&mut runtime, "", "The disk does not answer.");
+    let mut every = asked(&runtime);
+    every.sort_unstable();
+    every.dedup();
+    assert_eq!(every.len(), PICTURES, "{every:?}");
+    wheel(&mut runtime, 20_000.0);
+    later(10.0);
+    let before = asked(&runtime).len();
+    breaks(&mut runtime);
+    comes_back(&mut runtime);
+    let new = asked(&runtime)[before..].to_vec();
+    assert_eq!(new, [20, 21, 22], "in sight, in their order");
+    all_served(&mut runtime);
+    let new = asked(&runtime)[before..].to_vec();
+    assert!(new.contains(&23), "{new:?}");
+    assert!(new.iter().all(|at| *at >= 18), "{new:?}");
+    // And the others as they come into sight.
+    for _ in 0..40 {
+        wheel(&mut runtime, -500.0);
+        all_served(&mut runtime);
+    }
+    let mut new = asked(&runtime)[before..].to_vec();
+    new.sort_unstable();
+    new.dedup();
+    assert_eq!(new.len(), PICTURES, "{new:?}");
 }

@@ -597,6 +597,14 @@ impl Main {
         self.conversation.pictures.remove(id);
     }
 
+    /// One that did not come is asked for as if it never was: once it is on the screen.
+    pub(super) fn wait_for_picture(&mut self, id: &str) {
+        if let Some(one) = self.conversation.pictures.get_mut(id) {
+            *one = Loaded::Waiting;
+            self.conversation.arrived += 1;
+        }
+    }
+
     pub(crate) fn load_picture(&mut self, id: String) {
         self.conversation
             .pictures

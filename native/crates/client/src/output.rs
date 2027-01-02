@@ -10,7 +10,9 @@ use serde_json::Value;
 use crate::file_read::{self, Excerpt};
 use crate::other_tools;
 use crate::pictures;
+use crate::rpc::Refusal;
 use crate::term::{Screen, normalize};
+use crate::unloaded::Unloaded;
 use crate::wire::TurnItem;
 
 /// The most pieces of one style; what comes after them is plain (upstream's `maxSpans`).
@@ -161,7 +163,7 @@ pub enum Fetch {
     Ready,
     /// The server has it no more.
     Gone,
-    Failed(String),
+    Failed(Unloaded),
 }
 
 /// What an open row has of its item.
@@ -219,15 +221,36 @@ impl Detail {
 
     #[must_use]
     pub fn failed(reason: String) -> Self {
+        Self::unloaded(Unloaded {
+            why: reason,
+            again: true,
+        })
+    }
+
+    /// The same, where it is known whether a second try can help.
+    #[must_use]
+    pub fn unloaded(why: Unloaded) -> Self {
         Self {
-            fetch: Fetch::Failed(reason),
+            fetch: Fetch::Failed(why),
             ..Self::default()
         }
     }
 
     #[must_use]
+    pub fn refused(refusal: &Refusal) -> Self {
+        Self::unloaded(Unloaded::of(refusal))
+    }
+
+    #[must_use]
     pub fn has_failed(&self) -> bool {
         matches!(self.fetch, Fetch::Failed(_))
+    }
+
+    /// It failed, and a second try can have another answer: "Retry" is offered, and the next
+    /// connection asks by itself.
+    #[must_use]
+    pub fn may_come(&self) -> bool {
+        matches!(&self.fetch, Fetch::Failed(why) if why.again)
     }
 
     /// Of a command whose output came to its end: what was printed, if anything was.

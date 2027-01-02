@@ -12,6 +12,7 @@ use crate::connect::{DeviceKey, pair_by_address_blocking};
 use crate::pairing::Pairing;
 use crate::thread::{Item, Kind, RunStatus, RunTimes, ThreadView};
 use crate::time::Millis;
+use crate::unloaded::Unloaded;
 use crate::{Call, Follow, Refusal, Session, http};
 
 pub const SUBSCRIBE: &str = "peerLinks.subscribeThread";
@@ -78,7 +79,7 @@ pub fn failure(refusal: &Refusal, via: &str, label: &str) -> Failure {
         // A server from before this read answers with an unknown method.
         let message = error["message"].as_str().unwrap_or(&refusal.text);
         let detail = match message {
-            "" => format!("{via} may need an update before it can read linked threads."),
+            "" => too_old(via),
             message => said(message),
         };
         return Failure {
@@ -126,10 +127,37 @@ pub fn failure(refusal: &Refusal, via: &str, label: &str) -> Failure {
     }
 }
 
-/// Why one item of it did not come. What the server says is a sentence that has the reason; where
-/// it says nothing, the detail is only what to do about the title.
+/// Why an item or a page of it did not come, and whether a second try can help.
 #[must_use]
-pub fn item_failure(refusal: &Refusal, via: &str, label: &str) -> String {
+pub fn unloaded(refusal: &Refusal, via: &str, label: &str) -> Unloaded {
+    if refusal.tag == NOT_READ {
+        return Unloaded {
+            why: item_failure(refusal, via, label),
+            again: failure(refusal, via, label).retryable,
+        };
+    }
+    let error: Value = serde_json::from_str(&refusal.text).unwrap_or(Value::Null);
+    let message = error["message"].as_str().unwrap_or(&refusal.text);
+    // A server from before the method: it has to be updated first.
+    if message.is_empty() || message.starts_with(UNKNOWN) {
+        return Unloaded::for_good(&capital(too_old(via)));
+    }
+    Unloaded {
+        why: item_failure(refusal, via, label),
+        ..Unloaded::of(refusal)
+    }
+}
+
+/// What a server says of a method that it does not have.
+const UNKNOWN: &str = "Unknown request tag";
+
+fn too_old(via: &str) -> String {
+    format!("{via} may need an update before it can read linked threads.")
+}
+
+/// What the server says is a sentence that has the reason; where it says nothing, the detail is
+/// only what to do about the title.
+fn item_failure(refusal: &Refusal, via: &str, label: &str) -> String {
     let failure = failure(refusal, via, label);
     let error: Value = serde_json::from_str(&refusal.text).unwrap_or(Value::Null);
     let told = match error["reason"].as_str() {
@@ -462,6 +490,36 @@ mod tests {
             said(&refusal("unreachable", "")),
             "Attic is not answering Desk"
         );
+    }
+
+    #[test]
+    fn an_item_is_asked_for_again_only_where_that_can_help() {
+        let again = |refusal: &Refusal| unloaded(refusal, "this server", "Attic").again;
+        assert!(again(&refusal("unreachable", "Attic did not answer.")));
+        for reason in [
+            "rejected",
+            "expired",
+            "disabled",
+            "unknown_link",
+            "thread_not_found",
+            "incompatible",
+        ] {
+            assert!(!again(&refusal(reason, "Words.")), "{reason}");
+        }
+        let own = |tag: &str, text: &str| Refusal {
+            tag: tag.to_owned(),
+            text: text.to_owned(),
+        };
+        assert!(again(&own(crate::NOT_REACHED, "The connection broke.")));
+        assert!(!again(&own("EnvironmentAuthorizationError", "Not yours.")));
+        for text in ["", "Unknown request tag: peerLinks.threadItem"] {
+            assert_eq!(
+                unloaded(&own("", text), "this server", "Attic"),
+                Unloaded::for_good(
+                    "This server may need an update before it can read linked threads."
+                )
+            );
+        }
     }
 
     #[test]

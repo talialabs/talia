@@ -124,7 +124,7 @@ impl Main {
                 match why {
                     // What was printed until then stays.
                     Some(why) if detail.output.text.is_empty() => {
-                        *detail = Arc::new(Detail::failed(why.text));
+                        *detail = Arc::new(Detail::refused(&why));
                     }
                     _ => {
                         *detail = Arc::new(detail.ended());
@@ -187,7 +187,7 @@ impl Main {
             if let Some((_, detail)) = chat.steps.get_mut(&item) {
                 *detail = Arc::new(match answer {
                     Ok(answer) => Detail::answered(answer),
-                    Err(refusal) => Detail::failed(refusal.text),
+                    Err(refusal) => Detail::refused(&refusal),
                 });
                 main.refold_side();
             }
@@ -223,7 +223,7 @@ impl Main {
             None => self.own_detail(item).cloned(),
             Some(thread) => { self.linked_step(item) }.or_else(|| self.side_step(thread, item)),
         };
-        !self.is_away() && detail.is_some_and(|detail| detail.has_failed())
+        !self.is_away() && detail.is_some_and(|detail| detail.may_come())
     }
 
     /// The connection is back: what failed in side chats and linked threads is asked for again, as

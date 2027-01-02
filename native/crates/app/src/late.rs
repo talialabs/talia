@@ -10,7 +10,6 @@ use talia_native_client::readable_error;
 use talia_native_client::unloaded::Unloaded;
 use talia_native_parts::Paint;
 
-use crate::app::viewer::TRIED;
 use crate::app::{App, Main};
 use crate::look::{Look, TINY};
 use crate::{icons, pane_view, pressed_words, rows};
@@ -137,14 +136,15 @@ pub(crate) fn said(look: &Look, what: What, detail: Option<&Detail>, late: Late<
     // It goes when the answer is there, or the connection is not. Where the window is split
     // Rune gives the keyboard to nothing then: the row's own line has it next.
     let goes = move |main: &Main, tx: &mut Tx| {
-        if !main.offers_retry(near.as_deref(), &row) {
+        if tx.focused().is_none() && !main.offers_retry(near.as_deref(), &row) {
             pane_view::focus_now(main, tx, &row, true);
         }
     };
     said_with(look, what, detail, late.away, press, goes)
 }
 
-/// The same, with what "Retry" does and where the keyboard is once it goes.
+/// The same, with what "Retry" does, and `goes` for when the keyboard leaves it: for where that is
+/// once the button went.
 pub(crate) fn said_with(
     look: &Look,
     what: What,
@@ -157,10 +157,7 @@ pub(crate) fn said_with(
     let why = match fetch {
         Fetch::Ready | Fetch::Gone => return None,
         Fetch::Loading => None,
-        Fetch::Failed(why) => Some(Unloaded {
-            why: why.clone(),
-            again: true,
-        }),
+        Fetch::Failed(why) => Some(why.clone()),
     };
     let asked = detail.is_some_and(|detail| detail.again);
     let told = told(what, &Stand { why, asked, away })?;
@@ -171,7 +168,6 @@ pub(crate) fn said_with(
         retry.on_focus_change(move |app: &mut App, has: bool, tx: &mut Tx| {
             if let Some(main) = app.main()
                 && !has
-                && tx.focused().is_none()
             {
                 goes(main, tx);
             }
@@ -226,19 +222,22 @@ pub(crate) fn retry(
         })
 }
 
-/// The same for the picture under `key`. Once it goes the keyboard is on the picture as soon as that
-/// is there, or on what says why it is not.
-pub(crate) fn retry_image(paint: Paint, alt: &str, asked: bool, key: String) -> El {
-    let tried = key.clone();
-    let press = move |main: &mut Main| main.try_picture(&tried);
+/// The same for the picture under `key`, where `place` is the key of its place. Once the button goes
+/// the keyboard is on the picture as soon as that is there, or on what says why it is not.
+pub(crate) fn retry_image(paint: Paint, alt: &str, asked: bool, (key, place): (&str, &str)) -> El {
+    let (key, tried) = (key.to_owned(), key.to_owned());
+    let (place, there) = (place.to_owned(), place.to_owned());
+    let press = move |main: &mut Main| main.try_picture(&tried, &there);
     retry(paint, What::Image(alt), asked, press).on_focus_change(
         move |app: &mut App, has: bool, tx: &mut Tx| {
-            if let Some(main) = app.main()
-                && !has
-                && tx.focused().is_none()
-                && !main.offers_picture(&key)
-            {
-                pane_view::focus_when_shown(main, tx, TRIED, true);
+            let Some(main) = app.main_mut() else {
+                return;
+            };
+            if has {
+                main.seen_mut().set_tried(&place);
+            } else if !main.offers_picture(&key) {
+                // The button went, and Rune may have given the keyboard to the next one.
+                pane_view::focus_when_shown(main, tx, &place, true);
             }
         },
     )

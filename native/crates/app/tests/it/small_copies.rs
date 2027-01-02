@@ -142,6 +142,14 @@ fn until(runtime: &mut Runtime<App>, what: &str, there: impl Fn(&Runtime<App>) -
     }
 }
 
+/// The picture of the answer, once it is here.
+fn shown(runtime: &Runtime<App>) -> Option<String> {
+    let mut elements = runtime.elements().into_iter();
+    let key = |key: &str| key.starts_with("image-");
+    let found = elements.find(|one| one.role == "button" && one.key.as_deref().is_some_and(key));
+    found.map(|one| one.path)
+}
+
 fn whole_is_viewed(runtime: &Runtime<App>) -> bool {
     let open = main_of(runtime).viewer().expect("the viewer");
     { open.tile().file.as_ref() }.is_some_and(|file| **file == *png(WHOLE))
@@ -193,7 +201,7 @@ fn a_sent_picture_is_asked_for_as_large_as_it_is_drawn_and_opened_whole() {
 }
 
 /// It may be here in the frame in which the key that opened its thread is let go, which for Rune is
-/// a reason to fade: it stands in the place of its box all the same.
+/// a reason to fade: it stands in the place of its box all the same. Only what is here is pressed.
 #[test]
 fn a_picture_that_comes_while_a_key_is_let_go_stands_at_once() {
     let mut runtime = opened(FAR);
@@ -201,18 +209,15 @@ fn a_picture_that_comes_while_a_key_is_let_go_stands_at_once() {
     host.answer(&mut runtime);
     let of = |runtime: &Runtime<App>| {
         { runtime.elements().into_iter() }
-            .filter(|one| {
-                let key = one.key.as_deref();
-                matches!(key, Some("picture-room:shot-23" | "picture:shot-23"))
-            })
-            .map(|one| (one.key.unwrap_or_default(), one.opacity))
+            .filter(|one| one.key.as_deref() == Some("picture:shot-23"))
+            .map(|one| (one.role == "button", one.opacity))
             .collect::<Vec<_>>()
     };
-    assert_eq!(of(&runtime), [("picture-room:shot-23".to_owned(), 1.0)]);
+    assert_eq!(of(&runtime), [(false, 1.0)]);
     host.tell(&mut runtime);
     runtime.update(|_, tx| tx.animated());
     runtime.frame(FRAME);
-    assert_eq!(of(&runtime), [("picture:shot-23".to_owned(), 1.0)]);
+    assert_eq!(of(&runtime), [(true, 1.0)]);
 }
 
 #[test]
@@ -309,9 +314,7 @@ fn a_picture_of_an_answer_is_small_and_gets_sharper_with_the_window() {
     };
     let room = |side: u32| json!({ "width": side, "height": side });
     assert_eq!(sides(&asked), [Some(room(960))]);
-    until(&mut runtime, "picture", |runtime| {
-        runtime.find("picture").is_some()
-    });
+    until(&mut runtime, "picture", |runtime| shown(runtime).is_some());
     let origin = Origin::Named {
         item: "said".to_owned(),
         source: NAMED.to_owned(),
@@ -320,7 +323,8 @@ fn a_picture_of_an_answer_is_small_and_gets_sharper_with_the_window() {
     // Its menu copies the file.
     let board = clipboard::memory();
     runtime.use_clipboard(&board);
-    right(&mut runtime, "picture");
+    let picture = shown(&runtime).expect("a picture");
+    right(&mut runtime, &picture);
     runtime.click_by_role("menuitem", "Copy image");
     settle(&mut runtime);
     let asked = host.answer_all(&mut runtime);
@@ -354,9 +358,7 @@ fn over_a_line_that_answers_at_once_the_files_come() {
     // The one that was asked for before that stays as it is.
     assert_eq!(host.answer_all(&mut runtime).len(), 1);
     // Until the screen gets sharper.
-    until(&mut runtime, "picture", |runtime| {
-        runtime.find("picture").is_some()
-    });
+    until(&mut runtime, "picture", |runtime| shown(runtime).is_some());
     main_mut(&mut runtime).see_scale(3.0);
     let asked = host.answer_all(&mut runtime);
     assert_eq!(asked.len(), 1, "{asked:?}");

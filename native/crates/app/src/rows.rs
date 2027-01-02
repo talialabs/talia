@@ -885,9 +885,17 @@ pub fn said(
             let open = events_view::opened;
             links_view::wire_with(look, main, stands, words, written, chips, signs, open)
         };
-        let text = media::inline(look, text, id, words, main, beside, folder);
+        let text = media::inline(
+            look,
+            text,
+            id,
+            (words, &key, lined.as_ref()),
+            main,
+            beside,
+            folder,
+        );
         let text = match lined {
-            Some(lined) => lined.written(look, text, main, id, beside, folder),
+            Some(lined) => lined.written(look, text, &key, main, id, beside),
             None => text,
         };
         code_blocks_view::answer_frames(text, look, &key, words, streaming && last, code)

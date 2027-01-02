@@ -257,14 +257,14 @@ impl Main {
     /// As [`Main::offers_retry`], for the diff on a card.
     pub(crate) fn offers_child_retry(&self, thread: &str, item: &str) -> bool {
         let detail = self.child_step(thread, item);
-        !self.is_away() && detail.is_some_and(|detail| detail.has_failed())
+        !self.is_away() && detail.is_some_and(|detail| detail.may_come())
     }
 
     /// See [`Main::steps_reconnected`].
     pub(super) fn child_steps_reconnected(&mut self) {
         let mut failed = Vec::new();
         for (thread, child) in &self.children.followed {
-            let steps = { child.steps.iter() }.filter(|(_, step)| step.has_failed() && !step.again);
+            let steps = { child.steps.iter() }.filter(|(_, step)| step.may_come() && !step.again);
             failed.extend(steps.map(|(item, _)| (thread.clone(), item.clone())));
         }
         for (thread, item) in failed {
@@ -293,7 +293,7 @@ impl Main {
             }
             let detail = match answer {
                 Ok(answer) => Detail::answered(answer),
-                Err(refusal) => Detail::failed(refusal.text),
+                Err(refusal) => Detail::refused(&refusal),
             };
             child.steps.insert(item, Arc::new(detail));
             main.each_pane(Main::refold);

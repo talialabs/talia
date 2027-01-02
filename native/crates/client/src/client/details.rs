@@ -9,7 +9,7 @@ use serde_json::json;
 use serde_json::value::RawValue;
 
 use super::{Ended, Link};
-use crate::output::{Detail, Fetch, Frame, Tail};
+use crate::output::{Detail, Frame, Tail};
 use crate::rpc::{Refusal, RequestId};
 use crate::thread::ThreadFold;
 use crate::wire::TurnItem;
@@ -92,8 +92,10 @@ impl Details {
             if wanted.request.take().is_some() && !wanted.follows {
                 wanted.asked = None;
             }
-            // The next connection may have an answer.
-            wanted.forget_failure();
+            // The next connection may have an answer, where a second try can have one.
+            if wanted.detail.may_come() {
+                wanted.forget_failure();
+            }
         }
     }
 
@@ -158,10 +160,6 @@ impl Details {
         };
         wanted.request = None;
         wanted.done = wanted.follows;
-        let failed = |reason: String| Detail {
-            fetch: Fetch::Failed(reason),
-            ..Detail::default()
-        };
         match result {
             Ok(_) if wanted.follows => {
                 if wanted.detail.running || wanted.detail.has_failed() {
@@ -178,12 +176,12 @@ impl Details {
                         });
                 wanted.detail = Arc::new(match answered {
                     Ok(answered) => Detail::of(answered.item),
-                    Err(error) => failed(error),
+                    Err(error) => Detail::failed(error),
                 });
             }
             // What was printed until then stays.
             Err(_) if !wanted.detail.output.text.is_empty() => {}
-            Err(refusal) => wanted.detail = Arc::new(failed(refusal.text)),
+            Err(refusal) => wanted.detail = Arc::new(Detail::refused(&refusal)),
         }
     }
 }
@@ -192,6 +190,8 @@ impl Details {
 mod tests {
     use super::*;
     use crate::client::calls::tests::link;
+    use crate::output::Fetch;
+    use crate::unloaded::Unloaded;
     use serde_json::Value;
 
     const WHY: &str = "The database is locked.";
@@ -249,7 +249,10 @@ mod tests {
             let first = asks(&mut details, &mut link, item).await.unwrap();
             assert_eq!(says(&details, item), (Fetch::Loading, false));
             details.ended(first, refused());
-            let failed = Fetch::Failed(WHY.to_owned());
+            let failed = Fetch::Failed(Unloaded {
+                why: WHY.to_owned(),
+                again: true,
+            });
             assert_eq!(says(&details, item), (failed.clone(), false));
             // Not by itself.
             assert_eq!(asks(&mut details, &mut link, item).await, None);
@@ -299,5 +302,23 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// The server said that it may not be read, or is not there.
+    #[tokio::test]
+    async fn what_no_second_try_brings_is_not_asked_for_by_the_next_connection() {
+        let (mut link, _server) = link().await;
+        let mut details = Details::default();
+        details.open("thought".to_owned());
+        let first = asks(&mut details, &mut link, "thought").await.unwrap();
+        let refusal = Refusal {
+            tag: "EnvironmentAuthorizationError".to_owned(),
+            text: WHY.to_owned(),
+        };
+        details.ended(first, Err(refusal));
+        let failed = Fetch::Failed(Unloaded::for_good(WHY));
+        assert_eq!(says(&details, "thought"), (failed, false));
+        details.forget_requests();
+        assert_eq!(asks(&mut details, &mut link, "thought").await, None);
     }
 }

@@ -359,6 +359,23 @@ impl Main {
         rows.flat_map(move |entry| pictures_of(&entry.row, cwd.as_deref()))
     }
 
+    /// The names of the conversation's pictures: those of the rows on the screen, and the others.
+    /// All are on it while it is not known which rows are.
+    pub(super) fn pictures_by_sight(&self) -> (Vec<String>, Vec<String>) {
+        let cwd = self.folder_of(None);
+        let on_screen = self.rows_on_screen().unwrap_or(0..self.rows.len());
+        let (mut seen, mut far) = (Vec::new(), Vec::new());
+        for (at, entry) in self.rows.iter().enumerate() {
+            let to = match on_screen.contains(&at) {
+                true => &mut seen,
+                false => &mut far,
+            };
+            let pictures = pictures_of(&entry.row, cwd.as_deref());
+            to.extend(pictures.iter().map(Next::name));
+        }
+        (seen, far)
+    }
+
     fn next_held(&self) -> Option<Next> {
         if self.seen.held.is_empty() {
             return None;

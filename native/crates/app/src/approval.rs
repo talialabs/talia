@@ -503,7 +503,7 @@ fn diffs(approval: &Approval, drawn: &Drawn, copies: &mut Vec<Copy>) -> El {
                 Some(detail) if !detail.diff().is_empty() => {
                     file_diff(look, index, detail.diff(), copies)
                 }
-                detail => missing(drawn, file, detail).unwrap_or_else(|| {
+                detail => missing(approval, drawn, file, detail).unwrap_or_else(|| {
                     let words = match detail.map(|detail| &detail.fetch) {
                         Some(Fetch::Ready | Fetch::Gone) => "Diff is unavailable.",
                         _ => "Loading diff…",
@@ -533,7 +533,7 @@ fn diffs(approval: &Approval, drawn: &Drawn, copies: &mut Vec<Copy>) -> El {
 }
 
 /// Why this diff did not come, with "Retry".
-fn missing(drawn: &Drawn, file: &File, detail: Option<&Detail>) -> Option<El> {
+fn missing(approval: &Approval, drawn: &Drawn, file: &File, detail: Option<&Detail>) -> Option<El> {
     let child = drawn.aside.child.as_ref().map(|child| child.thread.clone());
     let beside = drawn.beside.map(str::to_owned);
     let (of, near, step) = (child.clone(), beside.clone(), file.item.clone());
@@ -542,14 +542,15 @@ fn missing(drawn: &Drawn, file: &File, detail: Option<&Detail>) -> Option<El> {
         None => main.retry_detail(near.as_deref(), &step),
     };
     let step = file.item.clone();
-    // What opened the diff stays.
+    // What opened the diff stays. Another card can have one too.
+    let opener = review_of(drawn.main, &approval.request);
     let goes = move |main: &Main, tx: &mut Tx| {
         let stays = match &child {
             Some(thread) => main.offers_child_retry(thread, &step),
             None => main.offers_retry(beside.as_deref(), &step),
         };
-        if !stays {
-            pane_view::focus_now(main, tx, "review", true);
+        if !stays && !main.beside.behind {
+            tx.focus_in(opener.as_str(), "review", true);
         }
     };
     let away = drawn.aside.away;
@@ -751,6 +752,7 @@ fn actions(approval: &Approval, drawn: &Drawn) -> El {
         }
         stops.extend(there.iter().filter(|one| one.1).map(|one| one.0));
     }
+    let review = review.map(|review| row().key(review_of(main, request)).child(review));
     // Names this card alone: the same buttons can stand in another pane, or on a card above.
     let around = pane_view::way_back(main, &format!("answers:{request}"));
     let scope = around.clone();
@@ -768,7 +770,7 @@ fn actions(approval: &Approval, drawn: &Drawn) -> El {
         .items_center()
         .gap(if wide { 6.0 } else { 8.0 });
     if wide {
-        let review = review.map(|review| row().justify_end().child(review));
+        let review = review.map(|review| review.justify_end());
         let answers = match drawn.in_pill {
             true => answers.children(decline).children(primary).children(others),
             // One over the other in a very narrow pane, and the menu keeps its place.
@@ -810,6 +812,11 @@ fn actions(approval: &Approval, drawn: &Drawn) -> El {
                     .children(primary),
             ),
     )
+}
+
+/// The key of what holds the button that opens an approval's diff.
+fn review_of(main: &Main, request: &str) -> String {
+    pane_view::way_back(main, &format!("review:{request}"))
 }
 
 /// The key of the menu of an approval's other answers.

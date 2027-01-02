@@ -73,11 +73,11 @@ pub enum Connect {
 /// The state of a step that is to be asked for once more: no step is in it.
 pub(in crate::app) const AGAIN: &str = "again";
 
-/// Has what failed of these steps asked for with the next fold.
+/// Has what failed of these steps, and may come now, asked for with the next fold.
 pub(in crate::app) fn forget_failed(steps: &mut HashMap<String, (String, Arc<Detail>)>) -> bool {
     let mut any = false;
     for (state, detail) in steps.values_mut() {
-        if detail.has_failed() && !detail.again {
+        if detail.may_come() && !detail.again {
             AGAIN.clone_into(state);
             any = true;
         }
@@ -577,14 +577,15 @@ impl Main {
                 return;
             };
             let page = match answer {
-                Ok(value) => serde_json::from_value::<HistoryPage>(value)
-                    .map_err(|error| Some(format!("The answer cannot be read: {error}"))),
+                Ok(value) => serde_json::from_value::<HistoryPage>(value).map_err(|error| {
+                    Some(Unloaded {
+                        why: format!("The answer cannot be read: {error}"),
+                        again: true,
+                    })
+                }),
                 // Lost with the connection, as the client does with the threads it has itself.
                 Err(refusal) if refusal.is_unreached() && !connected => Err(None),
-                Err(refusal) => {
-                    let why = linked::item_failure(&refusal, "this server", &read.label);
-                    Err(Some(why))
-                }
+                Err(refusal) => Err(Some(linked::unloaded(&refusal, "this server", &read.label))),
             };
             match page {
                 Ok(page) => {
@@ -592,7 +593,7 @@ impl Main {
                 }
                 Err(why) => {
                     match why {
-                        Some(why) => read.fold.older_failed(Unloaded { why, again: true }),
+                        Some(why) => read.fold.older_failed(why),
                         None => {
                             read.fold.older_lost();
                         }
@@ -678,8 +679,8 @@ impl Main {
                 let mut answered = match answer {
                     Ok(answer) => Detail::answered(answer),
                     Err(refusal) => {
-                        let why = linked::item_failure(&refusal, "this server", &read.label);
-                        Detail::failed(why)
+                        let why = linked::unloaded(&refusal, "this server", &read.label);
+                        Detail::unloaded(why)
                     }
                 };
                 // Its pictures are on the other machine.

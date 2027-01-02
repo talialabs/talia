@@ -1,7 +1,9 @@
 //! The pictures and files of a sent message, above its words and at the same side, as in the web
 //! app (`TimelineUserMessageRow`), and what an answer names, shown in it (`ChatMarkdownMedia`).
 
+use std::cell::RefCell;
 use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -22,7 +24,7 @@ use talia_native_parts::button::{IconButton, Square, Variant};
 
 use crate::app::conversation::{Loaded, Picture};
 use crate::app::notices::Notice;
-use crate::app::viewer::{self, Origin, TRIED};
+use crate::app::viewer::{self, Origin};
 use crate::app::{App, Main, PaneId};
 use crate::icons;
 use crate::late::{self, Stand, Told, What};
@@ -125,12 +127,13 @@ pub fn above(
             total.is_none()
         })
         .collect();
+    let of = (main, beside);
     let shown = match pictures.as_slice() {
         [] => None,
-        [one] => Some(lone(look, one, loaded.get(&one.id), main)),
+        [one] => Some(lone(look, one, loaded.get(&one.id), of)),
         // By its first, as a lone one is by itself: with another name a picture is seen anew.
         many @ [first, ..] => {
-            Some(shared(look, many, loaded, main).key(format!("pictures:{}", first.id)))
+            Some(shared(look, many, loaded, of).key(format!("pictures:{}", first.id)))
         }
     };
     let ids: Vec<String> = pictures.iter().map(|one| one.id.clone()).collect();
@@ -176,8 +179,8 @@ fn sides((width, height): (u32, u32)) -> (f32, f32) {
     (width.max(1) as f32, height.max(1) as f32)
 }
 
-/// A lone picture keeps its own shape.
-fn lone(look: &Look, one: &Attached, loaded: Option<&Loaded>, main: &Main) -> El {
+/// A lone picture keeps its own shape. `of` has the side chat or subagent that shows it.
+fn lone(look: &Look, one: &Attached, loaded: Option<&Loaded>, of: (&Main, Option<&str>)) -> El {
     let room = |box_: El, (width, height): (f32, f32)| {
         let shown_height = height.min(LONE_HEIGHT);
         let shown_width = (shown_height * width / height).max(LONE_SIDE.min(width));
@@ -187,40 +190,37 @@ fn lone(look: &Look, one: &Attached, loaded: Option<&Loaded>, main: &Main) -> El
             .radius(RADIUS)
     };
     let Some(Loaded::Ready(picture)) = loaded else {
-        let shape = main.shape_of(&viewer::attached_key(&one.id)).map(sides);
+        let shape = of.0.shape_of(&viewer::attached_key(&one.id)).map(sides);
         let size = shape.map_or((WIDTH, LONE_HEIGHT), |(width, height)| {
             let high = height.min(LONE_HEIGHT);
             ((high * width / height).max(LONE_SIDE.min(width)), high)
         });
-        let waiting = waiting(look, one, main, size);
-        let own = format!("picture-room:{}", one.id);
-        let waiting = waiting.key(key_of(main, &viewer::attached_key(&one.id), own));
+        let waiting = waiting(look, one, of, size);
         return match shape {
             Some(shape) => room(waiting, shape),
             None => waiting.size(WIDTH, LONE_HEIGHT).radius(RADIUS),
         };
     };
-    let shown = room(pressed(one, main, stands(el())), picture.natural)
+    let shown = room(pressed(one, of.1, stands(el())), picture.natural)
         .border(1.0, look.line)
         .pixels_fit(picture.pixels(), SurfaceFit::Fit);
     copyable(shown, one, picture)
 }
 
 /// Several share one rounded shape, split by hairlines.
-fn shared(look: &Look, many: &[&Attached], loaded: &HashMap<String, Loaded>, main: &Main) -> El {
+fn shared(
+    look: &Look,
+    many: &[&Attached],
+    loaded: &HashMap<String, Loaded>,
+    of: (&Main, Option<&str>),
+) -> El {
     let tile = |one: &Attached, (wide, high): (f32, f32)| match loaded.get(&one.id) {
         Some(Loaded::Ready(picture)) => {
-            let shown = pressed(one, main, stands(el()));
+            let shown = pressed(one, of.1, stands(el()));
             let shown = shown.pixels_fit(picture.pixels(), SurfaceFit::Fill);
             copyable(shown, one, picture).size(wide, high)
         }
-        _ => {
-            let waiting = waiting(look, one, main, (wide, high)).size(wide, high);
-            match main.seen().tried() == Some(viewer::attached_key(&one.id).as_str()) {
-                true => waiting.key(TRIED),
-                false => waiting,
-            }
-        }
+        _ => waiting(look, one, of, (wide, high)).size(wide, high),
     };
     let half = (WIDTH - 1.0) / 2.0;
     let line = |height: f32| row().h(height).gap(1.0);
@@ -250,22 +250,30 @@ fn shared(look: &Look, many: &[&Attached], loaded: &HashMap<String, Loaded>, mai
 }
 
 /// Its room until it is there, and why it is not when it cannot be got.
-fn waiting(look: &Look, one: &Attached, main: &Main, size: (f32, f32)) -> El {
+fn waiting(
+    look: &Look,
+    one: &Attached,
+    (main, beside): (&Main, Option<&str>),
+    size: (f32, f32),
+) -> El {
     let key = viewer::attached_key(&one.id);
+    let at = sent_place(beside, &one.id);
     let place = stands(el()).fill(look.raised);
-    match missing(look, place, size, main, &key, &one.name) {
+    match missing(look, place, size, (main, &at), &key, &one.name) {
         (told, true) => told,
         (place, false) => place.label(one.name.as_str()),
     }
+    .key(at)
 }
 
 /// `place`, which is this large, with why the picture under `key` is not in it. The place as it was
-/// while that is only on its way, and then false.
+/// while that is only on its way, and then false. `at` is the key of its
+/// place.
 fn missing(
     look: &Look,
     place: El,
     size: (f32, f32),
-    main: &Main,
+    (main, at): (&Main, &str),
     key: &str,
     name: &str,
 ) -> (El, bool) {
@@ -275,9 +283,9 @@ fn missing(
     };
     let again = told
         .retry
-        .map(|asked| late::retry_image(look.paint(), name, asked, key.to_owned()));
+        .map(|asked| late::retry_image(look.paint(), name, asked, (key, at)));
     // For the keyboard, which was on "Retry".
-    let holds = told.retry.is_none() && main.seen().tried() == Some(key);
+    let holds = told.retry.is_none() && main.seen().is_tried(at);
     let shown = late::in_box(look, place, size, &told, again);
     (if holds { shown.focusable(true) } else { shown }, true)
 }
@@ -345,13 +353,15 @@ fn stand_of(source: &str, main: &Main, beside: Option<&str>, cwd: Option<&str>) 
 const STACKED: f32 = 4.0;
 
 /// How the sign, the words and "Retry" stand in the box of a picture that is not here.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Laid {
     Line,
     /// "Retry" under the words, and no sign.
     Under,
     /// In the middle, the sign over the words.
     Middle,
+    /// Only the sign: what it says is its name and its help.
+    Sign,
 }
 
 /// A picture that an answer names, and where.
@@ -361,7 +371,9 @@ struct Of<'a> {
     alt: &'a str,
     item: &'a str,
     beside: Option<&'a str>,
-    /// Its "Retry" was pressed last ([`TRIED`]).
+    /// The key of its place ([`place_of`]).
+    place: &'a str,
+    /// Its "Retry" was pressed last.
     tried: bool,
 }
 
@@ -385,8 +397,16 @@ impl Bare {
     }
 
     /// The sign, the words and "Retry" in the place of a picture that is not here, with its menu.
-    /// `room` is as large as they need.
-    fn told(self, room: El, told: &Told, of: Of, kept: Option<&Kept>, laid: Laid) -> El {
+    /// `room` is as large as they need, and they take `within` of its width.
+    fn told(
+        self,
+        room: El,
+        told: &Told,
+        of: Of,
+        kept: Option<&Kept>,
+        laid: Laid,
+        within: f32,
+    ) -> El {
         let origin = Origin::Named {
             item: of.item.to_owned(),
             source: of.source.to_owned(),
@@ -398,22 +418,28 @@ impl Bare {
         let sign = icon(&icons::WARNING, 14.0).color(ink).shrink_by(0.0);
         let again = told.retry.zip(kept).map(|(asked, kept)| {
             let key = viewer::kept(of.beside, of.source);
-            late::retry_image(kept.paint(), of.alt, asked, key)
+            late::retry_image(kept.paint(), of.alt, asked, (&key, of.place))
         });
         let held = match laid {
             Laid::Line => row().items_center().gap(6.0).child(sign).child(said),
             Laid::Under => col().items_start().gap(STACKED).child(said),
             Laid::Middle => col().items_center().gap(EDGE).child(sign).child(said),
+            Laid::Sign => row().child(sign),
+        };
+        let held = held.max_w((within - 2.0 * EDGE).max(SIGN));
+        let room = match laid {
+            Laid::Sign => room.help(told.words.as_str()),
+            _ => room,
         };
         stands(room)
-            .key(if of.tried { TRIED } else { "gone" })
+            .key(of.place)
             .focusable(of.tried && told.retry.is_none())
             .role("group")
             .label(told.words.as_str())
             .fill(self.fill)
             .border(1.0, self.line)
             .on_secondary_press(menu)
-            .child(held.max_w_full().children(again))
+            .child(held.shrink().min_w(0.0).children(again))
     }
 
     /// The room of a picture that has a paragraph for itself: its own as soon as its size is known.
@@ -478,21 +504,23 @@ fn told_size(told: &Told, most: f32, narrow: bool) -> (f32, f32) {
     };
     let high = high.ceil();
     let high = match (narrow, told.retry) {
-        (_, None) => high,
+        (true, None) => high,
         (true, Some(_)) => high + STACKED + RETRY.1,
-        (false, Some(_)) => high.max(RETRY.1),
+        // As high without "Retry": it goes with the connection.
+        (false, _) => high.max(RETRY.1),
     };
     (wide, high + 2.0 * OVER)
 }
 
 /// Shows the pictures the words name, as far as they are here, and opens one that is pressed;
-/// a video or a sound is its player, where the words have it. `beside` is the side chat or
+/// a video or a sound is its player, where the words have it. `lined` are those that it does not
+/// draw, and `named` tells the words from others of the message. `beside` is the side chat or
 /// subagent whose words they are, `None` for the thread's.
 pub fn inline(
     look: &Look,
     markdown: Markdown,
     item: &str,
-    words: &str,
+    (words, named, lined): (&str, &str, Option<&lined::Lined>),
     main: &Main,
     beside: Option<&str>,
     cwd: Option<&str>,
@@ -540,11 +568,27 @@ pub fn inline(
         .values()
         .any(|(stand, _): &(Option<Stand>, _)| stand.is_some());
     let kept = (lacks || !players.is_empty()).then(|| Kept::of(look.paint()));
-    let item = item.to_owned();
+    let (item, named) = (item.to_owned(), named.to_owned());
     let beside = beside.map(str::to_owned);
-    let (tried, tried_beside) = (seen.tried().map(str::to_owned), beside.clone());
-    let is_tried = move |source: &str| {
-        tried.is_some() && tried == Some(viewer::kept(tried_beside.as_deref(), source))
+    // The same picture can stand in the text more than once: the toolkit names only its source.
+    let mut places = HashMap::<String, Vec<usize>>::new();
+    for (at, one) in pictures::held::held(words).into_iter().enumerate() {
+        let drawn = one.place != pictures::held::Place::Line;
+        if drawn && !lined.is_some_and(|lined| lined.has(at)) {
+            places.entry(one.source).or_default().push(at);
+        }
+    }
+    let tried = seen.tried().map(str::to_owned);
+    let drawn = RefCell::new(HashMap::<String, usize>::new());
+    let near = beside.clone();
+    let next_place = move |source: &str| {
+        let mut drawn = drawn.borrow_mut();
+        let count = drawn.entry(source.to_owned()).or_default();
+        let places = places.get(source).map(Vec::as_slice).unwrap_or_default();
+        let at = places.get(*count % places.len().max(1)).copied();
+        *count += 1;
+        let key = viewer::kept(near.as_deref(), source);
+        place_of(&key, &lined::spot(&named, at.unwrap_or_default()))
     };
     let (pane, across) = (main.pane(), seen.room(beside.as_deref(), &item));
     markdown
@@ -587,6 +631,7 @@ pub fn inline(
                     None => card,
                 };
             }
+            let place = next_place(frame.src);
             match absent.get(frame.src) {
                 Some((Some(stand), shape)) => {
                     let of = Of {
@@ -594,7 +639,8 @@ pub fn inline(
                         alt: frame.alt,
                         item: &item,
                         beside: beside.as_deref(),
-                        tried: is_tried(frame.src),
+                        place: &place,
+                        tried: tried.as_ref() == Some(&place),
                     };
                     if let Some(told) = late::told(What::Image(frame.alt), stand) {
                         // All of it is read, also in the room of a low picture.
@@ -609,19 +655,15 @@ pub fn inline(
                         } else {
                             (room, Laid::Middle)
                         };
-                        return bare.told(room, &told, of, kept.as_ref(), laid);
+                        return bare.told(room, &told, of, kept.as_ref(), laid, wide);
                     }
                 }
-                Some((None, shape)) => return bare.loading(*shape),
+                Some((None, shape)) => return bare.loading(*shape).key(place),
                 None => {}
             }
             let [width, height] = frame.image.size().unwrap_or([1, 1]);
             let shown = shown.max_w(inline_width(sides((width, height))));
-            let shown = opening(shown, frame.src, frame.alt, &item, beside.as_deref());
-            match is_tried(frame.src) {
-                true => shown.key(TRIED),
-                false => shown,
-            }
+            opening(shown, frame.src, frame.alt, &item, beside.as_deref()).key(place)
         })
 }
 
@@ -639,7 +681,6 @@ fn opening(shown: El, source: &str, alt: &str, item: &str, beside: Option<&str>)
     let menu = menu_of(beside, origin.clone(), called, false);
     let beside = beside.map(str::to_owned);
     stands(shown)
-        .key("picture")
         .role("button")
         .focusable(true)
         .label(name)
@@ -651,11 +692,20 @@ fn opening(shown: El, source: &str, alt: &str, item: &str, beside: Option<&str>)
         })
 }
 
-/// The key of what stands for the picture under `key`: [`TRIED`] or `own`.
-fn key_of(main: &Main, key: &str, own: String) -> String {
-    match main.seen().tried() == Some(key) {
-        true => TRIED.to_owned(),
-        false => own,
+/// The key of the place of the picture under `key` at `spot`: a message, and where in it. It is the
+/// same whatever stands there, so that the keyboard finds the picture after its "Retry" and no
+/// control moves in the tree. Without the spot two places of one picture would have one key.
+fn place_of(key: &str, spot: &str) -> String {
+    let mut hasher = DefaultHasher::new();
+    (key, spot).hash(&mut hasher);
+    format!("image-{:x}", hasher.finish())
+}
+
+/// The same for a picture of a sent message, which only a side chat of a fork shows once more.
+fn sent_place(beside: Option<&str>, id: &str) -> String {
+    match beside {
+        Some(thread) => format!("picture:{thread}:{id}"),
+        None => format!("picture:{id}"),
     }
 }
 
@@ -664,7 +714,8 @@ const LOOKED: (f32, f32) = (160.0, 280.0);
 
 /// A tool's picture at the height a row shows one, or what stands for it until it is here: as large
 /// as it, where that is known, and else as one of 16:9. And whether that says why it is not here.
-fn looked(look: &Look, key: &str, name: &str, main: &Main) -> (El, bool) {
+fn looked(look: &Look, key: &str, name: &str, of: (&Main, &str)) -> (El, bool) {
+    let main = of.0;
     let seen = main.seen();
     let size = |shape: (u32, u32)| {
         let (width, height) = sides(shape);
@@ -685,7 +736,7 @@ fn looked(look: &Look, key: &str, name: &str, main: &Main) -> (El, bool) {
     let place = stands(el().size(wide, high))
         .clip_rounded(8.0)
         .fill(look.raised);
-    match missing(look, place, (wide, high), main, key, name) {
+    match missing(look, place, (wide, high), of, key, name) {
         (told, true) => (edged(told), true),
         (place, false) => {
             let said = text("Loading image…").font(TINY).color(look.muted).wrap();
@@ -709,8 +760,9 @@ pub fn of_tool(
         let origin = entry.origin;
         let menu = menu_of(beside, origin.clone(), name.clone(), false);
         let beside = beside.map(str::to_owned);
-        let (shown, told) = looked(look, &key, &name, main);
-        let shown = shown.key(key_of(main, &key, format!("tool-picture-{index}")));
+        let at = place_of(&key, &format!("tool-picture-{index}"));
+        let (shown, told) = looked(look, &key, &name, (main, &at));
+        let shown = shown.key(at);
         if told {
             return shown.on_secondary_press(menu);
         }
@@ -781,8 +833,9 @@ pub fn strip(look: &Look, pictures: &[Looked], main: &Main, beside: Option<&str>
             path: picture.path.clone(),
         };
         let key = viewer::kept(beside, &viewer::tool_key(&origin));
-        let (shown, told) = looked(look, &key, &name, main);
-        let shown = shown.key(key_of(main, &key, format!("viewed-picture-{index}")));
+        let place = place_of(&key, &format!("viewed-picture-{index}"));
+        let (shown, told) = looked(look, &key, &name, (main, &place));
+        let shown = shown.key(place);
         if picture.pending {
             return shown;
         }
@@ -927,10 +980,9 @@ pub(crate) fn opens(
 }
 
 /// Opens the picture over the window.
-fn pressed(one: &Attached, main: &Main, box_: El) -> El {
+fn pressed(one: &Attached, beside: Option<&str>, box_: El) -> El {
     let id = one.id.clone();
-    let own = format!("picture:{}", one.id);
-    box_.key(key_of(main, &viewer::attached_key(&one.id), own))
+    box_.key(sent_place(beside, &one.id))
         .role("button")
         .focusable(true)
         .label(format!("Preview {}", one.name))

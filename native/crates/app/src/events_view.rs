@@ -703,9 +703,10 @@ fn written(
     };
     let written = links_view::wire_with(look, main, stands, words, written, chips, signs, opened);
     let markdown = &sent.markdown;
-    let written = media::inline(look, written, &item.id, markdown, main, beside, folder);
+    let of = (markdown.as_str(), key.as_str(), lined.as_ref());
+    let written = media::inline(look, written, &item.id, of, main, beside, folder);
     let written = match lined {
-        Some(lined) => lined.written(look, written, main, &item.id, beside, folder),
+        Some(lined) => lined.written(look, written, &key, main, &item.id, beside),
         None => written,
     };
     let written = code_blocks_view::frames(

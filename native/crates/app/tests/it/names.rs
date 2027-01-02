@@ -76,7 +76,7 @@ const SILENT: &[(&str, &str)] = &[
         "the list of the messages opens under the pointer",
     ),
     (
-        "picture",
+        "image-",
         "a small picture in a text: it is no sign, and a press shows it large",
     ),
 ];
@@ -90,7 +90,10 @@ fn silent(element: &ElementInfo, all: &[ElementInfo]) -> bool {
         return false;
     }
     let key = element.key.as_deref().unwrap_or_default();
-    if SILENT.iter().any(|(one, _)| key == *one) {
+    if SILENT
+        .iter()
+        .any(|(one, _)| key == *one || one.ends_with('-') && key.starts_with(one))
+    {
         return false;
     }
     let holds = |outer: &str, inner: &str| {

@@ -2863,9 +2863,9 @@ impl Main {
             main.settle_requests();
             main.follow_rewind();
             main.load_pictures();
-            main.reask_written(!was);
+            let stale = main.reask_written(!was);
             if !was {
-                main.pictures_reconnected();
+                main.pictures_reconnected(stale);
             }
             if !was && main.viewer().is_some_and(|open| open.pane == main.pane()) {
                 main.viewed_reconnected();

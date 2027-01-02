@@ -8,10 +8,11 @@ use talia_native::late_others_scenes::refuse;
 use talia_native::scenes;
 use talia_native::viewer_scenes::serve;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::thread::{Kind, Older};
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
 use crate::forks::side_faults::{ASIDE, hear, hear_of, item, request, side_scene};
-use crate::window::actions;
+use crate::window::{actions, main_of};
 use crate::{scene, scene_in, settle};
 
 const WHY: &str = "The disk of the server does not answer.";
@@ -51,7 +52,7 @@ fn files(runtime: &Runtime<App>, name: &str) -> usize {
     asked.count()
 }
 
-fn refused(runtime: &mut Runtime<App>, tag: &str, why: &str) {
+pub(crate) fn refused(runtime: &mut Runtime<App>, tag: &str, why: &str) {
     runtime.update(|app, _| refuse(app.main_mut().expect("the main screen"), tag, why));
     settle(runtime);
 }
@@ -66,7 +67,7 @@ fn connection(runtime: &mut Runtime<App>, connection: Connection) {
     settle(runtime);
 }
 
-fn breaks(runtime: &mut Runtime<App>) {
+pub(crate) fn breaks(runtime: &mut Runtime<App>) {
     let reason = "The server cannot be reached".into();
     let waiting = Connection::Waiting {
         failures: 2,
@@ -75,7 +76,7 @@ fn breaks(runtime: &mut Runtime<App>) {
     connection(runtime, waiting);
 }
 
-fn comes_back(runtime: &mut Runtime<App>) {
+pub(crate) fn comes_back(runtime: &mut Runtime<App>) {
     connection(runtime, Connection::Connected { failures: 0 });
 }
 
@@ -236,6 +237,19 @@ fn held(runtime: &Runtime<App>) -> String {
         .map_or_else(String::new, |one| one.path)
 }
 
+/// What the keyboard is on is called so.
+fn is_on(runtime: &Runtime<App>, called: &str) -> bool {
+    let mut all = runtime.elements().into_iter();
+    all.find(|one| one.focused)
+        .and_then(|one| one.accessible_name)
+        .is_some_and(|name| name.starts_with(called))
+}
+
+/// On what says why `image` is not here.
+fn is_on_what_is_left(runtime: &Runtime<App>, image: &str) -> bool {
+    is_on(runtime, &format!("Couldn't load the image “{image}”"))
+}
+
 /// With the keyboard on the "Retry" of `image`, pressed.
 fn tried(scene: &str, image: &str) -> Runtime<App> {
     let mut runtime = scene_in(scene, (1360.0, 2000.0), || scenes::NOW);
@@ -278,7 +292,8 @@ fn an_image_that_comes_has_the_keyboard_of_its_retry() {
     {
         let mut runtime = tried(scene, image);
         comes(&mut runtime, |runtime| {
-            labelled(runtime, &retry(image)).is_none() && held(runtime).ends_with("picture-tried")
+            labelled(runtime, &retry(image)).is_none()
+                && is_on(runtime, &format!("Preview {image}"))
         });
         runtime.key(KeyEvent::from(Key::Enter));
         settle(&mut runtime);
@@ -293,14 +308,14 @@ fn what_is_left_of_an_image_has_the_keyboard_of_its_retry() {
         let mut runtime = tried(scene, image);
         refused(&mut runtime, "AssetWorkspaceAssetNotFoundError", "It went.");
         assert!(labelled(&runtime, &retry(image)).is_none(), "{image}");
-        assert!(held(&runtime).ends_with("picture-tried"), "{image}");
+        assert!(is_on_what_is_left(&runtime, image), "{image}");
 
         let mut runtime = tried(scene, image);
         refused(&mut runtime, "", WHY);
         runtime.focus_by_role("button", &retry(image));
         settle(&mut runtime);
         breaks(&mut runtime);
-        assert!(held(&runtime).ends_with("picture-tried"), "{image}");
+        assert!(is_on_what_is_left(&runtime, image), "{image}");
     }
 }
 
@@ -494,4 +509,297 @@ fn the_diff_of_a_subagents_approval_is_tried_again() {
     let (items, requests) = change();
     hear_of(&mut runtime, "oil-thread", &items, &requests);
     of_another_thread(runtime, "oil-thread");
+}
+
+/// An image in a table, a sign between words and one with a line of its own, each of a size that is
+/// known: the connection goes and comes, and no line moves.
+#[test]
+fn an_image_of_known_size_keeps_its_place_without_a_connection() {
+    for width in [1360.0, 400.0] {
+        let mut runtime = scene_in("late-images-sized-away", (width, 2000.0), || scenes::NOW);
+        comes_back(&mut runtime);
+        let images = |runtime: &Runtime<App>| -> Vec<[f32; 4]> {
+            { runtime.elements().into_iter() }
+                .filter(|one| {
+                    one.key
+                        .as_deref()
+                        .is_some_and(|key| key.starts_with("image-"))
+                })
+                .map(|one| one.rect)
+                .collect()
+        };
+        let before = images(&runtime);
+        assert_eq!(before.len(), 5);
+        breaks(&mut runtime);
+        for image in ["The two curves", "Before", "a lamp", "The harbour"] {
+            let away =
+                format!("Not connected. The image “{image}” loads when the connection is back.");
+            assert!(labelled(&runtime, &away).is_some(), "{image}");
+        }
+        assert_eq!(images(&runtime), before, "{width}");
+        comes_back(&mut runtime);
+        assert_eq!(images(&runtime), before, "{width}");
+    }
+}
+
+/// One that failed is as large as the image, where its words have room.
+#[test]
+fn an_image_of_known_size_that_failed_is_as_large_as_it() {
+    let runtime = scene_in("late-images-sized", (1360.0, 2000.0), || scenes::NOW);
+    let of = |image: &str| labelled(&runtime, &lost(image)).expect(image).rect;
+    let [_, _, wide, high] = of("The harbour");
+    assert_eq!((wide, high), (300.0, 190.0));
+    let (before, after) = (of("Before"), of("After"));
+    assert!(after[1] >= before[1] + before[3]);
+    // In a narrow thread what it says and its button are in sight.
+    let runtime = scene_in("late-images-sized", (400.0, 2000.0), || scenes::NOW);
+    let [x, _, wide, _] = labelled(&runtime, &retry("The harbour"))
+        .expect("Retry")
+        .rect;
+    assert!(x + wide <= 400.0, "{x} {wide}");
+}
+
+#[test]
+fn images_that_failed_one_under_the_other_do_not_touch() {
+    let runtime = scene_in("late-images", (1360.0, 2000.0), || scenes::NOW);
+    let of = |image: &str| labelled(&runtime, &lost(image)).expect(image).rect;
+    let (before, after) = (of("Before"), of("After"));
+    assert!(
+        after[1] >= before[1] + before[3] + 7.0,
+        "{before:?} {after:?}"
+    );
+}
+
+/// The same image twice in one answer: each place has a key of its own, which stays, and the
+/// keyboard is where the button was that was pressed.
+#[test]
+fn of_an_image_that_stands_twice_the_one_that_was_tried_has_the_keyboard() {
+    let twice = "First ![The lamp](signs/lamp.png) and again:\n\n![The lamp](signs/lamp.png)\n\n\
+        | Page |\n|---|\n| ![The lamp](signs/lamp.png) |\n";
+    for at in 0..3 {
+        let mut runtime = scene_in("late-images", (1360.0, 2000.0), || scenes::NOW);
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let mut view = main.view.clone();
+            let thread = view.thread.as_mut().expect("a thread");
+            let thread = std::sync::Arc::make_mut(thread);
+            let mut items = thread.items.to_vec();
+            let item = std::sync::Arc::make_mut(&mut items[1]);
+            if let Kind::Assistant { text, .. } = &mut item.kind {
+                *text = twice.into();
+            }
+            thread.items = items.into();
+            main.show_at_once(view);
+            main.want_answer_media("said");
+        });
+        settle(&mut runtime);
+        refused(&mut runtime, "", WHY);
+        let places = |runtime: &Runtime<App>| -> Vec<ElementInfo> {
+            { runtime.elements().into_iter() }
+                .filter(|one| one.label.as_deref() == Some(&lost("The lamp")))
+                .collect()
+        };
+        let before = places(&runtime);
+        assert_eq!(before.len(), 3);
+        let keys: std::collections::HashSet<_> = before.iter().map(|one| &one.key).collect();
+        assert_eq!(keys.len(), 3, "{keys:?}");
+        let button = { runtime.elements().into_iter() }
+            .find(|one| {
+                one.key.as_deref() == Some("late-retry") && one.path.starts_with(&before[at].path)
+            })
+            .expect("Retry");
+        runtime.click(&button.path);
+        settle(&mut runtime);
+        let paths = |all: Vec<ElementInfo>| -> Vec<String> {
+            all.into_iter().map(|one| one.path).collect()
+        };
+        assert_eq!(
+            paths(places(&runtime)),
+            paths(before.clone()),
+            "nothing moves"
+        );
+        let key = before[at].key.clone().expect("a key");
+        let scope = key.clone();
+        runtime.update(move |_, tx| tx.focus_when_shown_in(scope, "late-retry", true));
+        settle(&mut runtime);
+        refused(&mut runtime, "AssetWorkspaceAssetNotFoundError", "It went.");
+        assert!(held(&runtime).ends_with(&key), "{at}: {}", held(&runtime));
+    }
+}
+
+fn viewer_asks(runtime: &Runtime<App>) -> usize {
+    files(runtime, "curves.png")
+}
+
+/// "Retry" of the large view, pressed by the keyboard.
+fn viewer_tried() -> Runtime<App> {
+    let mut runtime = scene("late-viewer");
+    runtime.update(|_, tx| tx.focus_when_shown_in("preview", "late-retry", true));
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert!(held(&runtime).ends_with("/late-retry"));
+    runtime
+}
+
+#[test]
+fn a_file_over_the_limit_says_so_in_the_large_view_and_is_got_once() {
+    let mut runtime = viewer_tried();
+    let before = viewer_asks(&runtime);
+    let long = "The server's answer cannot be read: length limit exceeded";
+    refused(&mut runtime, NOT_REACHED, long);
+    assert_eq!(viewer_asks(&runtime), before);
+    let tile = main_of(&runtime).viewer().expect("the large view").tile();
+    assert!(tile.failed() && !tile.unreached());
+    assert!(
+        held(&runtime).ends_with("/close-preview"),
+        "{}",
+        held(&runtime)
+    );
+}
+
+#[test]
+fn the_large_views_retry_leaves_the_keyboard_a_place_when_the_line_is_cut() {
+    let mut runtime = viewer_tried();
+    breaks(&mut runtime);
+    let place = held(&runtime);
+    assert!(place.ends_with("/close-preview"), "{place}");
+    let mut runtime = viewer_tried();
+    // Given up by the client; the second time it is not asked for by itself.
+    for _ in 0..2 {
+        refused(&mut runtime, NOT_REACHED, "The connection broke.");
+    }
+    let place = held(&runtime);
+    assert!(place.ends_with("/look-again"), "{place}");
+}
+
+/// Two changes wait, with their diffs open: the keyboard goes to the card whose diff came.
+#[test]
+fn a_diff_that_comes_leaves_the_keyboard_on_its_own_card() {
+    let mut runtime = side_scene("tools");
+    let (items, _) = change();
+    let renamed = |from: &Value, pairs: &[(&str, &str)]| {
+        let words = pairs.iter().fold(from.to_string(), |words, (from, to)| {
+            words.replace(from, to)
+        });
+        serde_json::from_str::<Value>(&words).expect("an item")
+    };
+    let others = [
+        ("aside-change", "other-change"),
+        ("aside-asks", "other-asks"),
+        ("let-me", "me-too"),
+        ("\"turn\"", "\"other-turn\""),
+        ("\"n\"", "\"other-n\""),
+        ("src/lamp.rs", "src/horn.rs"),
+    ];
+    let mut all = items.to_vec();
+    all.extend(items.iter().map(|one| renamed(one, &others)));
+    let requests = json!([
+        request("let-me", "file-change", "pending"),
+        request("me-too", "file-change", "pending"),
+    ]);
+    hear(&mut runtime, &all, &requests);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.review("let-me");
+        main.review("me-too");
+    });
+    settle(&mut runtime);
+    let asked = |runtime: &Runtime<App>, item: &str| -> Vec<u64> {
+        { actions(runtime).iter() }
+            .filter_map(|action| match action {
+                Action::Call { number, call } if call.payload["itemId"] == item => Some(*number),
+                _ => None,
+            })
+            .collect()
+    };
+    for (item, label) in [
+        ("aside-change", RETRY_LAMP),
+        ("other-change", "Retry loading the diff of src/horn.rs"),
+    ] {
+        let number = asked(&runtime, item)[0];
+        answer(&mut runtime, number, locked());
+        assert!(labelled(&runtime, label).is_some(), "{label}");
+    }
+    let reviews = |runtime: &Runtime<App>| -> Vec<String> {
+        { runtime.elements().into_iter() }
+            .filter(|one| one.key.as_deref() == Some("review"))
+            .map(|one| one.path)
+            .collect()
+    };
+    let both = reviews(&runtime);
+    assert_eq!(both.len(), 2, "{both:?}");
+    for (at, (item, label)) in [
+        ("other-change", "Retry loading the diff of src/horn.rs"),
+        ("aside-change", RETRY_LAMP),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        runtime.focus_by_role("button", label);
+        runtime.key(KeyEvent::from(Key::Enter));
+        settle(&mut runtime);
+        let number = asked(&runtime, item)[1];
+        let diff = "@@ -1 +1 @@\n-dark\n+lit\n";
+        let whole = json!({"item": {"id": item, "type": "file_change", "runId": "run",
+            "nodeId": "node", "ordinal": 1, "status": "running", "fileName": "src/x.rs",
+            "diff": diff}});
+        answer(&mut runtime, number, Ok(whole));
+        assert!(labelled(&runtime, label).is_none(), "{label}");
+        assert_eq!(held(&runtime), both[1 - at], "{item}");
+    }
+}
+
+/// The server says that it may not be read: no button, and the next connection asks for nothing.
+#[test]
+fn a_diff_that_no_second_try_brings_has_no_retry() {
+    let mut runtime = side_scene("tools");
+    let (items, requests) = change();
+    hear(&mut runtime, &items, &requests);
+    review(&mut runtime);
+    let asked = steps(&runtime, ASIDE);
+    let denied = Err(Refusal {
+        tag: "EnvironmentAuthorizationError".to_owned(),
+        text: "The database is locked".to_owned(),
+    });
+    answer(&mut runtime, asked[0], denied);
+    assert!(with_words(&runtime, DIFF).is_some());
+    assert!(labelled(&runtime, RETRY_LAMP).is_none());
+    breaks(&mut runtime);
+    comes_back(&mut runtime);
+    assert!(with_words(&runtime, DIFF).is_some());
+    assert_eq!(steps(&runtime, ASIDE).len(), 1);
+}
+
+#[test]
+fn earlier_messages_are_asked_for_again_by_the_next_connection() {
+    let loads = |runtime: &Runtime<App>| {
+        let all = actions(runtime).iter();
+        all.filter(|action| matches!(action, Action::LoadOlder))
+            .count()
+    };
+    let mut runtime = scene("late-earlier");
+    let before = loads(&runtime);
+    // As the client tells of it: what was lost can be asked for again (`older_lost`).
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let thread = view.thread.as_mut().expect("a thread");
+        std::sync::Arc::make_mut(thread).older = Older::More;
+        view.connection = Connection::Waiting {
+            failures: 2,
+            reason: "The server cannot be reached".into(),
+        };
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    let why = "It is tried again when the connection is back.";
+    assert!(with_words(&runtime, why).is_some());
+    assert_eq!(loads(&runtime), before);
+    comes_back(&mut runtime);
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(&mut runtime);
+    assert_eq!(loads(&runtime), before + 1);
 }
