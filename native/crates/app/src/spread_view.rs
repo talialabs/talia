@@ -32,7 +32,6 @@ pub(crate) fn chip(app: &App, look: &Look, main: &Main) -> Option<El> {
     } else {
         format!("Run on: {label}")
     };
-    let sign = glance_view::machine_sign(main.drawn_config().machine());
     Some(pane_view::opens(
         main,
         mark_of(Menu::Machine),
@@ -48,7 +47,10 @@ pub(crate) fn chip(app: &App, look: &Look, main: &Main) -> Option<El> {
             .radius(6.0)
             .items_center()
             .hover_fill(look.hover)
-            .child(icon(sign, 13.0).color(look.muted))
+            .child(match main.drawn_machine() {
+                Some(kind) => icon(glance_view::machine_sign(kind), 13.0).color(look.muted),
+                None => el().size(13.0, 13.0),
+            })
             .child(text(label).font(TINY_MEDIUM).color(if offline {
                 look.waiting
             } else {
@@ -157,7 +159,7 @@ fn divider(look: &Look) -> El {
 
 fn machine(app: &App, look: &Look, main: &Main, one: &Choice, chosen: bool, pinned: bool) -> El {
     let kind = app.server_screen(&one.environment);
-    let kind = kind.map(|screen| screen.drawn_config().machine());
+    let kind = kind.map(Main::drawn_machine);
     let status = if one.connected { "Online" } else { "Offline" };
     let environment = one.environment.clone();
     line(

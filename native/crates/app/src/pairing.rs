@@ -33,6 +33,10 @@ pub(crate) fn escape(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
 /// `high` is the window's height.
 pub fn view(app: &App, pairing: &Pairing, dark: bool, high: f32) -> El {
     let look = app.look(dark);
+    if matches!(pairing.phase, Phase::Starting(_)) {
+        let empty = col().key("starting").w_full().h_full();
+        return empty.fill(look.window).window_drag();
+    }
     let asking = pairing.phase == Phase::Asking;
     // With a server already paired this is where another one is added.
     let more = app.can_go_back();
@@ -109,6 +113,7 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool, high: f32) -> El {
         Phase::Editing
         | Phase::Asking
         | Phase::Opening
+        | Phase::Starting(_)
         | Phase::Unopened { .. }
         | Phase::Replace { .. } => None,
     };

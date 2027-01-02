@@ -71,6 +71,7 @@ pub(super) fn open_in_side(main: &mut Main, thread: &str, menu: Menu, tx: &mut T
         .thread(thread)
         .is_some_and(|row| match menu {
             Menu::Options => main.catalog().has_options(&main.selection_of(row)),
+            Menu::Model => !main.config_to_come(),
             Menu::Branch => !row.cwd.is_empty() && main.branch_of(row).is_some(),
             _ => true,
         });
@@ -167,7 +168,8 @@ pub(super) fn keyboard_in(there: bool, main: &Main, tx: &mut Tx) -> bool {
 
 /// `modelPicker.toggle`.
 pub(super) fn model_menu(main: &mut Main) -> bool {
-    let there = main.selection().is_some();
+    // Its button is not there yet, and the list would be empty.
+    let there = main.selection().is_some() && !main.config_to_come();
     if there {
         main.open_menu(Menu::Model);
     }

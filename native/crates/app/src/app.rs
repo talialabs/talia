@@ -350,6 +350,10 @@ const BESIDE: WakeKey = WakeKey::new(159);
 const HINGE: WakeKey = WakeKey::new(180);
 /// A timed hide of a machine's warning ends.
 const PRESSURE: WakeKey = WakeKey::new(251);
+/// The form is shown while the system takes its time with the token: [`App::starting_tick`].
+const STARTING: WakeKey = WakeKey::new(306);
+/// How long the window stays empty for that.
+const FORM_AFTER: Millis = 600;
 /// How long a chosen answer is shown before the next question, as in the web app.
 const ADVANCE_AFTER: Millis = 200;
 
@@ -607,6 +611,9 @@ pub enum Phase {
     Asking,
     /// The token of a saved server is being fetched.
     Opening,
+    /// The app has just started and looks for the server of the last time: the window is empty, as
+    /// the form would flash. From then on it is [`Self::Opening`]: the system may ask the person.
+    Starting(Option<Millis>),
     /// A paired server that cannot be opened now, and why.
     Unopened {
         environment_id: String,
@@ -1273,6 +1280,38 @@ impl App {
         self.now = (self.clock)();
     }
 
+    /// The window is empty until it is known which server is opened.
+    pub fn starts_empty(&mut self) {
+        let phase = Phase::Starting(None);
+        self.screen = Screen::Pairing(Box::new(Pairing {
+            phase,
+            ..Pairing::default()
+        }));
+    }
+
+    /// The system takes its time with the token, or another app with the files: the form is shown,
+    /// and says that a server is opened where one is known.
+    fn starting_tick(&mut self, tx: &mut Tx) -> bool {
+        let now = self.time();
+        let none = self.machines.known.is_empty();
+        let Screen::Pairing(pairing) = &mut self.screen else {
+            return false;
+        };
+        let Phase::Starting(Some(at)) = pairing.phase else {
+            return false;
+        };
+        if now < at {
+            tx.wake_at_unix_key(STARTING, at);
+            return false;
+        }
+        pairing.phase = if none {
+            Phase::default()
+        } else {
+            Phase::Opening
+        };
+        true
+    }
+
     /// After the first frame: goes on with the session of the last time.
     pub fn resume(&mut self) {
         sweep_copies(&self.store);
@@ -1284,11 +1323,13 @@ impl App {
         self.read_machines();
         self.take_up_run();
         self.start_here();
-        if self.store.asks()
-            && !self.machines.known.is_empty()
-            && let Screen::Pairing(pairing) = &mut self.screen
-        {
-            pairing.phase = Phase::Opening;
+        if let Screen::Pairing(pairing) = &mut self.screen {
+            if let Phase::Starting(until) = &mut pairing.phase {
+                // Another running app may hold the files for a while too.
+                *until = Some((self.clock)() + FORM_AFTER);
+            } else if self.store.asks() && !self.machines.known.is_empty() {
+                pairing.phase = Phase::Opening;
+            }
         }
         let turn = self.machines.turn;
         self.keep(None, Store::current, move |app, opened, tx| {
@@ -1301,7 +1342,7 @@ impl App {
                 if let Some(opened) = opened {
                     app.show_opened(opened, tx);
                 } else if let Screen::Pairing(pairing) = &mut app.screen
-                    && pairing.phase == Phase::Opening
+                    && matches!(pairing.phase, Phase::Opening | Phase::Starting(_))
                 {
                     pairing.phase = Phase::default();
                 }
@@ -1572,9 +1613,18 @@ impl App {
         { std::iter::once(front).chain(beside) }
             .filter_map(|main| self.next_change_of(main))
             .chain(self.labels_change_at(front))
+            .chain(front.config_wait_ends_at())
+            // Also of those that are not on the window: their rows are in its list.
+            .chain({ self.machines.parked_screens() }.filter_map(Main::config_wait_ends_at))
             .chain(self.left_recordings_due())
             .chain(self.providers_checked_changes(front))
             .min()
+    }
+
+    /// For tests: Rune's next timer may be another one, which is due earlier.
+    #[doc(hidden)]
+    pub fn wakes_next_at(&self) -> Option<Millis> {
+        self.next_change()
     }
 
     /// When "Checked 5m ago" on the open providers page reads differently.
@@ -1876,6 +1926,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         tx.set_font_smoothing(mode);
     }
     let mut changed = app.hear_keeper(tx);
+    changed |= app.starting_tick(tx);
     changed |= app.hear_asked();
     changed |= app.take_pairing();
     changed |= app.tend_linked(tx);
@@ -2154,6 +2205,7 @@ impl Main {
         }
         self.settle_limits();
         self.offline_tick(now);
+        changed |= self.config_wait_tick(now);
         changed |= self.side_advance_due(now);
         changed |= self.linked_retry_due(now);
         self.each_pane(|main| {
@@ -3017,6 +3069,7 @@ impl Main {
             Event::Voice { number, heard } => self.voice_heard(number, heard),
             Event::ReadAloud { number, heard } => self.read_aloud_heard(number, heard),
             Event::KeptConfig(config) => self.keep_drawn_config(config),
+            Event::NoKeptConfig => self.no_kept_config(),
             Event::OfferWithheld => self.linked_threads.withheld = true,
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Access { number, answer } => self.access_answered(number, answer),

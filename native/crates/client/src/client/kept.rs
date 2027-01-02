@@ -14,16 +14,14 @@ impl Worker {
     pub(super) async fn show_kept_list(&mut self) {
         self.read_found().await;
         let Some(kept) = &mut self.kept else {
-            return;
+            return self.tell(Event::NoKeptConfig);
         };
         let (config, list, way) =
             tokio::join!(kept.read_config(), kept.read_list(), kept.read_way());
         let list = list.map(|list| kept.go_on_with_list(list));
         self.ways.recall(way);
         // Before the list, whose rows are drawn with it.
-        if let Some(config) = config {
-            self.tell(Event::KeptConfig(config));
-        }
+        self.tell(config.map_or(Event::NoKeptConfig, Event::KeptConfig));
         if let Some(list) = list {
             self.shell = list;
             self.publish_shell();

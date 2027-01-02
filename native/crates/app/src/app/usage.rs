@@ -391,6 +391,11 @@ impl Main {
         self.usage.may_answer == Some(true)
     }
 
+    /// Whether the server has said that, or could not be asked.
+    pub(crate) fn says_who_manages(&self) -> bool {
+        self.may_answer_providers().is_some()
+    }
+
     /// The same, and whether it is still being asked (`None`) or the asking failed.
     pub(super) fn may_answer_providers(&self) -> Option<Result<bool, ()>> {
         match self.usage.may_answer {

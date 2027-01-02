@@ -404,6 +404,8 @@ pub enum Event {
     /// What this computer kept of the server's configuration ([`crate::settings::SUBSCRIBE`]), for
     /// drawing until the server says it. It has only what rows of the list are drawn with.
     KeptConfig(Value),
+    /// This computer kept none of it: until the server says it, nothing is known of it.
+    NoKeptConfig,
     /// Of an [`Action::Watch`].
     Seen { number: u64, seen: Seen },
     /// The answer to an [`Action::Access`].

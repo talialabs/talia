@@ -10,7 +10,7 @@ use talia_native_client::limits::{self, Checks, Details, Reading};
 use talia_native_client::model_list::ModelList;
 use talia_native_client::preferences;
 use talia_native_client::project_setup::ACCESS;
-use talia_native_client::settings::{self, Appearance, Config};
+use talia_native_client::settings::{self, Appearance, Config, Machine};
 use talia_native_client::thread_groups;
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, Follow, News, commits};
@@ -166,6 +166,10 @@ pub enum Choice {
     SnoozeUnit(u64),
 }
 
+/// How long a connected server may take to say its list and its configuration before what is known is shown
+/// without it. On a slow line (400 ms, 40 kB a second) it takes 1.5 s.
+const CONFIG_WAIT: Millis = 6_000;
+
 /// What is drawn before the server has said its configuration.
 struct Kept {
     config: Config,
@@ -180,6 +184,10 @@ pub struct State {
     config: Config,
     /// What this device kept of it, until the server says it.
     kept: Option<Box<Kept>>,
+    /// This device said that it kept nothing of it.
+    nothing_kept: bool,
+    /// Until when what needs the configuration is left empty: [`CONFIG_WAIT`] after the connection.
+    empty_until: Option<Millis>,
     /// What `config` says of the providers' limits.
     reading: Reading,
     /// The section of the settings page that is shown, while it is open.
@@ -551,6 +559,73 @@ impl Main {
         }));
     }
 
+    pub(super) fn no_kept_config(&mut self) {
+        self.settings.nothing_kept = true;
+    }
+
+    /// The very first start with this server: its configuration is on its way, and none of it was
+    /// kept. What needs it is left empty in its place until then, as a guess would be corrected in
+    /// front of the person. Not once the server cannot be reached: a guess is better than nothing.
+    #[must_use]
+    pub(crate) fn config_to_come(&self) -> bool {
+        self.first_time() && !self.settings.config.loaded() && self.settings.kept.is_none()
+    }
+
+    /// The same of the list, before which nobody knows which thread is opened, if any, and whether
+    /// the details card stands beside it: the message field, which takes nothing yet, would jump.
+    #[must_use]
+    pub(crate) fn list_to_come(&self) -> bool {
+        self.first_time() && !self.view.shell.loaded && self.thread_id().is_none()
+    }
+
+    fn first_time(&self) -> bool {
+        self.settings.nothing_kept && self.first_attempt()
+    }
+
+    fn first_attempt(&self) -> bool {
+        use talia_native_client::connection::State::{Connected, Connecting};
+        matches!(
+            self.view.connection,
+            Connecting { failures: 0 } | Connected { failures: 0 }
+        )
+    }
+
+    /// A server that is connected and does not say them in time: what is known is shown after all.
+    /// True when that is so from now on.
+    pub(super) fn config_wait_tick(&mut self, now: Millis) -> bool {
+        use talia_native_client::connection::State::Connected;
+        // For good: a device that waits for approval, and "Retry now", come back to an attempt
+        // without failures, and what was shown in between would go again.
+        self.settings.nothing_kept &= self.first_attempt();
+        let to_come = self.config_to_come() || self.list_to_come();
+        if !to_come || !matches!(self.view.connection, Connected { .. }) {
+            self.settings.empty_until = None;
+            return false;
+        }
+        let until = *self.settings.empty_until.get_or_insert(now + CONFIG_WAIT);
+        let over = now >= until;
+        if over {
+            self.settings.nothing_kept = false;
+            self.settings.empty_until = None;
+        }
+        over
+    }
+
+    /// For tests, as the rest of it is for what is drawn.
+    #[doc(hidden)]
+    pub fn waits_for_config(&self) -> bool {
+        self.config_to_come()
+    }
+
+    pub(super) fn config_wait_ends_at(&self) -> Option<Millis> {
+        self.settings.empty_until
+    }
+
+    /// The kind of machine for its sign; none while that is to come.
+    pub(crate) fn drawn_machine(&self) -> Option<Machine> {
+        (!self.config_to_come()).then(|| self.drawn_config().machine())
+    }
+
     fn kept_config(&self) -> Option<&Kept> {
         { self.settings.kept.as_deref() }.filter(|_| !self.settings.config.loaded())
     }
@@ -695,10 +770,15 @@ impl Main {
         }
         let follow = Follow::always(settings::SUBSCRIBE, asked);
         self.follow(follow, |main, news| {
-            if let News::Values(events) = news {
-                for event in &events {
-                    main.configured(event);
+            match news {
+                News::Values(events) => {
+                    for event in &events {
+                        main.configured(event);
+                    }
                 }
+                // An older server that does not say it: nothing is waited for.
+                News::Ended(_) => main.settings.nothing_kept = false,
+                News::Again => {}
             }
         });
     }

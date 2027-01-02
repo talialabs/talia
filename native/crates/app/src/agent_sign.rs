@@ -60,6 +60,7 @@ fn stack(thread: &ThreadRow) -> impl Iterator<Item = &str> {
 
 /// What changes when the signs of a row do, for one that is kept.
 pub(crate) fn row_version(look: &Look, main: &Main, thread: &ThreadRow) -> impl std::hash::Hash {
+    let to_come = main.config_to_come();
     let all = stack(thread).map(|instance| {
         let entry = main.drawn_accounts().provider(instance);
         (
@@ -68,13 +69,17 @@ pub(crate) fn row_version(look: &Look, main: &Main, thread: &ThreadRow) -> impl 
             entry.map(|one| (one.driver.clone(), one.initials.clone(), one.accent.clone())),
         )
     });
-    all.collect::<Vec<_>>()
+    (to_come, all.collect::<Vec<_>>())
 }
 
 /// The signs of a thread's row: faint under one another what it ran on before, and in front the
 /// account it is on, badged where another has the same sign.
 pub(crate) fn row_signs(look: &Look, main: &Main, thread: &ThreadRow) -> El {
     let mut signs = row().items_end();
+    if main.config_to_come() {
+        // Which logo an account has, and whether it has a tab, is not known yet.
+        return signs.size(12.0, 12.0);
+    }
     let mut all = stack(thread).peekable();
     while let Some(instance) = all.next() {
         let sign = on_row(look, main, instance);

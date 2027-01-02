@@ -130,7 +130,7 @@ fn one(
     let pieces = Pieces {
         thread,
         environment: &main.environment,
-        machine: glance_view::machine(look, main.drawn_config().machine()),
+        machine: glance_view::machine(look, main.drawn_machine()),
         project_icon: crate::project_setup_view::icon::of(look, main, &draft.project, 16.0),
         title,
         pen: None,

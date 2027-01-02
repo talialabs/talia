@@ -328,12 +328,18 @@ fn fold(
 /// "Don't allow", goes to the switch on its card in the settings.
 fn access(look: &Look, main: &Main) -> El {
     let may = main.may_manage_providers();
+    // Whether it may is the server's to say, and no word stands there that it would take back.
+    let known = !main.draws_kept() && main.says_who_manages();
     let asks = main.may_set_up_usage();
     let name = line(look, &icons::CLOCK)
         .key("limits-access")
         .role("link")
         .focusable(true)
-        .label(if may { "Limits" } else { "Limits: Unavailable" })
+        .label(if may || !known {
+            "Limits"
+        } else {
+            "Limits: Unavailable"
+        })
         .help("Allow usage access to show this agent's limits.\nOpen usage")
         .grow(1.0)
         .hover_fill(look.hover)
@@ -344,7 +350,9 @@ fn access(look: &Look, main: &Main) -> El {
                 .color(look.title)
                 .grow(1.0),
         )
-        .children((!may).then(|| text("Unavailable").font(SMALL_MEDIUM).color(look.muted)));
+        .children(
+            (known && !may).then(|| text("Unavailable").font(SMALL_MEDIUM).color(look.muted)),
+        );
     let set_up = may.then(|| {
         row()
             .key("limits-set-up")

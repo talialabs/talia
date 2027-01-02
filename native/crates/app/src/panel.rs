@@ -198,9 +198,14 @@ fn blocks(look: &Look, app: &App, main: &Main, now: Millis) -> Vec<El> {
     // What is drawn, in order; a block that draws nothing is no part of any group.
     let mut drawn: Vec<(Kind, &'static str, Vec<El>)> = Vec::new();
     let mut empty: Vec<&'static str> = Vec::new();
+    let mut to_come = false;
     for block in &shown {
         let block: &'static str = block;
+        // Whether the account has limits is not known yet, so what stands under them waits too: it
+        // would be pushed down.
+        to_come |= block == "usage" && main.card_shows("usage") && main.config_to_come();
         let content = match block {
+            _ if to_come => Vec::new(),
             "environment" => {
                 if let Some(machine) = draft.and_then(|draft| draft_machine(app, look, main, draft))
                 {
@@ -273,7 +278,7 @@ fn blocks(look: &Look, app: &App, main: &Main, now: Millis) -> Vec<El> {
     if let Some(workflows) = workflows {
         drawn.insert(below, (Kind::Section, "workflows", vec![workflows]));
     }
-    if drawn.is_empty() {
+    if drawn.is_empty() && !to_come {
         let choose = crate::details_card_view::choose_parts(look);
         drawn.push((Kind::Row, "choose", vec![choose]));
     }

@@ -4,12 +4,15 @@ use std::sync::Arc;
 
 use rune::{Color, ElementInfo, Runtime};
 use serde_json::{Value, json};
-use talia_native::app::App;
 use talia_native::app::pages::Page;
-use talia_native_client::{Action, Event, Store};
+use talia_native::app::{App, Main, Screen, Server};
+use talia_native_client::connection::State;
+use talia_native_client::shell::ShellView;
+use talia_native_client::{Action, Event, Store, View};
 
+use crate::double_press::wait;
 use crate::window::{actions, main_of};
-use crate::{FRAME, scene, scene_folder, settle};
+use crate::{FRAME, goes_on, scene, scene_folder, scene_in, scene_timed, settle};
 
 fn find(runtime: &Runtime<App>, key: &str) -> Option<ElementInfo> {
     let mut all = runtime.elements().into_iter();
@@ -160,6 +163,262 @@ fn a_start_shows_the_model_and_the_last_limits_before_the_server_has_spoken() {
     assert_ne!(ink(&runtime, "limit-five_hour", "95%"), old);
     press(&mut runtime, "effort");
     assert!(main_of(&runtime).menu().is_some());
+}
+
+/// The very first start: nothing was kept, and the server says its list before its configuration.
+/// Nothing is guessed, and what is there then does not move when the rest comes.
+#[test]
+fn the_first_start_corrects_nothing_it_has_shown() {
+    for size in [(1360.0, 860.0), (400.0, 860.0)] {
+        let mut runtime = scene_in("limits-plain", size, || talia_native::scenes::NOW);
+        let config = main_of(&runtime).server_config().value().clone();
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.view.catalog = Arc::default();
+            main.view.connection = State::Connected { failures: 0 };
+            main.set_config(&Value::Null);
+            main.heard(Event::NoKeptConfig);
+        });
+        settle(&mut runtime);
+        for guessed in ["model", "effort", "limits", "machine-server", "sign-claude"] {
+            assert!(find(&runtime, guessed).is_none(), "{guessed} at {size:?}");
+        }
+        let all = |runtime: &Runtime<App>| {
+            let drawn = runtime.elements().into_iter().filter(|one| !one.exiting);
+            let words = drawn.filter_map(|one| Some((one.text?, one.rect)));
+            words.collect::<Vec<_>>()
+        };
+        let first = all(&runtime);
+        assert!(first.len() > 5, "{first:?}");
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.set_config(&config);
+        });
+        settle(&mut runtime);
+        assert!(find(&runtime, "model").is_some());
+        let last = all(&runtime);
+        for (words, rect) in first {
+            let stays = { last.iter() }.any(|(said, at)| {
+                *said == words && at.iter().zip(rect).all(|(a, b)| (a - b).abs() < 0.5)
+            });
+            assert!(stays, "{words} at {rect:?} in {size:?}: {last:?}");
+        }
+        if size.0 > 1_000.0 {
+            for came in ["limits", "machine-server", "sign-claude"] {
+                assert!(find(&runtime, came).is_some(), "{came}");
+            }
+        }
+    }
+}
+
+/// A server that cannot be reached will not say it: then a guess is better than nothing.
+#[test]
+fn without_a_connection_the_model_is_named_as_well_as_it_is_known() {
+    let mut runtime = scene("limits-plain");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.view.catalog = Arc::default();
+        main.view.connection = State::Connecting { failures: 1 };
+        main.set_config(&Value::Null);
+        main.heard(Event::NoKeptConfig);
+    });
+    settle(&mut runtime);
+    assert!(find(&runtime, "model").is_some());
+}
+
+/// A server that this computer has never seen: its list and its configuration are on their way.
+fn never_seen(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| {
+        let mut main = Main::new(Server::Scripted(Vec::new()));
+        main.view.connection = State::Connected { failures: 0 };
+        main.heard(Event::NoKeptConfig);
+        app.screen = Screen::Main(Box::new(main));
+    });
+    settle(runtime);
+}
+
+fn show(runtime: &mut Runtime<App>, view: &View) {
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("the main screen");
+        main.show(view.clone(), tx);
+    });
+}
+
+/// Until the list is there nobody knows which thread is opened, and whether the card is beside it:
+/// the message field comes with the list and is at its place at once, also where there is no thread.
+#[test]
+fn the_message_field_comes_at_its_place_with_the_first_list() {
+    for empty in [false, true] {
+        let mut runtime = scene("limits-plain");
+        let mut view = main_of(&runtime).view.clone();
+        if empty {
+            view.thread = None;
+            view.shell = Arc::new(ShellView {
+                loaded: true,
+                ..ShellView::default()
+            });
+        }
+        never_seen(&mut runtime);
+        assert!(find(&runtime, "composer").is_none());
+        show(&mut runtime, &view);
+        runtime.frame(FRAME);
+        let first = at(&runtime, "composer").rect;
+        settle(&mut runtime);
+        assert_eq!(at(&runtime, "composer").rect, first, "no thread: {empty}");
+        assert_eq!(find(&runtime, "card-surface").is_none(), empty);
+    }
+}
+
+/// What wakes the window by itself, and polls.
+fn poll(runtime: &mut Runtime<App>) {
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(runtime);
+}
+
+/// A machine that has to approve this device first is asked again every four seconds, and a press on
+/// "Retry now" counts no failure either: what was shown when the first attempt was over stays.
+#[test]
+fn what_is_shown_after_the_first_attempt_stays_while_it_is_tried_again() {
+    let mut runtime = scene("limits-plain");
+    let view = main_of(&runtime).view.clone();
+    never_seen(&mut runtime);
+    let attempt = |runtime: &mut Runtime<App>, state: State| {
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.view.connection = state;
+        poll(runtime);
+    };
+    // The very first one: nothing is over yet, however often the window wakes.
+    for _ in 0..2 {
+        attempt(&mut runtime, State::Connecting { failures: 0 });
+        assert!(find(&runtime, "composer").is_none());
+    }
+    for _ in 0..2 {
+        let reason = "Approve this device on the machine.".into();
+        attempt(
+            &mut runtime,
+            State::Waiting {
+                failures: 0,
+                reason,
+            },
+        );
+        let waits = at(&runtime, "composer").rect;
+        attempt(&mut runtime, State::Connecting { failures: 0 });
+        assert_eq!(at(&runtime, "composer").rect, waits);
+    }
+    // The same of the model, in a thread whose server has not said its configuration.
+    show(&mut runtime, &view);
+    attempt(&mut runtime, State::Connecting { failures: 0 });
+    assert!(find(&runtime, "model").is_some());
+}
+
+/// The list of models has no button yet, and nothing in it: its key does nothing.
+#[test]
+fn the_key_of_the_models_waits_for_the_configuration() {
+    let mut runtime = scene("limits-plain");
+    let view = main_of(&runtime).view.clone();
+    let config = main_of(&runtime).server_config().value().clone();
+    never_seen(&mut runtime);
+    show(&mut runtime, &view);
+    settle(&mut runtime);
+    let toggle = |runtime: &mut Runtime<App>| {
+        runtime.update(|app, tx| {
+            let main = app.main_mut().expect("the main screen");
+            main.run_command("modelPicker.toggle", talia_native::scenes::NOW, tx);
+        });
+        settle(runtime);
+    };
+    toggle(&mut runtime);
+    assert!(main_of(&runtime).menu().is_none());
+    runtime.update(|app, _| app.main_mut().expect("the main screen").set_config(&config));
+    toggle(&mut runtime);
+    assert!(main_of(&runtime).menu().is_some());
+}
+
+/// With "Usage limits" first all of the card waits for them: it does not say that nothing is chosen.
+#[test]
+fn a_card_that_waits_from_its_first_row_on_does_not_ask_what_to_show() {
+    let mut runtime = scene("limits-plain");
+    let view = main_of(&runtime).view.clone();
+    never_seen(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let first = main.card_order()[0];
+        main.move_card_block("usage", first);
+    });
+    show(&mut runtime, &view);
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).card_order()[0], "usage");
+    assert!(find(&runtime, "card-surface").is_some());
+    assert!(find(&runtime, "card-choose").is_none());
+}
+
+/// Rows of a server that is not on the window are in its list too: their signs come as well.
+#[test]
+fn a_server_beside_the_shown_one_is_not_waited_for_longer() {
+    let mut runtime = scene_timed("limits-plain", goes_on);
+    never_seen(&mut runtime);
+    runtime.update(|app, _| {
+        app.put_aside_scripted("there");
+        app.screen = Screen::Main(Box::new(Main::new(Server::Scripted(Vec::new()))));
+        app.name_scripted("here");
+    });
+    let waits = |runtime: &mut Runtime<App>| {
+        poll(runtime);
+        let there = runtime.state.scripted_aside("there").expect("its screen");
+        there.waits_for_config()
+    };
+    assert!(waits(&mut runtime));
+    wait(&mut runtime, 5.5);
+    assert!(waits(&mut runtime));
+    wait(&mut runtime, 1.0);
+    assert!(!waits(&mut runtime));
+}
+
+/// A server that is connected and says neither its list nor its configuration, as one that is much
+/// older: what is known is shown after six seconds, and not before.
+#[test]
+fn nothing_stays_empty_when_the_server_does_not_speak() {
+    let mut runtime = scene_timed("limits-plain", goes_on);
+    let view = main_of(&runtime).view.clone();
+    never_seen(&mut runtime);
+    poll(&mut runtime);
+    // The window wakes for it by itself.
+    let due = runtime.state.wakes_next_at().expect("a time to wake at");
+    let left = due - goes_on();
+    assert!((1..=6_000).contains(&left), "in {left} ms");
+    wait(&mut runtime, 4.0);
+    poll(&mut runtime);
+    assert!(find(&runtime, "composer").is_none());
+    wait(&mut runtime, 2.5);
+    poll(&mut runtime);
+    assert!(find(&runtime, "composer").is_some());
+    assert_eq!(runtime.state.wakes_next_at(), None, "once is enough");
+    show(&mut runtime, &view);
+    settle(&mut runtime);
+    assert!(find(&runtime, "model").is_some());
+}
+
+/// An account that is to grant access first: its row is there from the start, and says nothing
+/// that the server's answer would take back.
+#[test]
+fn the_row_that_asks_for_access_is_there_before_the_server_has_spoken() {
+    let mut runtime = scene("limits-access");
+    let live = at(&runtime, "limits-access").rect;
+    let config = main_of(&runtime).server_config().value().clone();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.may_manage(None);
+        main.view.catalog = Arc::default();
+        main.set_config(&Value::Null);
+        main.heard(Event::KeptConfig(config));
+    });
+    settle(&mut runtime);
+    assert_eq!(said(&runtime, "limits-access"), "Limits");
+    assert!(find(&runtime, "limits-set-up").is_none());
+    let kept = at(&runtime, "limits-access").rect;
+    assert_eq!([kept[0], kept[1], kept[3]], [live[0], live[1], live[3]]);
 }
 
 /// Where the words of a row stand and how wide they are, by the font they are drawn with.

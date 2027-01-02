@@ -1225,7 +1225,8 @@ impl App {
             // The last one shown may still be opening, while the system asks for its token.
             // Else only a screen with nothing of the person's on it, and nowhere to go back to.
             Screen::Pairing(pairing) => {
-                let opening = chosen.as_ref() == Some(&id) && pairing.phase == Phase::Opening;
+                let opening = chosen.as_ref() == Some(&id)
+                    && matches!(pairing.phase, Phase::Opening | Phase::Starting(_));
                 let busy = matches!(pairing.phase, Phase::Asking | Phase::Replace { .. });
                 opening || (pairing.link.text.is_empty() && !busy && !self.can_go_back())
             }

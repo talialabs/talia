@@ -1145,6 +1145,10 @@ fn models_and_the_last_limits_are_kept_without_whose_they_are() {
     let mut refused = account("refused", 1, json!({}));
     refused["usageLimits"]["unavailable"] =
         json!({"reason": "probeFailed", "message": "no answer for made-up-address"});
+    let mut asks = account("asks", 1, json!({}));
+    asks["usageLimits"]["windows"] = json!([]);
+    asks["usageLimits"]["needsUsageAccess"] = true.into();
+    asks["usageLimits"]["login"] = "made-up".into();
     let providers = |used: u8| {
         json!([
             account(
@@ -1155,6 +1159,7 @@ fn models_and_the_last_limits_are_kept_without_whose_they_are() {
             account("hub", 2, json!({"endpoint": "http://made-up"})),
             account("quoted", 3, json!({})),
             refused.clone(),
+            asks.clone(),
         ])
     };
     let source = |id: &str| {
@@ -1189,6 +1194,12 @@ fn models_and_the_last_limits_are_kept_without_whose_they_are() {
     let none = limits(&kept)[3].clone().expect("its row");
     assert_eq!(none.unavailable, Some(("probeFailed".to_owned(), None)));
     assert!(none.windows.is_empty());
+    assert_eq!(limits(&kept)[4], limits(&whole)[4]);
+    assert!(
+        limits(&kept)[4]
+            .as_ref()
+            .is_some_and(|one| one.needs_access)
+    );
 
     // Each new reading is kept, and one that is quoted from now on goes.
     let news = json!({"type": "providerStatuses", "payload": {"providers": providers(50)}});

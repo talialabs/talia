@@ -3884,6 +3884,19 @@ thread and the width of the list stay.
   has quotas of another source are not kept: more is shown of them than what the
   account says of itself. Of an account without limits only the kind of reason is kept, so that the row
   "Limits: Unavailable" does not push the card down later; the provider's words may have an address in them.
+  Of an account that must first grant access to its usage only that is kept, for the same reason.
+- At the very first start with a server nothing is kept, and the client says so (`Event::NoKeptConfig`).
+  Until the configuration comes `Main::config_to_come` is true: signs of accounts and machines, the
+  model with its account and effort, and the card from "Limits" on are left empty, in their room where it
+  is known, and come in one frame. Take `Main::drawn_machine` for a machine's sign, not a guess. Before
+  the first list the message field is left out too (`list_to_come`): it takes nothing yet, and nobody
+  knows whether the details card will stand beside it. Both end for good with the first attempt
+  that is over (a device that waits for approval comes back to an attempt without failures every four
+  seconds), when the server refuses, and six seconds after the connection (`CONFIG_WAIT`): a guess is better
+  than nothing. That time runs for servers that are not on the window too: their rows are in its list.
+- The window opens before it is known which server is opened (`App::resume` runs after the first
+  frame). It is empty until then (`Phase::Starting`), not the form "Connect to your server". After 0.6 s
+  the form comes all the same: the system may ask for the token (Keychain), or another app hold the files.
 - What this device keeps of an SSH server goes by the address in the saved list
   (`pull_sharing::address`), never by `Main::origin`: that is a door on this
   computer with another port at each start.

@@ -221,7 +221,11 @@ pub(crate) fn marks(
 }
 
 /// The sign of the server's machine, before its name on a card (`EnvironmentMachineIcon`).
-pub(crate) fn machine(look: &Look, kind: Machine) -> El {
+/// Without a kind its room is there and empty.
+pub(crate) fn machine(look: &Look, kind: impl Into<Option<Machine>>) -> El {
+    let Some(kind) = kind.into() else {
+        return el().size(14.0, 14.0);
+    };
     el().key(format!("machine-{}", kind.wire()))
         .child(icon(machine_sign(kind), 14.0).color(look.muted))
 }

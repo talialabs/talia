@@ -599,6 +599,10 @@ fn host_in(
             })
         });
         app.here.config = here;
+        // A test starts where it wants to.
+        if notify {
+            app.starts_empty();
+        }
         app
     })
     .on_key_capture(keyboard_view::capture)
