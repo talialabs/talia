@@ -1,6 +1,6 @@
 # The versions of the Mac app, out of GitHub alone
 
-Every two hours `.github/workflows/version.yml` makes the newest commit of `main` a version, 0.1.0-rehearsal.N: it asks whether there is
+Every two hours `.github/workflows/version.yml` makes the newest commit of `main` a version, 0.2.N (0.1.0-rehearsal.N before that): it asks whether there is
 one now, builds and tries it, has it signed and notarized, and publishes it. The app reads GitHub's releases by
 itself (`releases.rs`, `updater/fetch.rs`), so its arrow is there soon after. No person, no agent and no other machine has a part in it.
 
