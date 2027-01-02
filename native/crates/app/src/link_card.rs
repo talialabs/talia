@@ -147,14 +147,19 @@ fn pending(
         let away = away.filter(|_| !card.busy);
         let button = |words: &str, variant: Variant| {
             let button = Button::new(words).variant(variant).size(Size::Compact);
-            let button = match away {
+            match away {
                 Some(away) => button.unavailable(true).help(away),
-                None => button.disabled(card.busy),
-            };
-            button.build(look.paint())
+                None => button,
+            }
         };
-        let decline = button("Decline", Variant::Ghost).key("decline");
-        let review = button(review, Variant::Default).key("review");
+        let decline = button("Decline", Variant::Ghost)
+            .disabled(card.busy)
+            .build(look.paint())
+            .key("decline");
+        let review = button(review, Variant::Default)
+            .disabled(card.busy)
+            .build(look.paint())
+            .key("review");
         let [decline, review] = match away {
             Some(_) => [decline, review].map(ask::reached),
             None => [
