@@ -122,6 +122,16 @@ impl Main {
         others.next().is_none().then_some(one)
     }
 
+    /// The list has not come yet, and the thread that it opens has the card beside it.
+    pub(crate) fn card_to_come(&self) -> bool {
+        !self.view.shell.loaded
+            && self.thread_row().is_none()
+            && self.held().is_none()
+            && self.pane_page().is_none()
+            && !self.on_new_tab()
+            && !self.details_hidden()
+    }
+
     /// The buttons of the window's corner lie over the end of this pane's row of tabs, which
     /// leaves them so much room: that of the upper pane of the last column of the window,
     /// whichever server has it.

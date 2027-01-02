@@ -10,7 +10,7 @@ use talia_native_client::limits::{self, Checks, Details, Reading};
 use talia_native_client::model_list::ModelList;
 use talia_native_client::preferences;
 use talia_native_client::project_setup::ACCESS;
-use talia_native_client::settings::{self, Appearance, Config};
+use talia_native_client::settings::{self, Appearance, Config, Machine};
 use talia_native_client::thread_groups;
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, Follow, News, commits};
@@ -180,6 +180,8 @@ pub struct State {
     config: Config,
     /// What this device kept of it, until the server says it.
     kept: Option<Box<Kept>>,
+    /// This device said that it kept nothing of it.
+    nothing_kept: bool,
     /// What `config` says of the providers' limits.
     reading: Reading,
     /// The section of the settings page that is shown, while it is open.
@@ -549,6 +551,31 @@ impl Main {
             reading: Reading::read(kept.value()),
             config: kept,
         }));
+    }
+
+    pub(super) fn no_kept_config(&mut self) {
+        self.settings.nothing_kept = true;
+    }
+
+    /// The very first start with this server: its configuration is on its way, and none of it was
+    /// kept. What needs it is left empty in its place until then, as a guess would be corrected in
+    /// front of the person. Not once the server cannot be reached: a guess is better than nothing.
+    #[must_use]
+    pub(crate) fn config_to_come(&self) -> bool {
+        use talia_native_client::connection::State::{Connected, Connecting};
+        let comes = matches!(
+            self.view.connection,
+            Connecting { failures: 0 } | Connected { failures: 0 }
+        );
+        self.settings.nothing_kept
+            && comes
+            && !self.settings.config.loaded()
+            && self.settings.kept.is_none()
+    }
+
+    /// The kind of machine for its sign; none while that is to come.
+    pub(crate) fn drawn_machine(&self) -> Option<Machine> {
+        (!self.config_to_come()).then(|| self.drawn_config().machine())
     }
 
     fn kept_config(&self) -> Option<&Kept> {

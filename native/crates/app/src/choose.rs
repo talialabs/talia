@@ -265,6 +265,16 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
     };
     let selection = main.selection_of(thread);
     let access = main.access_of(thread);
+    let access = opens(
+        Menu::Access,
+        "Access",
+        vec![drawn(look, access_sign(access))],
+        access_words(access),
+    );
+    if main.config_to_come() {
+        // The model's name, its account and its effort come together, and push nothing.
+        return line.child(access);
+    }
     let shown = main.drawn_catalog().shown(&selection);
     let several = main.several_models().filter(|_| of.is_none());
     let names: Option<Vec<String>> =
@@ -383,12 +393,7 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
                 part.help(said.detail)
             }
         }))
-        .child(opens(
-            Menu::Access,
-            "Access",
-            vec![drawn(look, access_sign(access))],
-            access_words(access),
-        ))
+        .child(access)
 }
 
 const CONTEXT_BRANCH: &str = "context-branch";

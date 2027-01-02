@@ -472,7 +472,12 @@ impl Choices<'_> {
                     described(choice)
                         .map(|words| text(words).font(TINY).color(look.muted).wrap().max_lines(3)),
                 );
-            let badge = { self.badges }.and_then(|in_field| badge(index, in_field));
+            // Its room stays while the keys are typed elsewhere, as in the settings over the thread:
+            // the words would break differently, and the card have another height.
+            let badge = match self.badges {
+                Some(in_field) => badge(index, in_field).map(|keys| keycap(look, keys)),
+                None => badge(index, false).map(|_| el().size(KEYCAP, KEYCAP).shrink_by(0.0)),
+            };
             let line = row()
                 .key(self.key(index))
                 .role(if many { "checkbox" } else { "radio" })
@@ -493,7 +498,7 @@ impl Choices<'_> {
             let line = line
                 .child(mark(look, many, selected))
                 .child(words)
-                .children(badge.map(|keys| keycap(look, keys)));
+                .children(badge);
             match off {
                 true => self.keeps(line),
                 false => self.picks(line.hover_fill(look.text.alpha(0.04)), index, value),
@@ -979,6 +984,9 @@ pub(crate) fn badge(index: usize, in_field: bool) -> Option<String> {
     };
     (index < 9).then(|| format!("{held}{}", index + 1))
 }
+
+/// The side of a keycap with one digit.
+const KEYCAP: f32 = 20.0;
 
 fn keycap(look: &Look, keys: String) -> El {
     Keys::new([keys]).build(look.paint()).key("badge")

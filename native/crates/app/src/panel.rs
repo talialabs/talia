@@ -44,13 +44,12 @@ pub fn column(app: &App, main: &Main, dark: bool) -> El {
         .pb(8.0)
         .child(row().h(44.0).window_drag())
         .child(
-            col()
+            surface()
                 .key("details")
                 .role("region")
                 .label("Thread details")
                 .grow(1.0)
                 .min_h(0.0)
-                .corners([0.0, 12.0, 12.0, 0.0])
                 .fill(look.panel)
                 // The report button is in this corner.
                 .pb(crate::report_box_view::BELOW)
@@ -66,6 +65,24 @@ pub fn column(app: &App, main: &Main, dark: bool) -> El {
                         .child(card(look, app, main, app.now, 14.0)),
                 ),
         )
+}
+
+/// The column's end of the thread's panel: only the corners at the window's edge are round.
+fn surface() -> El {
+    col().corners([0.0, 12.0, 12.0, 0.0])
+}
+
+/// The room of the column before the list has come, so that the message field is at its place from
+/// the start.
+pub fn empty_column(app: &App, dark: bool) -> El {
+    col()
+        .w(WIDTH)
+        .ml(-COVER)
+        .h_full()
+        .pr(8.0)
+        .pb(8.0)
+        .pt(44.0)
+        .child(surface().grow(1.0).fill(app.look(dark).panel))
 }
 
 /// One surface; what tells its groups apart is a line.
@@ -198,9 +215,14 @@ fn blocks(look: &Look, app: &App, main: &Main, now: Millis) -> Vec<El> {
     // What is drawn, in order; a block that draws nothing is no part of any group.
     let mut drawn: Vec<(Kind, &'static str, Vec<El>)> = Vec::new();
     let mut empty: Vec<&'static str> = Vec::new();
+    let mut to_come = false;
     for block in &shown {
         let block: &'static str = block;
+        // Whether the account has limits is not known yet, so what stands under them waits too: it
+        // would be pushed down.
+        to_come |= block == "usage" && main.card_shows("usage") && main.config_to_come();
         let content = match block {
+            _ if to_come => Vec::new(),
             "environment" => {
                 if let Some(machine) = draft.and_then(|draft| draft_machine(app, look, main, draft))
                 {

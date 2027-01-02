@@ -73,6 +73,28 @@ fn stands(runtime: &mut Runtime<App>, end: &str, way: &str) {
     assert!((first - last).abs() < 0.001, "{way}: {first} of {last}");
 }
 
+/// The digits go from a question while another page has the keyboard. Its words keep their lines.
+#[test]
+fn a_question_keeps_its_height_under_another_page() {
+    let mut runtime = crate::scene_in("question", (400.0, 860.0), || scenes::NOW);
+    let high = |runtime: &Runtime<App>| {
+        let all = runtime.elements().into_iter();
+        let mut cards = all.filter(|one| !one.exiting && one.path.ends_with("/question"));
+        cards.next().expect("the question").rect
+    };
+    // With the list open its pane is 140 points wide.
+    runtime.click("show-sidebar");
+    settle(&mut runtime);
+    let before = high(&runtime);
+    assert!(before[2] < 200.0, "{before:?}");
+    runtime.click("open-settings");
+    settle(&mut runtime);
+    assert_eq!(high(&runtime), before, "under the settings");
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert_eq!(high(&runtime), before, "after them");
+}
+
 /// A new thread is open, and t1 has its conversation in memory.
 fn on_a_new_thread(shown: &str) -> Runtime<App> {
     let mut runtime = scene(shown);

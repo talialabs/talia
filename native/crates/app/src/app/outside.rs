@@ -374,7 +374,7 @@ impl App {
         };
         let busy = matches!(
             form.phase,
-            Phase::Asking | Phase::Opening | Phase::Replace { .. }
+            Phase::Asking | Phase::Opening | Phase::Starting(_) | Phase::Replace { .. }
         );
         // Nothing is written over what the person typed.
         if busy || !form.link.text.trim().is_empty() {

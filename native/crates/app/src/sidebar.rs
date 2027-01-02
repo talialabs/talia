@@ -728,7 +728,7 @@ fn cards(
                 ),
                 &when,
                 &counted,
-                (&main.environment, main.drawn_config().machine()),
+                (&main.environment, main.drawn_machine()),
                 (&marks, thread.glance.subagents, &hint),
                 icon::version(main, &thread.project_id),
             ),
@@ -884,7 +884,7 @@ fn cards(
                 };
                 let card = card(
                     look,
-                    (&main.environment, main.drawn_config().machine()),
+                    (&main.environment, main.drawn_machine()),
                     (sign, agent_sign::row_signs(look, main, thread)),
                     row,
                     &when,
@@ -1410,7 +1410,7 @@ pub(crate) fn carried_row(app: &App, server: &Arc<str>, thread: &str, dark: bool
         slim(look, sign, row, &when, &marks, None, &layout)
     } else {
         let agent = agent_sign::row_signs(look, main, thread);
-        let machine = (&*main.environment, main.drawn_config().machine());
+        let machine = (&*main.environment, main.drawn_machine());
         let buttons = Buttons {
             snoozable: false,
             held: false,
@@ -1504,7 +1504,7 @@ struct Buttons {
 #[expect(clippy::too_many_arguments, reason = "one card, drawn in one place")]
 fn card(
     look: &Look,
-    (environment, machine): (&str, Machine),
+    (environment, machine): (&str, Option<Machine>),
     (sign, agent): (El, El),
     it: Row,
     when: &str,
@@ -1660,7 +1660,7 @@ pub(crate) fn folder_lines(
     let pieces = Pieces {
         thread,
         environment: &main.environment,
-        machine: glance_view::machine(look, main.drawn_config().machine()),
+        machine: glance_view::machine(look, main.drawn_machine()),
         project_icon: el(),
         title: el(),
         pen: None,

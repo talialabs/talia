@@ -85,8 +85,9 @@ const REASONS: [&str; 2] = ["unsupported", "probeFailed"];
 
 /// What was read of an account's limits. None where that is not all that is shown of them: of one
 /// whose requests go through a hub, whose numbers are told by the addresses of its accounts, and of
-/// one with quotas of another source. Where there are none only the kind of reason is kept, so that
-/// their row is there from the start: what the provider says of it may have an address in it.
+/// one with quotas of another source. Where there are none only the kind of reason is kept, or that
+/// access to them has to be granted first, so that their row is there from the start: what the
+/// provider says of it may have an address in it.
 fn limits(provider: &Value, quoted: &[String]) -> Option<Value> {
     let read = &provider["usageLimits"];
     let asks = read["needsUsageAccess"] == true;
@@ -94,8 +95,13 @@ fn limits(provider: &Value, quoted: &[String]) -> Option<Value> {
     let elsewhere = provider["auth"]["endpoint"].is_string()
         || quoted.iter().any(|one| provider["instanceId"] == **one);
     let windows: Vec<Value> = each(&read["windows"], |one| only(one, &WINDOW).into());
-    if asks || elsewhere {
+    if elsewhere {
         return None;
+    }
+    if asks {
+        return Some(
+            json!({"checkedAt": read["checkedAt"], "windows": [], "needsUsageAccess": true}),
+        );
     }
     if none {
         let reason = REASONS

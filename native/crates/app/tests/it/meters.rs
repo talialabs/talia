@@ -6,10 +6,11 @@ use rune::{Color, ElementInfo, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::pages::Page;
+use talia_native_client::connection::State;
 use talia_native_client::{Action, Event, Store};
 
 use crate::window::{actions, main_of};
-use crate::{FRAME, scene, scene_folder, settle};
+use crate::{FRAME, scene, scene_folder, scene_in, settle};
 
 fn find(runtime: &Runtime<App>, key: &str) -> Option<ElementInfo> {
     let mut all = runtime.elements().into_iter();
@@ -160,6 +161,107 @@ fn a_start_shows_the_model_and_the_last_limits_before_the_server_has_spoken() {
     assert_ne!(ink(&runtime, "limit-five_hour", "95%"), old);
     press(&mut runtime, "effort");
     assert!(main_of(&runtime).menu().is_some());
+}
+
+/// The very first start: nothing was kept, and the server says its list before its configuration.
+/// Nothing is guessed, and what is there then does not move when the rest comes.
+#[test]
+fn the_first_start_corrects_nothing_it_has_shown() {
+    for size in [(1360.0, 860.0), (400.0, 860.0)] {
+        let mut runtime = scene_in("limits-plain", size, || talia_native::scenes::NOW);
+        let config = main_of(&runtime).server_config().value().clone();
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.view.catalog = Arc::default();
+            main.view.connection = State::Connected { failures: 0 };
+            main.set_config(&Value::Null);
+            main.heard(Event::NoKeptConfig);
+        });
+        settle(&mut runtime);
+        for guessed in ["model", "effort", "limits", "machine-server", "sign-claude"] {
+            assert!(find(&runtime, guessed).is_none(), "{guessed} at {size:?}");
+        }
+        let all = |runtime: &Runtime<App>| {
+            let drawn = runtime.elements().into_iter().filter(|one| !one.exiting);
+            let words = drawn.filter_map(|one| Some((one.text?, one.rect)));
+            words.collect::<Vec<_>>()
+        };
+        let first = all(&runtime);
+        assert!(first.len() > 5, "{first:?}");
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.set_config(&config);
+        });
+        settle(&mut runtime);
+        assert!(find(&runtime, "model").is_some());
+        let last = all(&runtime);
+        for (words, rect) in first {
+            let stays = { last.iter() }.any(|(said, at)| {
+                *said == words && at.iter().zip(rect).all(|(a, b)| (a - b).abs() < 0.5)
+            });
+            assert!(stays, "{words} at {rect:?} in {size:?}: {last:?}");
+        }
+        if size.0 > 1_000.0 {
+            assert!(find(&runtime, "limits").is_some());
+        }
+    }
+}
+
+/// A server that cannot be reached will not say it: then a guess is better than nothing.
+#[test]
+fn without_a_connection_the_model_is_named_as_well_as_it_is_known() {
+    let mut runtime = scene("limits-plain");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.view.catalog = Arc::default();
+        main.view.connection = State::Connecting { failures: 1 };
+        main.set_config(&Value::Null);
+        main.heard(Event::NoKeptConfig);
+    });
+    settle(&mut runtime);
+    assert!(find(&runtime, "model").is_some());
+}
+
+/// Until the list is there nobody knows which thread is opened, but that it has the card beside it.
+#[test]
+fn the_message_field_stands_still_when_the_first_list_comes() {
+    let mut runtime = scene("limits-plain");
+    let field = at(&runtime, "composer").rect;
+    let view = main_of(&runtime).view.clone();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.view.shell = Arc::default();
+    });
+    settle(&mut runtime);
+    assert!(find(&runtime, "card-surface").is_none());
+    let before = at(&runtime, "composer").rect;
+    assert!((before[0] - field[0]).abs() < 0.5, "{before:?} {field:?}");
+    assert!((before[2] - field[2]).abs() < 0.5, "{before:?} {field:?}");
+    runtime.update(|app, _| app.main_mut().expect("the main screen").view = view);
+    settle(&mut runtime);
+    assert!(find(&runtime, "card-surface").is_some());
+    assert_eq!(at(&runtime, "composer").rect, field);
+}
+
+/// An account that is to grant access first: its row is there from the start, and says nothing
+/// that the server's answer would take back.
+#[test]
+fn the_row_that_asks_for_access_is_there_before_the_server_has_spoken() {
+    let mut runtime = scene("limits-access");
+    let live = at(&runtime, "limits-access").rect;
+    let config = main_of(&runtime).server_config().value().clone();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.may_manage(None);
+        main.view.catalog = Arc::default();
+        main.set_config(&Value::Null);
+        main.heard(Event::KeptConfig(config));
+    });
+    settle(&mut runtime);
+    assert_eq!(said(&runtime, "limits-access"), "Limits");
+    assert!(find(&runtime, "limits-set-up").is_none());
+    let kept = at(&runtime, "limits-access").rect;
+    assert_eq!([kept[0], kept[1], kept[3]], [live[0], live[1], live[3]]);
 }
 
 /// Where the words of a row stand and how wide they are, by the font they are drawn with.
