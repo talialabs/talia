@@ -146,9 +146,10 @@ fn seen(runtime: &Runtime<App>) -> String {
         )
         .expect("a string takes it");
     }
-    let machines = &runtime.state.machines;
-    let known = machines.known.iter();
-    let others = known.filter_map(|one| machines.parked(&one.environment_id));
+    // Every server whose threads are in the list, not only those saved as machines: a request to one
+    // that is left out here looks like a press that did nothing.
+    let parked = runtime.state.machines.every_parked_by_id();
+    let others = parked.map(|(_, main)| main);
     for main in runtime.state.main().into_iter().chain(others) {
         if let Server::Scripted(actions) = &main.server {
             writeln!(seen, "asked {}", actions.len()).expect("a string takes it");
@@ -1112,6 +1113,56 @@ fn a_step_of_a_files_path_brings_up_its_own_tree_beside_a_pane_that_shows_one() 
     assert!(!shown_in_the_tree(&runtime, &here), "its tree is hidden");
     assert_eq!(press(&mut runtime, &here), Some(true));
     assert!(shown_in_the_tree(&runtime, &here));
+}
+
+/// The threads that were asked to be settled, each with its server.
+fn settles(runtime: &Runtime<App>) -> Vec<(String, String)> {
+    let app = &runtime.state;
+    let shown = app.machines.current.as_deref().zip(app.main());
+    let mut all = Vec::new();
+    for (server, main) in shown.into_iter().chain(app.machines.every_parked_by_id()) {
+        let Server::Scripted(actions) = &main.server else {
+            continue;
+        };
+        for action in actions {
+            if let Action::Call { call, .. } = action
+                && call.payload["type"] == "thread.settle"
+            {
+                let thread = call.payload["threadId"].as_str().expect("a thread");
+                all.push((server.to_owned(), thread.to_owned()));
+            }
+        }
+    }
+    all
+}
+
+/// Every server that has a row in the list is asked, one that is not among the saved machines too
+/// (Reef here), and the walk sees it where nothing else changes: the pointer is on the row already
+/// and the server has not answered.
+#[test]
+fn a_settle_of_any_server_in_the_list_is_seen() {
+    for server in ["env-desk", "env-tower", "env-reef"] {
+        let mut runtime = Screens {
+            screen: "two-servers-linked",
+        }
+        .open();
+        let shelf = { controls(&runtime).into_iter() }
+            .find(|one| name(one) == "button \"Working, 5\"")
+            .expect("the shelf");
+        runtime.click(&shelf.path);
+        settle(&mut runtime);
+        stand(&mut runtime);
+        let row = format!("/{server}:t2/card/");
+        let button = { controls(&runtime).into_iter() }
+            .find(|one| one.key.as_deref() == Some("row-settle") && one.path.contains(&row))
+            .expect("its button");
+        let (x, y) = spot(&runtime, &button);
+        runtime.pointer_move(x, y);
+        settle(&mut runtime);
+        assert_eq!(settles(&runtime), []);
+        assert_eq!(press(&mut runtime, &button), Some(true), "{server}");
+        assert_eq!(settles(&runtime), [(server.to_owned(), "t2".to_owned())]);
+    }
 }
 
 /// A file in a tab covers the message, which has a comment in it already.
