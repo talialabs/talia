@@ -2089,8 +2089,8 @@ fn the_cross_of_a_failed_update_is_at_the_edge_of_its_row() {
 #[test]
 fn the_buttons_of_a_card_stay_on_it_in_one_line_in_the_smallest_window() {
     for (scene, card, buttons) in [
-        ("secret", "secret", &["save", "decline"][..]),
-        ("secret-fields", "secret", &["save", "decline"]),
+        ("secret", "secret", &["decline", "save"][..]),
+        ("secret-fields", "secret", &["decline", "save"]),
         ("mcp-sign-in", "mcp-sign-in", &["begin"]),
         (
             "cite-comment",
@@ -2220,7 +2220,11 @@ fn the_buttons_of_a_card_stay_on_it_in_one_line_in_the_smallest_window() {
             "browser-sign-in",
             &["browser-sign-in:dismiss", "browser-sign-in:accept"],
         ),
-        ("commit", "footer", &["commit-cancel", "commit-submit"]),
+        (
+            "commit",
+            "commit-dialog-foot",
+            &["commit-cancel", "commit-submit"],
+        ),
         ("connect-device-waits", "notice-1", &["other", "action"]),
         (
             "connect-route-add",
@@ -2272,7 +2276,7 @@ fn the_buttons_of_a_card_stay_on_it_in_one_line_in_the_smallest_window() {
             "answers",
             &["guest-dismiss", "guest-send"],
         ),
-        ("handoff-card", "handoff", &["move", "not-now"]),
+        ("handoff-card", "handoff", &["not-now", "move"]),
         ("link-asked", "link", &["decline", "review"]),
         ("link-asked", "link-asked", &["cancel", "answer-link"]),
         ("mcp-sign-in-dialog", "footer", &["cancel", "finish"]),

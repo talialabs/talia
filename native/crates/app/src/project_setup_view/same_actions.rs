@@ -128,7 +128,7 @@ pub(super) fn dialog(look: &Look, app: &App, main: &Main, window: (f32, f32)) ->
             look,
             "replace-actions",
             &yes,
-            Variant::Destructive,
+            Variant::DestructiveOutline,
             holds,
             Main::replace_actions,
         ));

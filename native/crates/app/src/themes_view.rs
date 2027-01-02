@@ -3,9 +3,7 @@
 
 use std::path::PathBuf;
 
-use rune::{
-    Color, El, FileDialogOptions, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, row, text,
-};
+use rune::{El, FileDialogOptions, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, row, text};
 use rune_kit::{TextArea, TextInput};
 use talia_native_client::theme_preview::Colors;
 use talia_native_client::themes::{self, Mode, Theme};
@@ -580,7 +578,7 @@ pub(crate) fn adding(app: &App, main: &Main, dark: bool) -> Option<El> {
             .items_center()
             .px(24.0)
             .py(48.0)
-            .fill(Color::BLACK.alpha(0.2))
+            .fill(look.kit.c.scrim)
             .hit()
             .child(card),
     )

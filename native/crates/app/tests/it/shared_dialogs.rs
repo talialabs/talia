@@ -1075,3 +1075,87 @@ fn a_low_window_says_that_the_question_of_tailscale_goes_on() {
     assert!(wide > 0.0 && long > 0.0 && long < high);
     assert!(top >= y && top + long <= y + high);
 }
+
+/// What is pressed to do the thing stands last, in a card as in a dialog, and Tab comes to it last.
+#[test]
+fn the_main_button_of_a_card_stands_last_and_tab_comes_to_it_last() {
+    for (name, no, yes) in [
+        ("secret", "decline", "save"),
+        ("secret-fields", "decline", "save"),
+        ("handoff-card", "not-now", "move"),
+        ("keybindings-new", "keybinding-cancel", "keybinding-save"),
+        ("connect-route-add-ssh", "ssh-close", "ssh-add"),
+    ] {
+        crate::still::forget();
+        let runtime = scene(name);
+        let all = runtime.elements();
+        let at = |key: &str| {
+            let found = all.iter().position(|one| one.key.as_deref() == Some(key));
+            found.unwrap_or_else(|| panic!("no {key} in {name}"))
+        };
+        // They come in the order of the tree, which is that of Tab.
+        assert!(at(no) < at(yes), "{name}: Tab");
+        let [left, right] = [no, yes].map(|key| all[at(key)].rect);
+        assert!((left[1] - right[1]).abs() < 0.5, "{name}: two lines");
+        assert!(left[0] + left[2] <= right[0], "{name}: {left:?} {right:?}");
+    }
+}
+
+/// Two forms on one page: only that of SSH, which was opened last, has a button filled black.
+#[test]
+fn a_page_with_the_form_for_ssh_has_one_main_button() {
+    let fill = |name: &str, key: &str| {
+        crate::still::forget();
+        seen(&scene(name), key).expect("the button").fill
+    };
+    let main = fill("connect-route-add-ssh", "ssh-add");
+    assert_eq!(fill("connect-route-add", "connect"), main);
+    assert_ne!(fill("connect-route-add-ssh", "connect"), main);
+}
+
+/// The columns of the prices go on at the right of a narrow window: they can be scrolled to, and a
+/// bar says so. In a wide one there is nothing to say.
+#[test]
+fn the_prices_of_models_can_be_reached_in_a_narrow_window() {
+    let bar = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        all.any(|one| {
+            one.key.as_deref() == Some("thumb")
+                && one.path.contains("prices-table")
+                && one.rect[2] > one.rect[3]
+        })
+    };
+    let mut narrow = scene_in("usage-prices", (400.0, 800.0), || scenes::NOW);
+    let table = seen(&narrow, "prices-table").expect("the table").rect;
+    let add = |runtime: &Runtime<App>| seen(runtime, "prices-add").expect("its last column").rect;
+    let inside = |at: [f32; 4]| at[0] >= table[0] && at[0] + at[2] <= table[0] + table[2] + 0.5;
+    assert!(!inside(add(&narrow)), "nothing is out of sight");
+    assert!(bar(&narrow), "nothing says that there is more");
+    narrow.update(|_, tx| tx.focus("prices-add", true));
+    settle(&mut narrow);
+    assert!(inside(add(&narrow)), "{:?} in {table:?}", add(&narrow));
+
+    crate::still::forget();
+    assert!(!bar(&scene("usage-prices")), "a bar in a wide window");
+}
+
+/// A press beside "Commit changes" or "Save plan" closes it only where nothing would be lost.
+#[test]
+fn a_press_beside_keeps_what_was_typed_for_a_commit_or_a_plan() {
+    for (name, dialog, field) in [
+        ("commit", "commit-dialog", "commit-message"),
+        ("plan-save", "plan-save-dialog", "plan-path"),
+    ] {
+        for types in [false, true] {
+            crate::still::forget();
+            let mut runtime = scene(name);
+            if types {
+                runtime.click(field);
+                runtime.key(KeyEvent::from(Key::Text("a".to_owned())));
+                settle(&mut runtime);
+            }
+            press_beside(&mut runtime);
+            assert_eq!(seen(&runtime, dialog).is_some(), types, "{name}");
+        }
+    }
+}

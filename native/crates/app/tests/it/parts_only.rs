@@ -149,6 +149,56 @@ fn every_button_with_words_or_an_icon_is_the_shared_part() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// Whether `text`, a source without its white space, names the kit's own dialog.
+fn takes_the_kits_dialog(text: &str) -> bool {
+    text.split("rune_kit::").skip(1).any(|rest| {
+        let named = match rest.strip_prefix('{') {
+            Some(list) => list.split(';').next().unwrap_or(list),
+            None => rest.split([';', ':', '(']).next().unwrap_or(rest),
+        };
+        named
+            .split([',', '{', '}'])
+            .any(|one| one == "Dialog" || one.starts_with("Dialogas"))
+    })
+}
+
+/// One dialog, and one look of what deletes: red words, never a ground that is filled red.
+#[test]
+fn every_dialog_is_the_shared_one_and_what_deletes_is_never_filled_red() {
+    for kits in [
+        "userune_kit::{Dialog,TextInput};",
+        "userune_kit::Dialog;",
+        "rune_kit::Dialog::new(key)",
+    ] {
+        assert!(takes_the_kits_dialog(kits), "{kits}");
+    }
+    assert!(!takes_the_kits_dialog(
+        "userune_kit::TextInput;usetalia_native_parts::dialog::Dialog;"
+    ));
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../native/crates/app/src");
+    let mut files = Vec::new();
+    sources(&folder, &mut files);
+    let mut wrong = Vec::new();
+    for file in files {
+        let text = squeezed(&fs::read_to_string(&file).expect("a source file"));
+        let name = file.strip_prefix(&folder).expect("a file of the app");
+        let name = name.display();
+        if takes_the_kits_dialog(&text) {
+            wrong.push(format!(
+                "{name}: the kit's dialog, take Dialog or Question of talia_native_parts::dialog"
+            ));
+        }
+        let filled =
+            { text.split("Variant::Destructive").skip(1) }.any(|rest| !rest.starts_with("Outline"));
+        if filled {
+            wrong.push(format!(
+                "{name}: a button filled red, take Variant::DestructiveOutline"
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// How many buttons each file may still make by hand. Fewer is never red, so that changes which
 /// never met do not break each other; `scripts/by-hand` lowers the numbers.
 /// A role out of an `if` counts too; one that comes from further away is not seen.

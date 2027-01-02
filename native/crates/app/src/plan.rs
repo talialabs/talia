@@ -2,11 +2,12 @@
 //! where in the workspace to save it (the web app's `ProposedPlanCard.tsx`).
 
 use rune::{Align, El, Side, Tx, col, row, text};
-use rune_kit::{Dialog, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::thread::Item;
 use talia_native_client::turns::plan;
 use talia_native_parts::badge::Badge;
-use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::button::{Button, IconButton, Square, Variant};
+use talia_native_parts::dialog::Dialog;
 use talia_native_parts::menu::{self, Row};
 use talia_native_parts::popover::At;
 
@@ -151,21 +152,14 @@ pub fn overlays(app: &App, main: &Main, dark: bool) -> Vec<El> {
             .key(PATH);
         // With the mark of the keys, so that the button has it again after Escape.
         let field = field.on_mount(|_: &mut App, tx: &mut Tx| tx.focus(PATH, tx.focus_visible()));
-        let error = save.error.as_ref().map(|words| {
-            col()
-                .role("alert")
-                .child(text(words.as_str()).font(TINY).color(look.failed).wrap())
-        });
         let cancel = Button::new("Cancel")
             .variant(Variant::Secondary)
-            .size(Size::Compact)
             .disabled(save.saving)
             .build(look.paint())
             .on_press(close)
             .key("plan-cancel");
         let go = Button::new(if save.saving { "Saving..." } else { "Save" })
             .variant(Variant::Default)
-            .size(Size::Compact)
             .busy(save.saving)
             .build(look.paint())
             .on_press(|app: &mut App| {
@@ -174,23 +168,28 @@ pub fn overlays(app: &App, main: &Main, dark: bool) -> Vec<El> {
                 }
             })
             .key("plan-confirm");
-        Dialog::new("plan-save", "Save plan to workspace")
-            .open(true)
-            .width(520.0)
-            .fit()
-            .body_padded(true)
-            .description(format!("Enter a path relative to {}.", save.root))
-            .close_disabled(save.saving)
-            .child(
-                col()
-                    .gap(6.0)
-                    .child(text("Workspace path").font(TINY_MEDIUM).color(look.text))
-                    .child(field)
-                    .children(error),
+        let path = col()
+            .gap(6.0)
+            .child(text("Workspace path").font(TINY_MEDIUM).color(look.text))
+            .child(field);
+        let as_offered = save.path.text == save.name;
+        over.push(
+            Dialog::new(
+                "plan-save-over",
+                "plan-save-dialog",
+                "Save plan to workspace",
+                close,
             )
-            .footer(row().gap(8.0).justify_end().child(cancel).child(go))
-            .on_close(close)
-            .build(&look.kit, &mut over);
+            .wide(520.0)
+            .words(format!("Enter a path relative to {}.", save.root))
+            .body([path])
+            .error(save.error.clone())
+            .foot([cancel, go])
+            .cross("plan-save-close", &icons::CLOSE)
+            // Another path that was typed is not lost by a press beside it.
+            .closes_outside(as_offered)
+            .build(look.paint()),
+        );
     }
     over
 }

@@ -65,7 +65,7 @@ fn old_tool_calls_question(look: &Look, title: &str) -> El {
         ("old-tool-calls-cancel", Main::keep_old_tool_calls),
     )
     .words(words)
-    .act(go.variant(Variant::Destructive));
+    .act(go.variant(Variant::DestructiveOutline));
     reads(question, look, Main::old_tool_calls_question_shown)
 }
 

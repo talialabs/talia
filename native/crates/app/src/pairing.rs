@@ -181,8 +181,14 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool, high: f32) -> El {
             (false, true) => "Connecting…",
             (false, false) => "Connect",
         };
+        // One main button on the page: that of the form that was opened last.
+        let variant = if crate::ssh_view::is_open(app) {
+            Variant::Secondary
+        } else {
+            Variant::Default
+        };
         Button::new(words)
-            .variant(Variant::Default)
+            .variant(variant)
             .size(Size::Compact)
             .disabled(app.ssh.adding())
             .busy(asking)

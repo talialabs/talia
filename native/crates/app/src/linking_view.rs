@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use rune::{Color, El, Tx, col, el, icon, row, text};
+use rune::{El, Tx, col, el, icon, row, text};
 use rune_kit::{Placement, Select, SelectOption, TextInput};
 use talia_native_client::handoff::{Health, Link};
 use talia_native_client::linking;
@@ -149,7 +149,7 @@ fn link(look: &Look, link: &Link, health: &Health, forgetting: Option<bool>) -> 
 }
 
 /// A card over the window that darkens what is under it.
-pub(crate) fn over(key: &str, card: El) -> El {
+pub(crate) fn over(look: &Look, key: &str, card: El) -> El {
     col()
         .key(key.to_owned())
         .absolute(0.0, 0.0)
@@ -159,7 +159,7 @@ pub(crate) fn over(key: &str, card: El) -> El {
         .px(values::DIALOG_MARGIN)
         .items_center()
         .justify_center()
-        .fill(Color::BLACK.alpha(0.35))
+        .fill(look.kit.c.scrim)
         .hit()
         .child(card)
 }
@@ -584,7 +584,7 @@ fn form(
                 .child(cancel)
                 .child(send),
         );
-    over("link-over", card)
+    over(look, "link-over", card)
 }
 
 fn question(look: &Look, main: &Main, question: &Question) -> El {
@@ -647,7 +647,7 @@ fn question(look: &Look, main: &Main, question: &Question) -> El {
                 .child(cancel)
                 .child(yes),
         );
-    over("link-question-over", card)
+    over(look, "link-question-over", card)
 }
 
 /// The dialog of this page that is open, and the list that is open over it.

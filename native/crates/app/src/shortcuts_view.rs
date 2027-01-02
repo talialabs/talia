@@ -574,8 +574,8 @@ fn new_line(look: &Look, main: &Main, layer: &mut Vec<El>, edit: &Edit, rows: &[
                 .child(field(look, edit, &command)),
         )
         .children(warning(look, &conflicts))
-        .child(save(look, main))
-        .child(cancel);
+        .child(cancel)
+        .child(save(look, main));
     col()
         .key(NEW)
         .role("group")

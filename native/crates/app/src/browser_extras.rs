@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use rune::{Color, El, FileDialogOptions, TextEdit, Tx, col, el, icon, row, text};
+use rune::{El, FileDialogOptions, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::attached::bytes;
 use talia_native_client::browser::{Tab, origin};
@@ -160,7 +160,7 @@ pub fn sign_in(look: &Look, main: &Main, yours: bool) -> Option<El> {
             .h_full()
             .center()
             .px(20.0)
-            .fill(Color::BLACK.alpha(0.25))
+            .fill(look.kit.c.scrim)
             .hit()
             // It ends here: `hit` alone lets the pointer through to what is underneath.
             .preserve_focus_on_press(true)
