@@ -869,3 +869,182 @@ fn a_line_in_the_field_does_not_jump_to_the_end() {
     stays(&mut runtime, &before, "a line more");
     assert!(high(&runtime) > was + 10.0, "the field has grown");
 }
+
+/// What answers the card of a secret, and that of a link.
+const SECRET: &str = "secrets.answerRequest";
+const LINK: &str = "peerLinks.answerRequest";
+
+fn calls_of(runtime: &Runtime<App>, method: &str) -> usize {
+    crate::mcp_sign_in::sent(runtime, method).len()
+}
+
+fn types_secret(runtime: &mut Runtime<App>) {
+    let all = runtime.elements();
+    let field = { all.iter() }
+        .find(|one| one.path.contains("/secret/fields/field-0/") && one.path.ends_with("/input"));
+    let field = field.expect("the field of the secret").path.to_string();
+    runtime.click(&field);
+    type_in(runtime, "hush-4471");
+    settle(runtime);
+}
+
+/// The parts of a card with a field, without the keys that are typed.
+fn card_parts(runtime: &Runtime<App>, card: &str) -> Places {
+    let all = runtime.elements();
+    let parts = { all.iter() }.filter(|one| one.path.contains(card) && !one.exiting);
+    let named = parts.filter_map(|one| {
+        let words = one.label.as_ref().or(one.text.as_ref())?;
+        let at = [one.rect[0], one.rect[1]];
+        Some((one.path.to_string(), (words.clone(), at)))
+    });
+    named.collect()
+}
+
+/// A secret waits in its field for the line. The buttons are greyed, say why and stay where they
+/// are, and neither a press nor Return sends it; with the line back it goes once.
+#[test]
+fn a_secret_waits_for_the_line_in_its_field() {
+    for size in [SIZE, NARROW] {
+        let mut runtime = scene_in("secret", size, goes_on);
+        stands(&mut runtime);
+        types_secret(&mut runtime);
+        let before = card_parts(&runtime, "/secret/");
+        assert!(before.len() > 3);
+        line(&mut runtime, false);
+        settle(&mut runtime);
+        let same = moved(&before, &card_parts(&runtime, "/secret/")).is_empty();
+        assert!(same, "{size:?}: the card moved");
+        let all = runtime.elements();
+        for key in ["save", "decline"] {
+            assert!(is_off(&runtime, key), "{key}");
+            let button = keyed(&all, key)[0];
+            assert_eq!(button.help.as_deref(), Some(WHY), "{key}");
+            assert!(button.focusable, "{key}");
+            runtime.click(key);
+            settle(&mut runtime);
+        }
+        assert_eq!(calls_of(&runtime, SECRET), 0);
+        // The keyboard is still in the field.
+        runtime.key(rune::KeyEvent::from(rune::Key::Enter));
+        settle(&mut runtime);
+        assert_eq!(calls_of(&runtime, SECRET), 0);
+        let said = toasted(&runtime).map(|(title, _)| title);
+        assert_eq!(said.as_deref(), Some(WHY));
+        let kept = |runtime: &Runtime<App>| {
+            let form = main_of(runtime).secrets.form("waits").expect("the card");
+            form.fields[0].text == "hush-4471"
+        };
+        assert!(kept(&runtime), "what was typed is gone");
+        line(&mut runtime, true);
+        stands(&mut runtime);
+        assert!(kept(&runtime), "what was typed is gone");
+        assert!(!is_off(&runtime, "save") && !is_off(&runtime, "decline"));
+        runtime.click("save");
+        settle(&mut runtime);
+        runtime.click("save");
+        settle(&mut runtime);
+        assert_eq!(calls_of(&runtime, SECRET), 1);
+    }
+}
+
+/// Without anything typed "Save securely" is off for that reason again once the line is back.
+#[test]
+fn an_empty_secret_is_not_sent_after_the_line_either() {
+    let mut runtime = scene_in("secret", SIZE, goes_on);
+    stands(&mut runtime);
+    for is in [false, true] {
+        line(&mut runtime, is);
+        settle(&mut runtime);
+        assert!(is_off(&runtime, "save"), "{is}");
+        assert_eq!(is_off(&runtime, "decline"), !is);
+    }
+    runtime.click("save");
+    settle(&mut runtime);
+    assert_eq!(calls_of(&runtime, SECRET), 0);
+    runtime.click("decline");
+    settle(&mut runtime);
+    assert_eq!(calls_of(&runtime, SECRET), 1);
+}
+
+/// The card of a link likewise. Its dialog, open as the line goes, keeps the code.
+#[test]
+fn a_link_waits_for_the_line() {
+    let mut runtime = scene_in("link", SIZE, goes_on);
+    stands(&mut runtime);
+    let before = card_parts(&runtime, "/link/");
+    line(&mut runtime, false);
+    settle(&mut runtime);
+    let moved = moved(&before, &card_parts(&runtime, "/link/"));
+    assert!(moved.is_empty(), "{moved:#?}");
+    for key in ["review", "decline"] {
+        assert!(is_off(&runtime, key), "{key}");
+        let all = runtime.elements();
+        assert_eq!(keyed(&all, key)[0].help.as_deref(), Some(WHY), "{key}");
+        runtime.click(key);
+        settle(&mut runtime);
+    }
+    assert!(main_of(&runtime).link_cards.dialog().is_none());
+    assert_eq!(calls_of(&runtime, LINK), 0);
+    line(&mut runtime, true);
+    stands(&mut runtime);
+    runtime.click("decline");
+    settle(&mut runtime);
+    assert_eq!(calls_of(&runtime, LINK), 1);
+
+    let mut runtime = scene_in("link-dialog", SIZE, goes_on);
+    stands(&mut runtime);
+    let all = runtime.elements();
+    let field = { all.iter() }
+        .find(|one| one.path.contains("/code") && one.path.ends_with("/input"))
+        .expect("the field for the code");
+    runtime.click(&field.path);
+    type_in(&mut runtime, "PAIR-hush");
+    settle(&mut runtime);
+    line(&mut runtime, false);
+    settle(&mut runtime);
+    assert!(is_off(&runtime, "answer-link"));
+    runtime.click("answer-link");
+    settle(&mut runtime);
+    runtime.key(rune::KeyEvent::from(rune::Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(calls_of(&runtime, LINK), 0);
+    line(&mut runtime, true);
+    stands(&mut runtime);
+    let dialog = main_of(&runtime).link_cards.dialog();
+    let kept = dialog.is_some_and(|open| open.code.text == "PAIR-hush");
+    assert!(kept, "the code is gone");
+    runtime.click("answer-link");
+    settle(&mut runtime);
+    assert_eq!(calls_of(&runtime, LINK), 1);
+}
+
+/// A thread beside a workflow's run says it in the bar over it, which is there already.
+#[test]
+fn a_thread_beside_a_run_says_that_the_line_is_cut() {
+    for size in [NARROW, (1_900.0, 900.0)] {
+        let mut runtime = scene_in("side-find-twice", size, goes_on);
+        settle(&mut runtime);
+        let beside = |runtime: &Runtime<App>| {
+            let all = runtime.elements();
+            let bar = { all.iter() }
+                .filter(|one| !one.exiting && one.path.contains("/workflow-linked-bar/"));
+            let told = bar.filter(|one| one.key.as_deref() == Some("side-away"));
+            told.map(|one| one.rect[2]).collect::<Vec<_>>()
+        };
+        let under = |runtime: &Runtime<App>| place_of(runtime, "workflow-linked-item");
+        assert!(beside(&runtime).is_empty());
+        let before = under(&runtime);
+        assert!(before.is_some());
+        line(&mut runtime, false);
+        time_goes_on(&mut runtime);
+        later(2.5);
+        time_goes_on(&mut runtime);
+        settle(&mut runtime);
+        let told = beside(&runtime);
+        assert!(told.len() == 1 && told[0] > 20.0, "{size:?}: {told:?}");
+        assert_eq!(under(&runtime), before, "{size:?}");
+        line(&mut runtime, true);
+        settle(&mut runtime);
+        assert!(beside(&runtime).is_empty());
+    }
+}

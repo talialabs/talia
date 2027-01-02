@@ -2411,3 +2411,97 @@ fn the_button_that_removes_the_icon_of_a_group_moves_nothing_when_it_goes() {
     let after = place_of(&runtime, scene, "group-icon-preview");
     assert!((before[1] - after[1]).abs() < 0.5, "{before:?} {after:?}");
 }
+
+/// Two buttons of a notice that have no room beside its title go under it together: neither is
+/// alone on a line, closed and opened.
+#[test]
+fn the_last_two_buttons_of_a_notice_stay_together() {
+    for scene in ["offline-banner", "offline-banner-dark", "offline-long"] {
+        let mut runtime = sized(scene, (400.0, 860.0));
+        crate::stands(&mut runtime);
+        for is_open in [false, true] {
+            if is_open {
+                runtime.click("pill-line");
+                crate::stands(&mut runtime);
+            }
+            let apart = middle(&runtime, scene, "pair-again") - middle(&runtime, scene, "retry");
+            assert!(apart.abs() < 2.0, "{scene}, open {is_open}: {apart} apart");
+            buttons_of_the_pill(&runtime, scene);
+        }
+    }
+}
+
+/// Where the parts of a bar have no room for the names of their accounts, a list under it has them.
+#[test]
+fn three_accounts_are_named_on_a_narrow_usage_page() {
+    for scene in ["usage-limits-three", "usage-limits-three-dark"] {
+        let runtime = sized(scene, (400.0, 860.0));
+        let all = runtime.elements();
+        let cards: Vec<_> = { all.iter() }
+            .filter(|one| {
+                let key = one.key.as_deref().unwrap_or_default();
+                !one.exiting && key.starts_with("usage-card-claudeAgent-")
+            })
+            .collect();
+        assert_eq!(cards.len(), 2, "{scene}: the session and the week");
+        for card in cards {
+            let words: Vec<&str> = { within(&all, &card.path).into_iter() }
+                .filter_map(|one| one.text.as_deref())
+                .collect();
+            for name in ["Work", "Spare", "Night"] {
+                let told = words.iter().any(|one| one.contains(name));
+                assert!(told, "{scene}: {name} in {words:?}");
+            }
+        }
+    }
+}
+
+/// The search of "Add provider" is wide enough to read what is typed, and its buttons are whole.
+#[test]
+fn the_search_for_an_agent_has_room_in_a_narrow_window() {
+    let scene = "providers-add-registry";
+    for (width, beside) in [(400.0, false), (1_360.0, true)] {
+        let runtime = sized(scene, (width, 860.0));
+        let [search, manual, local] = ["registry-search", "registry-manual", "registry-local"]
+            .map(|key| place_of(&runtime, scene, key));
+        assert!(search[2] >= 199.0, "{width}: {search:?}");
+        assert_eq!(manual[1] < search[1] + search[3], beside, "{width}");
+        assert!((manual[1] - local[1]).abs() < 0.5, "{width}");
+        let row = place_of(&runtime, scene, "registry-search-row");
+        for one in [search, manual, local] {
+            assert!(holds(row, one), "{width}: {one:?} in {row:?}");
+        }
+    }
+}
+
+/// The two buttons that play a sound stand beside each other under the choice, and apart from it.
+#[test]
+fn the_sounds_of_a_snapshot_are_not_crowded_in_a_narrow_window() {
+    for scene in ["snapshot-settings", "snapshot-settings-dark"] {
+        let runtime = sized(scene, (400.0, 1_100.0));
+        let [silent, whoosh, click] = [
+            "snap-shot-silent",
+            "snap-shot-play-whoosh",
+            "snap-shot-play-click",
+        ]
+        .map(|key| place_of(&runtime, scene, key));
+        assert!((whoosh[1] - click[1]).abs() < 0.5, "{whoosh:?} {click:?}");
+        assert!(click[0] - (whoosh[0] + whoosh[2]) >= 7.5);
+        assert!(whoosh[1] - (silent[1] + silent[3]) >= 7.5, "{silent:?}");
+    }
+}
+
+/// The dialog that links a machine keeps off the window's edges as the others do, and the list of
+/// machines begins at its button.
+#[test]
+fn the_dialog_of_a_link_keeps_to_its_place() {
+    let scene = "link-one";
+    let runtime = sized(scene, (400.0, 860.0));
+    let card = place_of(&runtime, scene, "link-dialog");
+    assert!(card[0] >= 15.5 && card[0] + card[2] <= 384.5, "{card:?}");
+    let scene = "link-one-list";
+    let runtime = sized(scene, (1_100.0, 740.0));
+    let card = place_of(&runtime, scene, "link-dialog");
+    let first = place_of(&runtime, scene, "link-machine-option-env-tower");
+    assert!(first[0] >= card[0], "{first:?} beside {card:?}");
+}

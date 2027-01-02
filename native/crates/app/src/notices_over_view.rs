@@ -15,6 +15,9 @@ use crate::{
 /// there (`@max-[400px]:sr-only`) and shows it behind a button.
 const ONE_LINE: f32 = 400.0;
 
+/// In a field as wide as this two buttons and the arrow have room beside each other.
+const TWO_BESIDE: f32 = 260.0;
+
 /// One notice, wherever in the pill it stands.
 pub(crate) struct Said {
     pub key: &'static str,
@@ -98,9 +101,13 @@ impl Said {
         // One that is wider than all of the pane shortens its own words.
         let ends = std::mem::take(&mut self.ends).into_iter().map(El::shrink);
         let mut ends: Vec<El> = ends.collect();
-        // Together they go under the words; in a narrow pane only the last keeps the tail.
-        let kept = if room < ONE_LINE {
+        // Together they go under the words. In a narrow pane there is no room for all: there the last
+        // two stay together, so that the last does not go to a line of its own, and in the narrowest
+        // only that one keeps the tail.
+        let kept = if room < TWO_BESIDE {
             ends.len().saturating_sub(1)
+        } else if room < ONE_LINE {
+            ends.len().saturating_sub(2)
         } else {
             0
         };

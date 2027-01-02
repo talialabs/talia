@@ -229,8 +229,8 @@ enum Resets {
     Inside,
     /// Each under its part.
     Under,
-    /// The parts have no words, or one of them is narrower than its time: a list under the bar says
-    /// whose is what.
+    /// The parts do not name their accounts, or one of them is narrower than its time: a list under
+    /// the bar says whose is what.
     Listed,
 }
 
@@ -249,9 +249,9 @@ impl Resets {
                 0 => 0.0,
                 some => wide(&some.to_string()) + TICKET + APART,
             };
-            free(one, width, true, named) - credits
+            free(one, width, true, true) - credits
         };
-        if width < WORDS || !all(&|_| width - EDGE) {
+        if !named || !all(&|_| width - EDGE) {
             Self::Listed
         } else if all(&behind) {
             Self::Inside

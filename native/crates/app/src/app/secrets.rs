@@ -274,7 +274,12 @@ impl Main {
         let (Some(asked), Some(form)) = (self.asked(item), self.secrets.form(item)) else {
             return;
         };
-        if form.busy {
+        if form.busy || !form.complete(asked) {
+            return;
+        }
+        // What is typed stays in its fields, and nowhere else, until it can go.
+        if self.no_answer_now().is_some() {
+            self.say_no_answer();
             return;
         }
         let Some(payload) = asked.save(item, form.typed()) else {
@@ -287,6 +292,10 @@ impl Main {
         let Some(asked) = self.asked(item) else {
             return;
         };
+        if self.no_answer_now().is_some() {
+            self.say_no_answer();
+            return;
+        }
         if self.secrets.form(item).is_some_and(|form| !form.busy) {
             let payload = asked.decline(item);
             self.answer_secret(item, payload);

@@ -4,11 +4,12 @@
 use std::collections::BTreeSet;
 
 use rune::{Color, El, Tx, col, el, icon, row, text};
-use rune_kit::{Select, SelectOption, TextInput};
+use rune_kit::{Placement, Select, SelectOption, TextInput};
 use talia_native_client::handoff::{Health, Link};
 use talia_native_client::linking;
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::group::row_action;
+use talia_native_parts::values;
 
 use crate::app::link_one::{Away, Choice, Held, Shown, Way};
 use crate::app::linking::{Form, Pick, Question};
@@ -154,6 +155,8 @@ pub(crate) fn over(key: &str, card: El) -> El {
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
+        // In a narrow window the card keeps off its edges, as every other dialog.
+        .px(values::DIALOG_MARGIN)
         .items_center()
         .justify_center()
         .fill(Color::BLACK.alpha(0.35))
@@ -230,6 +233,8 @@ pub(crate) fn machines(look: &Look, all: &Machines, over: &mut Vec<El>) -> El {
     let list = Select::options("link-machine", options)
         .label("Machine")
         .placeholder("Choose a machine")
+        // To the right from its button, so that it stays on the dialog.
+        .placement(Placement::BottomStart)
         .option_leading(move |one| {
             let sign = { signs.iter() }.find(|(id, _)| id == one.id)?.1;
             Some(icon(sign, 14.0).color(muted))

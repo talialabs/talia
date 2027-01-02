@@ -6,6 +6,7 @@ use talia_native_client::workflows::Reference;
 use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::{App, Main};
+use crate::forks_view;
 use crate::icons;
 use crate::issues_view;
 use crate::look::Look;
@@ -50,6 +51,8 @@ pub(super) fn view(
         .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
         .child(back_button(look, back))
         .child(el().grow(1.0))
+        // The conversation has no line of its own over it.
+        .children({ reference.thread() }.and_then(|_| forks_view::reconnecting(look, main)))
         .child(
             issues_view::tool(
                 look,
@@ -116,9 +119,7 @@ fn item(app: &App, main: &Main, dark: bool, look: &Look, reference: &Reference) 
                 super::list_width(page)
             };
             let wide = page - list;
-            held.child(crate::forks_view::beside_pane(
-                app, main, dark, thread, wide,
-            ))
+            held.child(forks_view::beside_pane(app, main, dark, thread, wide))
         }
         // Only what the app can show is opened here.
         None => held,
