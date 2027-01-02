@@ -549,6 +549,7 @@ impl App {
         let away = |main: &&mut Main| !main.has_keyboard(pane) || !main.has_focus();
         if let Some(main) = self.main_mut().filter(away) {
             main.focus_pane(pane);
+            main.in_pane(pane, |main| main.side_caret_came(tx));
         }
     }
 

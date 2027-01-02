@@ -21,6 +21,7 @@ use talia_native_parts::values;
 use crate::app::navigate::{Find, Scroll, WAKE};
 use crate::app::{App, Main, PaneId};
 use crate::forks_view::{SIDE_FIELD, side_timeline};
+use crate::line_stays::Spot;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::rows::Shown;
 use crate::{composer, group_box, icons, keys, pane_view, panel};
@@ -29,7 +30,9 @@ pub const FIELD: &str = "thread-find-field";
 /// A row of which only this much still shows at the top is not the one being read.
 pub const INSET: f32 = TARGET_OFFSET + 1.0;
 /// The key of the shown hit's mark, for scrolling to it.
-const HIT: &str = "thread-find-hit";
+pub(crate) const HIT: &str = "thread-find-hit";
+/// So much of it has to be in sight.
+const HIT_HIGH: f32 = 20.0;
 const BUTTON: f32 = 28.0;
 const BAR_WIDTH: f32 = 340.0;
 /// What stays free at each side of it in a pane that is no wider.
@@ -92,7 +95,11 @@ fn show_in(main: &mut Main, side: Option<&str>, tx: &mut Tx) {
     let Some(scroll) = main.take_scroll(side) else {
         return;
     };
-    main.lines.leave(main.pane(), scroll == Scroll::End);
+    // A hit that is in sight already moves nothing, and what a side chat shows goes along to another
+    // pane. Where it does move, it is noted anew.
+    if side.is_none() || !matches!(scroll, Scroll::Hit(_)) {
+        main.lines.leave(main.pane(), scroll == Scroll::End);
+    }
     let timeline = side.map_or_else(|| main.scroll_key(), |side| side_timeline(main, side));
     match scroll {
         Scroll::End => tx.scroll_to_bottom(timeline),
@@ -110,6 +117,7 @@ fn show_in(main: &mut Main, side: Option<&str>, tx: &mut Tx) {
             tx.scroll_key_to(row, TARGET_OFFSET);
         }
         Scroll::Hit(row) => {
+            main.lines.look_for_hit(tx, main.pane(), &timeline);
             tx.release_stick_bottom(timeline);
             let (place, in_group) = place_of(main, side, &row);
             if in_group {
@@ -118,6 +126,47 @@ fn show_in(main: &mut Main, side: Option<&str>, tx: &mut Tx) {
             // By the pane: a side chat can stand in two.
             tx.scroll_center_highlight_unless_visible_in(main.pane_key(), place, HIT);
         }
+    }
+}
+
+/// What is read beside a thread is drawn in this pane for the first time. Where it came from another
+/// one, as by "Move to tab" and back, it is where it was read there, in the frame that first shows
+/// it: with the hit of its find at the same height, or else with the same words at the top. `high` is
+/// how high it is here: below the chat there can be too little room for that height.
+pub(crate) fn comes_along(main: &mut Main, spot: &Spot, high: f32, tx: &mut Tx) {
+    let shown = main.places_beside(&spot.thread);
+    let Some(left) = main.lines.left(spot, &shown) else {
+        return;
+    };
+    let thread = Some(&*spot.thread);
+    let hit = { left.place().map(str::to_owned) }
+        .and_then(|place| main.side_sight_left(&spot.thread, &place));
+    let top = hit.as_ref().and_then(|(row, _)| left.hit_in(row));
+    let fits = |top: f32, high: f32| top >= 0.0 && top + HIT_HIGH <= high;
+    // Its row can be in sight without it, where an answer is long.
+    let hit = hit.filter(|_| top.is_none_or(|top| fits(top, left.high)));
+    let Some((row, away)) = hit else {
+        main.lines.put_back(tx, spot, left);
+        return;
+    };
+    let (place, in_group) = place_of(main, thread, &row);
+    if in_group {
+        tx.scroll_into_view_in(place.clone(), row.clone());
+    }
+    let timeline = spot.timeline.clone();
+    let top = top.filter(|top| away && !in_group && fits(*top, high));
+    if let Some(top) = top {
+        tx.release_stick_bottom(timeline.clone());
+        // The first draws its row, the second finds it there. By `timeline/rows/row/hit` Rune finds
+        // no hit deeper in a row, as in an answer, and takes the row's top edge for it.
+        tx.scroll_center_highlight_in_instant(timeline.clone(), place, HIT);
+        tx.scroll_key_to(format!("{timeline}/{HIT}"), top);
+    } else if away {
+        tx.release_stick_bottom(timeline.clone());
+        tx.scroll_center_highlight_in_instant(timeline, place, HIT);
+    } else {
+        // In a narrower pane the end can be without the hit.
+        tx.scroll_center_highlight_unless_visible_in_instant(timeline, place, HIT);
     }
 }
 
@@ -155,11 +204,10 @@ pub fn seen(app: &mut App, pane: PaneId, rows: rune::VisibleRows) -> bool {
 
 /// The same two of a side chat. Nothing it draws goes by them.
 pub(crate) fn side_at_end(app: &mut App, pane: PaneId, thread: &str, at_end: bool) -> bool {
-    let chat = { app.main_with_mut(pane) }.and_then(|main| main.side_navigate(thread));
-    if let Some(way) = chat {
-        way.away = !at_end;
-    }
-    false
+    in_pane(app, pane, |main| {
+        main.side_sees(thread, None, Some(!at_end));
+        false
+    })
 }
 
 pub(crate) fn side_seen(
@@ -168,11 +216,10 @@ pub(crate) fn side_seen(
     thread: &str,
     rows: rune::VisibleRows,
 ) -> bool {
-    let chat = { app.main_with_mut(pane) }.and_then(|main| main.side_navigate(thread));
-    if let Some(way) = chat {
-        way.seen = rows.overlapping;
-    }
-    false
+    in_pane(app, pane, |main| {
+        main.side_sees(thread, Some(rows.overlapping), None);
+        false
+    })
 }
 
 fn in_pane(app: &mut App, pane: PaneId, run: impl FnOnce(&mut Main) -> bool) -> bool {
@@ -685,7 +732,7 @@ fn find_bar(
     let label = find.label();
     // In a narrow pane it keeps to the pane.
     let wide = BAR_WIDTH.min(wide - 2.0 * BAR_ASIDE);
-    let [retried, closed, left, escaped] = [&of, &of, &of, &of].map(Of::clone);
+    let [retried, closed, left, escaped, entered] = [&of; 5].map(Of::clone);
     let bar = row()
         .key("thread-find")
         .role("search")
@@ -740,6 +787,14 @@ fn find_bar(
             button("thread-find-close", "Close find", &icons::CLOSE, false)
                 .on_press(move |app: &mut App, tx: &mut Tx| close(app, closed.as_deref(), tx)),
         )
+        .on_focus_within_change(move |app: &mut App, within: bool, _: &mut Tx| {
+            let find = app
+                .main_mut()
+                .and_then(|main| main.find_mut(entered.as_deref()));
+            if let Some(find) = find.filter(|_| within) {
+                find.in_bar = true;
+            }
+        })
         .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             button_keys(app, left.as_deref(), event, tx)
         });
