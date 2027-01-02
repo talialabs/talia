@@ -10,6 +10,7 @@ use serde_json::json;
 use talia_native::app::pill::About;
 use talia_native::app::pill_notices::Over;
 use talia_native::app::{App, Main};
+use talia_native::navigate_view;
 use talia_native_client::Action;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::thread::{Item, Kind, ThreadView};
@@ -969,6 +970,133 @@ fn the_way_to_the_end_leads_over_the_notice() {
     stays(&mut runtime, &before, "back");
 }
 
+/// The items of the thread are others.
+fn other_items(runtime: &mut Runtime<App>, change: impl FnOnce(&mut Vec<Arc<Item>>)) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("paired");
+        let mut view = main.view.clone();
+        let thread = view.thread.as_deref().cloned().expect("a thread");
+        let mut items: Vec<Arc<Item>> = thread.items.to_vec();
+        change(&mut items);
+        view.thread = Some(Arc::new(ThreadView {
+            items: items.into(),
+            ..thread
+        }));
+        main.show_at_once(view);
+    });
+}
+
+/// An answer is written under the last one.
+fn comes(runtime: &mut Runtime<App>, id: &str, text: &str) {
+    other_items(runtime, |items| {
+        let last = { items.iter().rev() }.find(|one| matches!(one.kind, Kind::Assistant { .. }));
+        let mut next = Item::clone(last.expect("an answer"));
+        next.id = id.to_owned();
+        next.kind = Kind::Assistant {
+            text: text.to_owned(),
+            streaming: false,
+        };
+        items.push(Arc::new(next));
+    });
+}
+
+fn to_the_turn_before(runtime: &mut Runtime<App>) {
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("paired");
+        assert!(main.step_turn(false));
+        navigate_view::show(main, tx);
+    });
+    for _ in 0..3 {
+        time_goes_on(runtime);
+        settle(runtime);
+    }
+}
+
+/// Who jumps to an earlier turn out of the room that the notice has left reads on there, whatever
+/// is written at the end, and has the way back to it. The same for a jump while the line is cut.
+#[test]
+fn a_jump_out_of_the_room_of_the_notice_is_not_taken_back() {
+    for (size, room, cut) in [
+        (NARROW, true, false),
+        (NARROW, true, true),
+        (NARROW, false, true),
+        (SIZE, true, false),
+        (SIZE, false, true),
+    ] {
+        let what = format!("{size:?}, in the room: {room}, cut: {cut}");
+        let mut runtime = with_the_notice_in("scroll", size);
+        if room {
+            to_the_very_end(&mut runtime, size);
+        }
+        if !cut {
+            line(&mut runtime, true);
+            time_goes_on(&mut runtime);
+            settle(&mut runtime);
+        }
+        to_the_turn_before(&mut runtime);
+        assert!(main_of(&runtime).navigate.away, "{what}");
+        let before = places(&runtime);
+        if cut {
+            line(&mut runtime, true);
+            stays(&mut runtime, &before, &format!("{what}: back"));
+        }
+        comes(&mut runtime, "one", &"The lamp is lit.\n\n".repeat(20));
+        stays(&mut runtime, &before, &format!("{what}: an answer"));
+        assert!(main_of(&runtime).navigate.away, "{what}");
+        assert!(place_of(&runtime, "to-end").is_some(), "{what}");
+    }
+}
+
+/// Earlier messages come above what is read, and do not fill the room under it.
+#[test]
+fn earlier_messages_leave_the_room_of_the_notice() {
+    let mut runtime = with_the_notice_in("scroll", NARROW);
+    to_the_very_end(&mut runtime, NARROW);
+    line(&mut runtime, true);
+    time_goes_on(&mut runtime);
+    settle(&mut runtime);
+    let before = places(&runtime);
+    other_items(&mut runtime, |items| {
+        let earlier = { items.iter().take(20).enumerate() }.map(|(at, one)| {
+            let mut one = Item::clone(one);
+            one.id = format!("earlier-{at}");
+            one.message = one.message.map(|_| format!("earlier-{at}"));
+            Arc::new(one)
+        });
+        let earlier: Vec<_> = earlier.collect();
+        items.splice(0..0, earlier);
+    });
+    stays(&mut runtime, &before, "earlier messages");
+}
+
+/// With the connection there too, a notice that wraps in a narrow window has room for its whole line.
+#[test]
+fn another_notice_that_wraps_covers_no_words_either() {
+    let size = (NARROW.0, 520.0);
+    let mut runtime = scene_in("pill-changed", size, goes_on);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("paired");
+        let thread = main.thread_id().expect("a thread").to_owned();
+        let shell = Arc::make_mut(&mut main.view.shell);
+        let row = { shell.threads.iter_mut() }.find(|row| row.id == thread);
+        let row = Arc::make_mut(row.expect("its row"));
+        row.branch = Some("fix/fog-horn".into());
+        row.worktree = false;
+        main.draft.replace_text("And the door?");
+    });
+    for _ in 0..3 {
+        time_goes_on(&mut runtime);
+        settle(&mut runtime);
+    }
+    let face = main_of(&runtime).pill_face(goes_on());
+    assert!(face.is_some_and(|face| face.about == About::Notice(Over::Branch)));
+    let room = place_of(&runtime, "timeline-end").expect("the room")[3];
+    assert!(room > 40.0, "it does not wrap: {room}");
+    to_the_very_end(&mut runtime, size);
+    let (end, pill) = end_and_pill(&runtime);
+    assert!(end <= pill + 0.5, "{end} under {pill}");
+}
+
 /// What is written after the line is back fills the room that the notice has left, before it pushes
 /// up what is read.
 #[test]
@@ -983,28 +1111,6 @@ fn an_answer_fills_the_room_of_the_notice() {
     let room = |runtime: &Runtime<App>| place_of(runtime, "timeline-end").expect("the room")[3];
     let (before, had) = (places(&runtime), room(&runtime));
     assert!(had > 60.0, "{had}");
-    let comes = |runtime: &mut Runtime<App>, id: &str, text: &str| {
-        runtime.update(|app, _| {
-            let main = app.main_mut().expect("paired");
-            let mut view = main.view.clone();
-            let thread = view.thread.as_deref().cloned().expect("a thread");
-            let mut items: Vec<Arc<Item>> = thread.items.to_vec();
-            let last =
-                { items.iter().rev() }.find(|one| matches!(one.kind, Kind::Assistant { .. }));
-            let mut next = Item::clone(last.expect("an answer"));
-            next.id = id.to_owned();
-            next.kind = Kind::Assistant {
-                text: text.to_owned(),
-                streaming: false,
-            };
-            items.push(Arc::new(next));
-            view.thread = Some(Arc::new(ThreadView {
-                items: items.into(),
-                ..thread
-            }));
-            main.show_at_once(view);
-        });
-    };
     comes(&mut runtime, "one", "Shut.");
     for at in 0..40 {
         time_goes_on(&mut runtime);

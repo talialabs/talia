@@ -90,8 +90,8 @@ pub(super) struct EndRoom {
     /// The notice of a lost connection took more room under the end, and the reader who was there
     /// has not moved: with this much room it was the end. To `away` it still is.
     lent: Option<f32>,
-    /// How high the conversation was without the room.
-    words: Option<f32>,
+    /// How high the conversation was without the room, and how much of that lay under what shows.
+    words: Option<[f32; 2]>,
     /// How high the pill is.
     high: Option<High>,
 }
@@ -603,6 +603,9 @@ impl Main {
         let in_it = at.is_some_and(|at| at.offset > 0.5 && at.gap < less - 0.5);
         let at_its_end = at.is_some_and(|at| (at.gap - less).abs() <= 1.0);
         let at_end = !self.navigate.away && !self.goes_somewhere();
+        // Something else than their hand can have brought them into the room since it was lent.
+        let more = self.navigate.end.lent.map_or(0.0, |lent| had - lent);
+        let went_in = at.is_some_and(|at| at.offset > 0.5 && at.gap < more - 1.0);
         let end = &mut self.navigate.end;
         end.need = need;
         if cut {
@@ -621,7 +624,8 @@ impl Main {
             }
         } else if was_cut {
             end.kept = 0.0;
-            if end.lent.take().is_some() || (less > 0.5 && at_its_end && at_end) {
+            let lent = end.lent.take().is_some() && !went_in;
+            if lent || (less > 0.5 && at_its_end && at_end) {
                 // It follows the end again: with what came meanwhile, or from the same place.
                 tx.scroll_to_bottom_instant(timeline);
             } else if less > 0.5 && in_it {
@@ -669,22 +673,41 @@ impl Main {
     }
 
     /// New words take the place of room that was left from the notice: what is read stays until they
-    /// have filled it, and from then on the end is followed. True where that changed it.
+    /// have filled it, and from then on the end is followed. Who was brought away from the end, as by
+    /// a jump to another turn or a hit, follows it no longer, and the room goes out of sight. True
+    /// where that changed it.
     pub(crate) fn fills_room(&mut self, at: &ScrollPos, tx: &mut Tx) -> bool {
         let under = self.has_lines_under();
         let end = &mut self.navigate.end;
         let room = end.was.as_ref().filter(|_| !under);
-        let words = at.max[1] + at.viewport[1] - room.map_or(0.0, |(_, room)| *room);
-        let came = words - end.words.replace(words).unwrap_or(words);
+        let room = room.map_or(0.0, |(_, room)| *room);
+        let gap = at.max[1] - at.offset[1];
+        let words = [at.max[1] + at.viewport[1] - room, gap - room];
+        let had = end.words.replace(words).unwrap_or(words);
+        // Only what came under what is read: earlier messages come above it, and after a jump more
+        // lies under it than before.
+        let came = (words[0] - had[0]).min(words[1] - had[1]).max(0.0);
+        let stood = gap - came;
+        if end.lent.is_some() && stood - end.lent_more() > NEAR_END {
+            end.lent = None;
+            return self.sees_end(false);
+        }
         if !end.is_left() {
             return false;
+        }
+        let more = end.kept - end.need;
+        if stood >= more {
+            end.keeps_only_needed();
+            self.sees_end(gap - more <= 1.0);
+            return true;
         }
         let fits = at.max[1] <= 0.5;
         if !fits && came <= 0.5 {
             return false;
         }
-        end.kept -= came.max(0.0);
-        if fits || end.kept <= end.need {
+        end.kept -= came;
+        // As far as they can see.
+        if fits || end.kept - end.need <= stood {
             end.keeps_only_needed();
             tx.scroll_to_bottom_instant(self.scroll_key());
         } else if let Some((_, room)) = &mut end.was {
