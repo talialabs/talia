@@ -16,9 +16,11 @@ use talia_native_client::thread::{Item, Kind, ThreadView};
 
 use crate::answer_keys::stroke;
 use crate::forks::side_faults::{ASIDE, item, open_aside};
+use crate::panes::main_mut;
+use crate::requests::ANSWER;
 use crate::send_flow::{aside_says, keyed, newest, time_goes_on, turn_runs, type_in};
-use crate::window::{actions, main_of};
-use crate::{FRAME, SIZE, goes_on, later, scene_in, settle};
+use crate::window::{actions, main_of, toasted};
+use crate::{FRAME, SIZE, goes_on, later, scene_in, settle, stands};
 
 const NARROW: (f32, f32) = (400.0, 860.0);
 
@@ -51,7 +53,7 @@ fn moved(before: &Places, now: &Places) -> Vec<String> {
         .collect()
 }
 
-fn connects(main: &mut Main, is: bool) {
+pub(crate) fn connects(main: &mut Main, is: bool) {
     let mut view = main.view.clone();
     view.connection = match is {
         true => Connection::Connected { failures: 0 },
@@ -384,4 +386,355 @@ fn another_machine_moves_nothing_either() {
             connects(app.screen_of_mut("env-tower").expect("beside it"), is);
         });
     });
+}
+
+/// Cuts the line for longer than a moment and gives it back, and has each frame hold still what
+/// `of` says. `meanwhile` looks at the window while the notice is there.
+fn holds_still(
+    runtime: &mut Runtime<App>,
+    what: &str,
+    of: impl Fn(&Runtime<App>) -> Places,
+    meanwhile: impl Fn(&Runtime<App>),
+) {
+    time_goes_on(runtime);
+    settle(runtime);
+    let before = of(runtime);
+    assert!(before.len() > 2, "{what}: {before:#?}");
+    for (is, wait, when) in [
+        (false, 0.0, "cut"),
+        (false, 2.5, "the notice"),
+        (true, 0.0, "back"),
+    ] {
+        line(runtime, is);
+        // The two seconds count from the first poll that hears of it.
+        time_goes_on(runtime);
+        later(wait);
+        for at in 0..40 {
+            time_goes_on(runtime);
+            runtime.frame(FRAME);
+            let moved = moved(&before, &of(runtime));
+            assert!(moved.is_empty(), "{what}: {when}, frame {at}: {moved:#?}");
+        }
+        if wait > 0.0 {
+            meanwhile(runtime);
+        }
+    }
+}
+
+/// What has a name or words on the panel, but for the pill.
+fn on_the_page(runtime: &Runtime<App>) -> Places {
+    let all = runtime.elements();
+    let seen = { all.iter() }.filter(|one| {
+        let on = one.path.contains("/panel/") && !one.path.contains("/pill-place");
+        // What is only read aloud comes and goes.
+        on && !one.exiting && one.rect[3] > 1.0
+    });
+    let named = seen.filter_map(|one| {
+        let words = one.text.as_ref().or(one.label.as_ref())?;
+        Some((
+            one.path.to_string(),
+            (words.clone(), [one.rect[0], one.rect[1]]),
+        ))
+    });
+    named.collect()
+}
+
+fn place_of(runtime: &Runtime<App>, key: &str) -> Option<[f32; 4]> {
+    let all = runtime.elements();
+    let found = { keyed(&all, key).into_iter() }.find(|one| !one.exiting);
+    found.map(|one| one.rect)
+}
+
+/// The notice stands over the heading of a new thread: that, the field and all buttons stay, also
+/// the way to start without a project, which cannot be pressed then.
+#[test]
+fn the_page_of_a_new_thread_stays_where_it_is() {
+    for (scene, size) in [
+        ("new-thread", SIZE),
+        ("new-thread-dark", SIZE),
+        ("new-thread", NARROW),
+    ] {
+        for without in [false, true] {
+            let what = format!("{scene} {size:?}, without a project: {without}");
+            let mut runtime = scene_in(scene, size, goes_on);
+            if without {
+                let config = json!({"scratchWorkspaceRoot": "/home/keeper/scratch",
+                    "settings": {"defaultThreadEnvMode": "worktree"}});
+                main_mut(&mut runtime).set_config(&config);
+                settle(&mut runtime);
+                assert!(runtime.find("no-project").is_some(), "{what}");
+            }
+            holds_still(&mut runtime, &what, on_the_page, |runtime| {
+                let [notice, heading] = ["connection", "draft-heading"]
+                    .map(|key| place_of(runtime, key).unwrap_or_else(|| panic!("{what}: {key}")));
+                assert!(notice[1] + notice[3] <= heading[1], "{what}");
+                assert!(notice[1] > 0.0, "{what}: {notice:?}");
+                let all = runtime.elements();
+                let off = keyed(&all, "no-project").iter().all(|one| one.disabled);
+                assert!(off, "{what}");
+            });
+        }
+    }
+}
+
+/// The parts of what is asked: its words, and what is pressed.
+fn asked_parts(runtime: &Runtime<App>) -> Places {
+    let all = runtime.elements();
+    let parts = [
+        "/approval/",
+        "/question/",
+        "/action-told",
+        "/action-ends/",
+        "/action-line",
+    ];
+    let of = |one: &&ElementInfo| {
+        let on = parts.iter().any(|part| one.path.contains(part));
+        on && !one.exiting && one.rect[3] > 0.0
+    };
+    { all.iter().filter(of) }
+        .filter_map(|one| {
+            let words = one.text.as_ref().or(one.label.as_ref())?;
+            let at = [one.rect[0], one.rect[1]];
+            Some((one.path.to_string(), (words.clone(), at)))
+        })
+        .collect()
+}
+
+/// Something the user has to do stands as still as an approval and a question do, in a low pane too:
+/// where there is no room for the notice, it takes none.
+#[test]
+fn what_is_asked_stays_in_a_low_pane_too() {
+    for (scene, button) in [
+        ("action-open", "action-done"),
+        ("action-open-light", "action-done"),
+        ("action-plain-open", "action-done"),
+        ("approval", "approve"),
+        ("question", "choices"),
+    ] {
+        for size in [SIZE, NARROW, (SIZE.0, 470.0), (SIZE.0, 330.0)] {
+            let what = format!("{scene} {size:?}");
+            let mut runtime = scene_in(scene, size, goes_on);
+            stands(&mut runtime);
+            let before = place_of(&runtime, button);
+            assert!(before.is_some(), "{what}");
+            holds_still(&mut runtime, &what, asked_parts, |runtime| {
+                let notice = place_of(runtime, "connection").expect("the notice");
+                let over = runtime.find("pill-away").is_some();
+                assert!(over || size.1 < 500.0, "{what}");
+                let button = place_of(runtime, button).expect("the button");
+                assert!(!over || notice[1] < button[1], "{what}");
+            });
+        }
+    }
+}
+
+/// How many answers of each kind have left: to an approval, to a question, and messages.
+fn answers(runtime: &Runtime<App>) -> [usize; 3] {
+    let count = |is: fn(&Action) -> bool| actions(runtime).iter().filter(|one| is(one)).count();
+    [
+        count(|one| matches!(one, Action::Decide { .. })),
+        count(|one| matches!(one, Action::Answer { .. } | Action::Dismiss { .. })),
+        count(|one| matches!(one, Action::Send { .. })),
+    ]
+}
+
+fn is_off(runtime: &Runtime<App>, key: &str) -> bool {
+    let all = runtime.elements();
+    let found = keyed(&all, key);
+    assert!(!found.is_empty(), "no {key}");
+    found.iter().all(|one| one.disabled)
+}
+
+const WHY: &str = "Reconnecting to the environment. Try again once it is connected.";
+
+/// Approve and Decline are greyed while the line is cut. A press and the keys send nothing, and a
+/// key says why. With the line back one press answers, once.
+#[test]
+fn an_approval_is_answered_once_the_line_is_back() {
+    for key in [
+        None,
+        Some(PhysicalKeyCode::Enter),
+        Some(PhysicalKeyCode::Escape),
+    ] {
+        let mut runtime = scene_in("approval", SIZE, goes_on);
+        runtime.state.bare_keys_approve = true;
+        stands(&mut runtime);
+        let press = |runtime: &mut Runtime<App>| {
+            match key {
+                Some(key) => stroke(runtime, key, false),
+                None => runtime.click("approve"),
+            }
+            settle(runtime);
+        };
+        line(&mut runtime, false);
+        settle(&mut runtime);
+        assert!(is_off(&runtime, "approve") && is_off(&runtime, "decline"));
+        press(&mut runtime);
+        assert_eq!(answers(&runtime), [0; 3], "{key:?}");
+        let said = toasted(&runtime).map(|(title, _)| title);
+        assert_eq!(said.as_deref(), key.map(|_| WHY), "{key:?}");
+        line(&mut runtime, true);
+        settle(&mut runtime);
+        stands(&mut runtime);
+        assert!(!is_off(&runtime, "approve"));
+        press(&mut runtime);
+        press(&mut runtime);
+        assert_eq!(answers(&runtime), [1, 0, 0], "{key:?}");
+    }
+}
+
+/// What a question is answered with can be chosen and written while the line is cut. It goes when the
+/// button is pressed after that, once.
+#[test]
+fn an_answer_waits_for_the_line() {
+    let mut runtime = scene_in("question", SIZE, goes_on);
+    stands(&mut runtime);
+    line(&mut runtime, false);
+    settle(&mut runtime);
+    // The first of two questions: a choice only leads to the next.
+    runtime.click("choice:1");
+    settle(&mut runtime);
+    runtime.update(|app, _| app.main_mut().expect("paired").advance());
+    settle(&mut runtime);
+    stands(&mut runtime);
+    assert_eq!(main_of(&runtime).ask().map(|ask| ask.index), Some(1));
+    runtime.click("choice:0");
+    settle(&mut runtime);
+    assert!(is_off(&runtime, "answer"));
+    runtime.click("answer");
+    settle(&mut runtime);
+    assert_eq!(answers(&runtime), [0; 3]);
+    runtime.update(|app, _| app.main_mut().expect("paired").advance());
+    settle(&mut runtime);
+    assert_eq!(answers(&runtime), [0; 3]);
+    let said = toasted(&runtime).map(|(title, _)| title);
+    assert_eq!(said.as_deref(), Some(WHY));
+    line(&mut runtime, true);
+    settle(&mut runtime);
+    stands(&mut runtime);
+    assert!(!is_off(&runtime, "answer"));
+    runtime.click("answer");
+    settle(&mut runtime);
+    runtime.click("answer");
+    settle(&mut runtime);
+    assert_eq!(answers(&runtime), [0, 1, 0]);
+}
+
+/// "Done" and what is written beside it likewise. The words stay in their field.
+#[test]
+fn done_waits_for_the_line() {
+    let mut runtime = scene_in("action-open", SIZE, goes_on);
+    stands(&mut runtime);
+    runtime.click(ANSWER);
+    type_in(&mut runtime, "It is moved");
+    line(&mut runtime, false);
+    settle(&mut runtime);
+    assert!(is_off(&runtime, "action-done") && is_off(&runtime, "answer"));
+    for key in ["action-done", "answer"] {
+        runtime.click(key);
+        settle(&mut runtime);
+    }
+    runtime.click(ANSWER);
+    runtime.key(rune::KeyEvent::from(rune::Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(answers(&runtime), [0; 3]);
+    assert_eq!(main_of(&runtime).answer_field.text, "It is moved");
+    line(&mut runtime, true);
+    settle(&mut runtime);
+    stands(&mut runtime);
+    assert!(!is_off(&runtime, "action-done"));
+    runtime.click("action-done");
+    settle(&mut runtime);
+    assert_eq!(answers(&runtime), [0, 0, 1]);
+}
+
+/// In a narrow window a side chat lies over the thread and its notice: it says itself that there is
+/// no connection, in a line that is there already.
+#[test]
+fn a_side_chat_says_that_the_line_is_cut() {
+    for size in [NARROW, SIZE] {
+        let mut runtime = scene_in("tools", size, goes_on);
+        open_aside(&mut runtime);
+        aside_says(&mut runtime, 100, &[], &json!([]));
+        settle(&mut runtime);
+        let of = |runtime: &Runtime<App>| {
+            let all = runtime.elements();
+            let chat = { all.iter() }.filter(|one| {
+                let told = one.path.contains("side-away");
+                one.path.contains("side-pane-") && !told && !one.exiting && one.rect[3] > 0.0
+            });
+            let named = chat.filter_map(|one| {
+                let words = one.text.as_ref().or(one.label.as_ref())?;
+                let at = [one.rect[0], one.rect[1]];
+                Some((one.path.to_string(), (words.clone(), at)))
+            });
+            named.collect::<Places>()
+        };
+        assert!(runtime.find("side-away").is_none());
+        holds_still(&mut runtime, &format!("{size:?}"), of, |runtime| {
+            let all = runtime.elements();
+            let told = { all.iter() }.find(|one| {
+                one.path.contains("side-away") && one.text.as_deref() == Some("Reconnecting")
+            });
+            let told = told.expect("it says so");
+            assert!(told.visible[2] > 20.0, "{size:?}: {:?}", told.visible);
+        });
+        assert!(runtime.find("side-away").is_none());
+    }
+}
+
+/// The notice is there over a thread at rest.
+fn with_the_notice() -> Runtime<App> {
+    let mut runtime = scene_in("scroll", SIZE, goes_on);
+    time_goes_on(&mut runtime);
+    settle(&mut runtime);
+    line(&mut runtime, false);
+    time_goes_on(&mut runtime);
+    later(2.5);
+    time_goes_on(&mut runtime);
+    settle(&mut runtime);
+    assert!(says_away(main_of(&runtime)));
+    runtime
+}
+
+/// Who scrolls to the very end while the notice is there keeps the room that came with it, until
+/// they scroll away from it.
+#[test]
+fn the_very_end_stays_when_the_notice_goes() {
+    let mut runtime = with_the_notice();
+    for _ in 0..3 {
+        runtime.wheel(SIZE.0 / 2.0, SIZE.1 / 2.0, 100_000.0);
+        settle(&mut runtime);
+    }
+    let before = places(&runtime);
+    line(&mut runtime, true);
+    stays(&mut runtime, &before, "back at the very end");
+    runtime.wheel(SIZE.0 / 2.0, SIZE.1 / 2.0, -400.0);
+    settle(&mut runtime);
+    for _ in 0..3 {
+        runtime.wheel(SIZE.0 / 2.0, SIZE.1 / 2.0, 100_000.0);
+        settle(&mut runtime);
+    }
+    // The room is gone: the end is lower in the window by it.
+    let low = |places: &Places| {
+        let all = places.values().map(|(_, at)| at[1]);
+        all.fold(0.0_f32, f32::max)
+    };
+    let (was, now) = (low(&before), low(&places(&runtime)));
+    assert!((now - was - 36.0).abs() < 1.0, "{was} to {now}");
+}
+
+/// A message field that grows by a line under the notice pulls nothing to the end.
+#[test]
+fn a_line_in_the_field_does_not_jump_to_the_end() {
+    let mut runtime = with_the_notice();
+    let before = places(&runtime);
+    let high = |runtime: &Runtime<App>| place_of(runtime, "message").expect("the field")[3];
+    let was = high(&runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("paired");
+        main.draft.replace_text("One line\nand another");
+    });
+    stays(&mut runtime, &before, "a line more");
+    assert!(high(&runtime) > was + 10.0, "the field has grown");
 }

@@ -18,6 +18,7 @@ use talia_native_client::time::Millis;
 
 use super::*;
 use crate::group_box::{Top, top_of};
+use crate::pill_view::ROOM;
 
 /// The wake of the find field's wait.
 pub(crate) const WAKE: WakeKey = WakeKey::new(31);
@@ -68,6 +69,11 @@ pub struct State {
     /// The notice of a lost connection took that room under the end, and the reader who was there
     /// has not moved. To `away` it is still the end.
     lent: bool,
+    /// That notice brought the room, and nothing else has needed it since.
+    for_notice: bool,
+    /// It has gone and the reader is at the very end of that room, which stays until they leave it:
+    /// taken away, it would pull down what they read.
+    pub(super) room_stays: bool,
     /// Of a side chat, in place of `away` and `seen`: what each pane shows of it, by its place.
     sights: Vec<(String, Sight)>,
 }
@@ -438,8 +444,9 @@ impl Main {
         };
         let other_width = (at.viewport[0] - width).abs() > 0.5;
         let lower = height - at.viewport[1] > 0.5;
-        // By a line of the message field the rows glide.
-        (other_width && gap > 1.0 && gap > was) || (lower && gap > NEAR_END)
+        // By a line of the message field the rows glide. Room that was lent lies under the end.
+        let lent = if self.navigate.lent { ROOM } else { 0.0 };
+        (other_width && gap > 1.0 && gap > was) || (lower && gap > NEAR_END + lent)
     }
 
     /// The notice of a lost connection needs room at the end of a conversation that rests. It gets
@@ -447,14 +454,29 @@ impl Main {
     pub(super) fn lend_pill_room(&mut self, now: Millis, tx: &mut Tx) {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             (self.navigate.pill_room, self.navigate.lent) = (None, false);
+            (self.navigate.for_notice, self.navigate.room_stays) = (false, false);
             return;
         };
+        let needs = self.needs_pill_room(now);
+        if needs && self.is_connected() {
+            (self.navigate.for_notice, self.navigate.room_stays) = (false, false);
+        }
+        let in_room = |at: &(f32, [f32; 2])| at.0 < ROOM - 0.5;
+        if !needs
+            && std::mem::take(&mut self.navigate.for_notice)
+            && !self.navigate.lent
+            && self.navigate.rested.as_ref().is_some_and(in_room)
+        {
+            self.navigate.room_stays = true;
+        }
         let has = self.has_pill_room(now);
         let before = self.navigate.pill_room.replace((thread.clone(), has));
         let Some((_, had)) = before.filter(|(of, _)| *of == thread) else {
             self.navigate.lent = false;
+            (self.navigate.for_notice, self.navigate.room_stays) = (false, false);
             return;
         };
+        self.navigate.for_notice |= !self.is_connected() && has && !had;
         if self.is_connected() {
             // It follows the end again: with what came meanwhile, or from the same place.
             if std::mem::take(&mut self.navigate.lent) {
@@ -479,6 +501,11 @@ impl Main {
 
     /// The reader has moved it by hand: now the end is where the room ends.
     pub(crate) fn leaves_lent(&mut self, at: &ScrollPos) -> bool {
+        // Out of sight it goes without moving anything.
+        let out = at.max[1] - at.offset[1] >= ROOM;
+        if out && std::mem::take(&mut self.navigate.room_stays) {
+            return true;
+        }
         std::mem::take(&mut self.navigate.lent) && self.sees_end(at.max[1] - at.offset[1] <= 1.0)
     }
 

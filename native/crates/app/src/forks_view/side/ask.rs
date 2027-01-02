@@ -21,6 +21,7 @@ pub fn card(look: &Look, main: &Main, thread: &str, [in_field, writes]: [bool; 2
     let sent = ask.responding || main.pill_answers_it(&asked.request);
     let lost = asked.waiting.reply == Reply::Lost;
     let off = sent || lost;
+    let away = main.no_answer_now();
     let name = named_beside(asked, ask.index);
     // Digits choose here only while this pane has the keyboard. Beside a workflow's run they are the
     // page's, but for those that are held with Option or Alt in the field.
@@ -34,9 +35,10 @@ pub fn card(look: &Look, main: &Main, thread: &str, [in_field, writes]: [bool; 2
         side: Some(thread),
         badges: badges.then_some(in_field),
         off,
+        away: away.filter(|_| main.pick_sends(ask, question)),
     };
     let dismissible = asked.message || asked.waiting.reply == Reply::Message;
-    let close = dismissible.then(|| ask::dismiss(look, &name, Some(thread), sent));
+    let close = dismissible.then(|| ask::dismiss(look, &name, Some(thread), sent, away));
     let count = [ask.index, asked.questions.len()];
     // Without a field the card has what stands in that.
     let goes_on = (!writes)
@@ -100,7 +102,8 @@ pub(super) fn answer(look: &Look, main: &Main, thread: &str, in_field: bool) -> 
     let place = Place::side(thread);
     let given = main.answer_is_given(thread, &asked.request, question, &answer);
     let of_one = (!last).then_some(question.id.as_str());
-    let waits = main.answer_waits(thread, &asked.request, of_one);
+    let away = main.no_answer_now().filter(|_| last);
+    let waits = away.or_else(|| main.answer_waits(thread, &asked.request, of_one));
     // While a key waits in the field, the answer does not go and the field stays.
     let blocked = main.keys_block_at(&place);
     let off = sent || asked.waiting.reply == Reply::Lost || main.side_deleting(thread);
@@ -122,7 +125,7 @@ pub(super) fn answer(look: &Look, main: &Main, thread: &str, in_field: bool) -> 
         look,
         [ask.responding, last],
         ready,
-        blocked.or(waits.filter(|_| given)),
+        blocked.or(waits.filter(|_| given || away.is_some())),
         &name,
         Some(thread),
     );

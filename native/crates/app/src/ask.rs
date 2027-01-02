@@ -62,10 +62,11 @@ pub(crate) fn in_pill(look: &Look, main: &Main, in_field: bool) -> Option<El> {
     // From the panel beside the thread too, which may be closed by now.
     let sent = ask.responding || main.side_answers_it(&asked.request);
     let off = sent || lost || main.dictating_answer();
+    let away = main.no_answer_now();
     let name = named(asked, ask.index);
     let shown = main.pill_ask()?;
 
-    let close = dismissible.then(|| dismiss(look, &name, None, sent));
+    let close = dismissible.then(|| dismiss(look, &name, None, sent, away));
     let head = head(look, question, [ask.index, total], None, close);
     let error = ask.error.as_deref().map(|error| refused(look, error));
     let lost = lost.then(|| {
@@ -87,6 +88,7 @@ pub(crate) fn in_pill(look: &Look, main: &Main, in_field: bool) -> Option<El> {
         side: None,
         badges,
         off,
+        away: away.filter(|_| main.pick_sends(ask, question)),
     };
     let card = keys::hands_on_nothing(col(), format!("question:{}", asked.request))
         .on_unmount(|app: &mut App, tx: &mut Tx| left(app, None, tx));
@@ -120,22 +122,29 @@ pub(crate) fn in_pill(look: &Look, main: &Main, in_field: bool) -> Option<El> {
 }
 
 /// The cross that takes the question away without an answer.
-pub(crate) fn dismiss(look: &Look, name: &str, side: Option<&str>, sent: bool) -> El {
+/// `away`: why it cannot now.
+pub(crate) fn dismiss(
+    look: &Look,
+    name: &str,
+    side: Option<&str>,
+    sent: bool,
+    away: Option<&'static str>,
+) -> El {
     let label = "Dismiss question without answering";
     let key = match side {
         Some(_) => "side-skip",
         None => "dismiss",
     };
     let button = IconButton::new(&icons::CLOSE, label)
-        .help(label)
+        .help(away.unwrap_or(label))
         .size(Square::Xs)
         .variant(Variant::GhostMuted)
         .icon_size(13.0)
-        .unavailable(sent)
+        .unavailable(sent || away.is_some())
         .build(look.paint())
         .key(key);
     let button = keys::comes(reached(button), format!("{name}:{key}"));
-    if sent {
+    if sent || away.is_some() {
         return button;
     }
     let of = side.map(str::to_owned);
@@ -358,6 +367,8 @@ pub(crate) struct Choices<'a> {
     /// Whether the digits are typed in the answer's field, if the choices say theirs.
     pub badges: Option<bool>,
     pub off: bool,
+    /// Why a press on one cannot send it now. They keep the keyboard then.
+    pub away: Option<&'static str>,
 }
 
 impl Choices<'_> {
@@ -402,15 +413,20 @@ impl Choices<'_> {
     /// A choice that is switched off. In a side chat it keeps the keyboard, so that one sees where
     /// that is until the card goes or the server refuses the answer.
     fn keeps(&self, button: El) -> El {
-        match self.side {
-            Some(_) => reached(button),
-            None => button,
+        match (self.away, self.side) {
+            (Some(why), _) => reached(button).help(why),
+            (None, Some(_)) => reached(button),
+            (None, None) => button,
         }
+    }
+
+    fn is_off(&self) -> bool {
+        self.off || self.away.is_some()
     }
 
     /// A few short choices, equally wide.
     fn side_by_side(&self) -> El {
-        let (look, off) = (self.look, self.off);
+        let (look, off) = (self.look, self.is_off());
         let options = self.question.options.iter().enumerate();
         let buttons = options.map(|(index, choice)| {
             let value = requests::value_of(choice).to_owned();
@@ -436,7 +452,7 @@ impl Choices<'_> {
 
     /// One under the other, each with its mark and the key that chooses it.
     fn listed(&self) -> El {
-        let (look, off) = (self.look, self.off);
+        let (look, off) = (self.look, self.is_off());
         let many = self.question.multi_select == Some(true);
         let options = self.question.options.iter().enumerate();
         let rows = options.map(|(index, choice)| {
@@ -544,10 +560,11 @@ fn own_answer(
         (!last).then_some(question.id.as_str()),
     );
     let given = main.answer_is_given(thread, &asked.request, question, answer);
-    let waits = main.answer_waits(thread, &asked.request, of_one);
+    let away = main.no_answer_now().filter(|_| last);
+    let waits = away.or_else(|| main.answer_waits(thread, &asked.request, of_one));
     let ready = given && waits.is_none() && !off && !held;
     let send = (takes_words || many).then(|| {
-        let why = waits.filter(|_| given);
+        let why = waits.filter(|_| given || away.is_some());
         goes_on(look, [ask.responding, last], ready, why, name, None)
     });
     let attached = "Attach files to the answer";

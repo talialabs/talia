@@ -321,7 +321,37 @@ fn context(look: &Look, main: &Main) -> El {
         .gap(4.0)
         .items_center()
         .child(text("Context from").font(TINY).color(look.muted))
-        .child(text(title).font(TINY).color(look.muted).truncate())
+        .child(
+            text(title)
+                .font(TINY)
+                .color(look.muted)
+                .min_w(0.0)
+                .truncate(),
+        )
+        .child(el().grow(1.0))
+        .children(reconnecting(look, main))
+}
+
+/// That there is no connection, in a line that is there already: in a narrow window the chat lies
+/// over the thread with its notice.
+fn reconnecting(look: &Look, main: &Main) -> Option<El> {
+    let said = main.connection_banner()?;
+    let words = match said.blocked {
+        true => "Offline",
+        false => "Reconnecting",
+    };
+    Some(
+        row()
+            .key("side-away")
+            .role("note")
+            .label(said.title.as_str())
+            .help(said.title.as_str())
+            .shrink_by(0.0)
+            .gap(4.0)
+            .items_center()
+            .child(icon(&icons::CLOUD, 12.0).color(look.waiting))
+            .child(text(words).font(TINY).color(look.muted)),
+    )
 }
 
 /// Whether to delete the side chat, while that is asked.
@@ -628,7 +658,8 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
         main.find_marks(Some(of_row), line.key()),
     );
     let deps = (
-        revision,
+        // The buttons of an approval's card are greyed without a connection.
+        (revision, main.no_answer_now().is_some()),
         dark,
         now,
         drawn,

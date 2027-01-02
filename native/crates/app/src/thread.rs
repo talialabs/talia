@@ -707,7 +707,8 @@ pub(crate) fn row_at(
         // Moves when an equation the row drew as words has been typeset.
         rune_kit::math::version(entry.row.key()),
         broadcast_view::on(app),
-        error,
+        // The buttons of an approval's card are greyed without a connection.
+        (error, main.no_answer_now().is_some()),
         closing.as_ref().map(|(number, _)| *number),
     );
     memo(entry.row.key(), deps, || {

@@ -13,6 +13,7 @@ use talia_native_client::Action;
 
 use crate::escape::run_a_turn;
 use crate::forks::side_faults::{asked, badge, hear, item, open_aside, request, waits};
+use crate::line_cut::connects;
 use crate::panes::both;
 use crate::window::{actions, main_of, stops_of};
 use crate::{beside, enter_text, scene, scene_in, settle};
@@ -769,6 +770,30 @@ fn the_keyboard_is_not_taken_from_the_next_approval() {
     hear(&mut runtime, &[run(left)], &json!([waiting(left)]));
     assert_eq!(held(&runtime).as_deref(), Some("approve"));
     assert_eq!(answered(&runtime), first);
+}
+
+/// The card of a side chat is a row that is drawn anew only when something of it changes.
+#[test]
+fn an_approval_of_a_side_chat_is_greyed_while_the_line_is_cut() {
+    let (run, pending) = may();
+    let mut runtime = asking(&[run], &pending);
+    let line = |runtime: &mut Runtime<App>, is: bool| {
+        runtime.update(|app, _| connects(app.main_mut().expect("paired"), is));
+        settle(runtime);
+    };
+    let before = found(&runtime, "approve").rect;
+    assert!(!found(&runtime, "approve").disabled);
+    line(&mut runtime, false);
+    assert!(found(&runtime, "approve").disabled && found(&runtime, "decline").disabled);
+    assert_eq!(found(&runtime, "approve").rect, before);
+    runtime.click("approve");
+    settle(&mut runtime);
+    assert!(answered(&runtime).is_empty());
+    line(&mut runtime, true);
+    assert!(!found(&runtime, "approve").disabled);
+    runtime.click("approve");
+    settle(&mut runtime);
+    assert_eq!(answered(&runtime), [(ASIDE.to_owned(), "may".to_owned())]);
 }
 
 /// A wider answer from the menu: the keyboard was over the window as it was chosen.

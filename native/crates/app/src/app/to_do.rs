@@ -177,6 +177,9 @@ impl Main {
     /// Why nothing about it can go to the agent now: where the thread takes no message it cannot.
     #[must_use]
     pub fn to_do_held(&self) -> Option<&'static str> {
+        if let Some(why) = self.no_answer_now() {
+            return Some(why);
+        }
         // A message would decline it. One that nobody hears any more is not in the way.
         let mut approvals = self.approvals();
         if approvals.any(|approval| approval.waiting.reply != Reply::Lost) {

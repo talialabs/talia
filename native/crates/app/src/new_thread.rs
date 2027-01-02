@@ -34,7 +34,10 @@ pub(crate) fn view(
     } else {
         draft_heading_view::view(app, look, main, draft, room)
     };
-    let pill = main.pill_face(app.now).is_some();
+    // Over the heading, where it moves neither that nor the field. In a low pane there is no room.
+    let over = pill_view::above_heading(app, cx, main, dark);
+    let between = over.is_none().then(|| pill_view::view(app, cx, main, dark));
+    let pill = between.is_some() && main.pill_face(app.now).is_some();
     col()
         .grow(1.0)
         .min_w(0.0)
@@ -60,7 +63,13 @@ pub(crate) fn view(
                         .justify_end()
                         // The opened pill keeps within it.
                         .on_layout(navigate_view::laid_out)
-                        .child(above),
+                        .children(over)
+                        .child(
+                            col()
+                                .key(pill_view::heading_key(main))
+                                .shrink_by(0.0)
+                                .child(above),
+                        ),
                 )
                 // The pill has its own room here: the projects are not behind it.
                 .child({
@@ -68,7 +77,7 @@ pub(crate) fn view(
                     let room = if pill { pill_view::ROOM } else { 0.0 };
                     el().h(room).min_h(room)
                 })
-                .child(pill_view::view(app, cx, main, dark))
+                .children(between)
                 .child(composer::view(app, main, dark, true, narrow).key("writing"))
                 .child(strip(app, look, main, draft).key("strip"))
                 .child(col().key("below").grow(1.0))
