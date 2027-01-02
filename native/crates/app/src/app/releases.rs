@@ -211,7 +211,10 @@ impl App {
         }
         let is_on_a_run = self.is_on_a_run();
         let state = &mut self.releases;
-        if state.this.is_none() || state.download.is_none() {
+        // The trial of the update makes its versions itself. A release of GitHub's would be later than
+        // they are, and be fetched in their place.
+        let is_trial = super::trial::updates();
+        if state.this.is_none() || state.download.is_none() || is_trial {
             return (None, changed);
         }
         let due = *state.due.get_or_insert(now + FIRST);

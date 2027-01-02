@@ -15,7 +15,7 @@
 //! computer takes this app for the one that draws its tabs.
 //!
 //! In a build for the trial of the update ([`TRIAL`]) `update` presses the arrow once a version is
-//! ready. In every other build it does nothing.
+//! ready, and GitHub is not asked for releases. In every other build it does nothing.
 
 use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock, PoisonError};
