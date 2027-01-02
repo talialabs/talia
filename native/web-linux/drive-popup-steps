@@ -5,7 +5,8 @@
 size 1 640 480 1
 > open 1 BASE/agent 1
 > kept 1 1
-wait 2500
+until at|1|1|BASE/agent|Harbour desk|0|
+wait 500
 > run 1 5 beside.click()%3B%20return%20'a%20tab'
 wait 1200
 > take 1073741824

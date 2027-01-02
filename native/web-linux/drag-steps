@@ -5,7 +5,8 @@ size 1 640 480 1
 > open 1 BASE/drags
 > seen 1 1
 focus 1
-wait 1500
+until at|1|1|BASE/drags|drags|0|
+wait 500
 at 1 50 30
 hold
 wait 100
@@ -209,7 +210,8 @@ wait 500
 size 2 640 480 1
 > open 2 BASE/drags
 > seen 2 1
-wait 1500
+until at|2|1|BASE/drags|drags|0|
+wait 500
 at 1 550 30
 hold
 wait 100
@@ -246,7 +248,8 @@ wait 2000
 size 3 640 480 1
 > open 3 BASE/drags
 > seen 3 1
-wait 1500
+until at|3|1|BASE/drags|drags|0|
+wait 500
 at 1 550 30
 hold
 wait 100

@@ -4,7 +4,10 @@ size 1 640 480 1
 > open 1 BASE/agent 1
 > open 2 BASE/agent
 > kept 1 1
-wait 2500
+until said|1|1|
+until said|1|2|
+until at|1|1|BASE/agent|Harbour desk|0|
+wait 500
 # Its questions are numbered as they come: one of the page's and one of its frame's.
 > reply 1 1 well%20said
 > reply 1 2 well%20said

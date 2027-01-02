@@ -3,7 +3,7 @@
 //!
 //!     TALIA_WEB_ENGINE=<program> cargo run --example web -- <script file> <address> [app [bare]] < steps
 //!
-//! `wait <ms>`, `at <x> <y>`, `press`, `right`, `wheel <down>`, `type <text>`, `key <name>`,
+//! `wait <ms>`, `until <words>` (come in a line that no `until` before it took, or 20 seconds), `at <x> <y>`, `press`, `right`, `wheel <down>`, `type <text>`, `key <name>`,
 //! `run <script>` (an app's), `ctrl <sign>`, `clipboard <text>`, `size <w> <h> <scale>`, `keep <file>` (a PPM picture).
 
 #[cfg(target_os = "linux")]
@@ -32,6 +32,11 @@ mod linux {
         println!("kept {file} {}x{}", picture.width, picture.height);
     }
 
+    fn hear(said: &Mutex<Vec<String>>, line: String) {
+        println!("{line}");
+        said.lock().expect("said").push(line);
+    }
+
     pub fn run() {
         let mut words = std::env::args().skip(1);
         let mut word = || words.next().expect("script and address");
@@ -44,12 +49,14 @@ mod linux {
             scale: 1,
         };
         let last = Arc::clone(&shown);
+        let said = Arc::new(Mutex::new(Vec::new()));
+        let copied = Arc::clone(&said);
         let (screen, theirs) = Screen::open(move |heard| match heard {
             Heard::Shown(_, picture) => {
                 let mut last = last.lock().expect("last");
                 *last = (last.0 + 1, picture);
             }
-            Heard::Copied(text) => println!("copied {text}"),
+            Heard::Copied(text) => hear(&copied, format!("copied {text}")),
             Heard::Gone => println!("gone"),
         })
         .expect("a display");
@@ -59,9 +66,10 @@ mod linux {
         };
         let (mut child, ours) = start(theirs, does).expect("the program");
         let hears = BufReader::new(ours.try_clone().expect("the same"));
+        let from_page = Arc::clone(&said);
         std::thread::spawn(move || {
             for line in hears.lines().map_while(Result::ok) {
-                println!("{line}");
+                hear(&from_page, line);
             }
         });
         screen.tell(0, Tell::Size(size));
@@ -73,6 +81,7 @@ mod linux {
                 screen.tell(0, Tell::Key { press, down, held });
             }
         };
+        let mut pointer = None;
         for step in std::io::stdin().lines().map_while(Result::ok) {
             let (does, with) = step.split_once(' ').unwrap_or((&step, ""));
             let numbers: Vec<f64> = with.split(' ').filter_map(|one| one.parse().ok()).collect();
@@ -82,7 +91,33 @@ mod linux {
             };
             match does {
                 "wait" => std::thread::sleep(Duration::from_millis(with.parse().expect("ms"))),
-                "at" => screen.tell(0, Tell::Pointer(numbers[0], numbers[1], Held::default())),
+                "until" => {
+                    let came = (1..=200).any(|tried| {
+                        let mut said = said.lock().expect("said");
+                        if let Some(line) = said.iter().position(|line| line.contains(with)) {
+                            said.remove(line);
+                            return true;
+                        }
+                        drop(said);
+                        // A cursor is told when the pointer moves, and a move before the page was
+                        // there is lost.
+                        if let Some((x, y)) = pointer
+                            && with.starts_with("cursor ")
+                            && tried % 5 == 0
+                        {
+                            screen.tell(0, Tell::Pointer(x, y, Held::default()));
+                        }
+                        std::thread::sleep(Duration::from_millis(100));
+                        false
+                    });
+                    if !came {
+                        println!("not heard in 20 s: {with}");
+                    }
+                }
+                "at" => {
+                    pointer = Some((numbers[0], numbers[1]));
+                    screen.tell(0, Tell::Pointer(numbers[0], numbers[1], Held::default()));
+                }
                 "press" => click(Button::Left),
                 "right" => click(Button::Right),
                 "wheel" => screen.tell(0, Tell::Wheel(0.0, numbers[0], Held::default())),
@@ -109,6 +144,7 @@ mod linux {
                 "pictures" => println!("pictures {}", shown.lock().expect("last").0),
                 "run" => writeln!(&ours, "run {with}").expect("told"),
                 "reload" => writeln!(&ours, "reload {address} {address}").expect("told"),
+                "#" | "" => {}
                 _ => println!("no such step: {step}"),
             }
         }
