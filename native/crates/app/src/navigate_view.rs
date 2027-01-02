@@ -315,7 +315,7 @@ pub fn overlays(app: &App, main: &Main, dark: bool, card: bool) -> Vec<El> {
         // The pill over the message field has the way itself, or this stands over it.
         let pill = main.pill_face(app.now).is_some();
         if !(pill && main.pill_leads_to_end()) {
-            let over_it = if pill { crate::pill_view::ROOM } else { 0.0 };
+            let over_it = if pill { main.pill_room(app.now) } else { 0.0 };
             over.push(to_end(look, main, over_it));
         }
     }

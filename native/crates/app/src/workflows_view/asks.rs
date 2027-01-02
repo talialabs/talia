@@ -28,6 +28,7 @@ pub(super) fn preview(look: &Look, main: &Main, question: &Arc<Question>, asked:
         return closed(look, state == Deciding::ClosedUnanswered);
     }
     let locked = matches!(state, Deciding::Sending(_));
+    let away = main.no_answer_now().filter(|_| !locked);
     let armed = match state {
         Deciding::Armed(choice) | Deciding::NeedsReason(choice) => Some(choice),
         _ => None,
@@ -38,9 +39,12 @@ pub(super) fn preview(look: &Look, main: &Main, question: &Arc<Question>, asked:
         .enumerate()
         .map(|(index, choice)| {
             let waits = armed == Some(choice.value.as_str());
-            let value = text(choice.value.clone())
-                .font(SMALL_MEDIUM)
-                .color(if locked { look.muted } else { look.title });
+            let value = text(choice.value.clone()).font(SMALL_MEDIUM).color(
+                match locked || away.is_some() {
+                    true => look.muted,
+                    false => look.title,
+                },
+            );
             let about = choice
                 .description
                 .clone()
@@ -69,6 +73,10 @@ pub(super) fn preview(look: &Look, main: &Main, question: &Arc<Question>, asked:
                 .children(about);
             if locked {
                 return tile;
+            }
+            // The keyboard still reaches it, and hears why.
+            if let Some(why) = away {
+                return tile.focusable(true).aria_disabled(true).help(why);
             }
             let (question, choice) = (Arc::clone(question), choice.clone());
             tile.focusable(true)
@@ -106,6 +114,7 @@ pub(super) fn card(look: &Look, main: &Main, question: &Arc<Question>, asked: &A
         return answered(look, choice);
     }
     let locked = matches!(state, Deciding::Sending(_));
+    let away = main.no_answer_now().filter(|_| !locked);
     let armed = match state {
         Deciding::Armed(choice) | Deciding::NeedsReason(choice) => Some(choice),
         _ => None,
@@ -120,7 +129,7 @@ pub(super) fn card(look: &Look, main: &Main, question: &Arc<Question>, asked: &A
         .map(|(index, choice)| {
             // The picked choice stands out; with none picked, the first.
             let first = armed.map_or(index == 0, |armed| armed == choice.value);
-            let button = choice_button(look, question, choice, first, locked);
+            let button = choice_button(look, question, choice, first, (locked, away));
             col()
                 .gap(4.0)
                 .items_start()
@@ -179,12 +188,13 @@ pub(super) fn card(look: &Look, main: &Main, question: &Arc<Question>, asked: &A
         .children(status(look, state))
 }
 
+/// `away`: why it cannot be sent now.
 fn choice_button(
     look: &Look,
     question: &Arc<Question>,
     choice: &Choice,
     first: bool,
-    locked: bool,
+    (locked, away): (bool, Option<&str>),
 ) -> El {
     let (question, choice_) = (Arc::clone(question), choice.clone());
     let variant = if first {
@@ -192,17 +202,23 @@ fn choice_button(
     } else {
         Variant::Secondary
     };
-    Button::new(choice.value.clone())
+    let button = Button::new(choice.value.clone())
         .variant(variant)
         .size(Size::Compact)
         .disabled(locked)
-        .build(look.paint())
-        .on_press(keys::meant(move |app: &mut App, _: &mut Tx| {
-            if let Some(main) = pressed(app) {
-                main.answer_workflow_question(&question, &choice_);
-            }
-        }))
-        .key(format!("workflow-choice-{}", choice.value))
+        .unavailable(away.is_some());
+    let button =
+        match away {
+            Some(why) => button.help(why).build(look.paint()),
+            None => button.build(look.paint()).on_press(keys::meant(
+                move |app: &mut App, _: &mut Tx| {
+                    if let Some(main) = pressed(app) {
+                        main.answer_workflow_question(&question, &choice_);
+                    }
+                },
+            )),
+        };
+    button.key(format!("workflow-choice-{}", choice.value))
 }
 
 fn reason_field(

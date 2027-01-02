@@ -16,9 +16,10 @@ use talia_native_client::requests::Reply;
 use talia_native_client::thread::{Item, Kind, Older};
 use talia_native_client::time::Millis;
 
+use super::pill::About;
 use super::*;
 use crate::group_box::{Top, top_of};
-use crate::pill_view::ROOM;
+use crate::pill_view::{self, ROOM};
 
 /// The wake of the find field's wait.
 pub(crate) const WAKE: WakeKey = WakeKey::new(31);
@@ -35,9 +36,8 @@ pub struct State {
     pub over: bool,
     /// The width and height of the conversation.
     pub size: (f32, f32),
-    /// How far the conversation's end was below what showed, and the size of that, when it was
-    /// last told of.
-    rested: Option<(f32, [f32; 2])>,
+    /// Where the conversation stood when it was last told of.
+    rested: Option<Rested>,
     earlier: Earlier,
     /// The first row is in sight, as its list said at this time of these rows.
     top: Option<(Millis, Top)>,
@@ -64,18 +64,52 @@ pub struct State {
     sought: usize,
     /// Its pane shows something else, and the conversation will be drawn anew.
     behind: bool,
-    /// Whether the pill had room at the end in the last frame, and in which thread.
-    pill_room: Option<(String, bool)>,
-    /// The notice of a lost connection took that room under the end, and the reader who was there
-    /// has not moved. To `away` it is still the end.
-    lent: bool,
-    /// That notice brought the room, and nothing else has needed it since.
-    for_notice: bool,
-    /// It has gone and the reader is at the very end of that room, which stays until they leave it:
-    /// taken away, it would pull down what they read.
-    pub(super) room_stays: bool,
+    /// The room at the end for the pill.
+    pub(super) end: EndRoom,
     /// Of a side chat, in place of `away` and `seen`: what each pane shows of it, by its place.
     sights: Vec<(String, Sight)>,
+}
+
+/// The room at the end of the conversation, which the pill stands over.
+#[derive(Default)]
+pub(super) struct EndRoom {
+    /// How much it was at the last look, and in which thread.
+    was: Option<(String, f32)>,
+    /// How much of it the pill needed then.
+    need: f32,
+    /// It has at least so much, whatever the pill needs: as long as the line is cut, and after that
+    /// while the reader stands in it. Taken away, it would pull down what they read.
+    kept: f32,
+    /// The line was cut at the last look.
+    cut: bool,
+    /// How much there was when the line was cut.
+    before_cut: f32,
+    /// The thread was opened with the notice there: it opens at the end of all the room, also of
+    /// what is measured only then.
+    opens: bool,
+    /// The notice of a lost connection took more room under the end, and the reader who was there
+    /// has not moved: with this much room it was the end. To `away` it still is.
+    lent: Option<f32>,
+    /// How high the conversation was without the room, and how much of that lay under what shows.
+    words: Option<[f32; 2]>,
+    /// How high the pill is.
+    high: Option<High>,
+}
+
+/// How high the pill was laid out while it was about this: all of it, and its line.
+struct High {
+    about: About,
+    whole: f32,
+    line: f32,
+}
+
+/// Where the conversation stands.
+struct Rested {
+    /// How far its end is below what shows, and how much of that is room that was lent.
+    gap: f32,
+    lent: f32,
+    offset: f32,
+    viewport: [f32; 2],
 }
 
 /// What one pane shows of a side chat, which can stand in two.
@@ -83,6 +117,26 @@ pub struct State {
 struct Sight {
     away: bool,
     seen: Range<usize>,
+}
+
+impl EndRoom {
+    /// Room that the notice of a lost connection has left, now that the line is back.
+    fn is_left(&self) -> bool {
+        !self.cut && self.kept > self.need
+    }
+
+    fn keeps_only_needed(&mut self) {
+        self.kept = if self.cut { self.need } else { 0.0 };
+        if let Some((_, was)) = &mut self.was {
+            *was = self.need;
+        }
+    }
+
+    /// How much room came under the end at which the reader is.
+    fn lent_more(&self) -> f32 {
+        let all = self.was.as_ref().map_or(0.0, |(_, room)| *room);
+        self.lent.map_or(0.0, |before| all - before)
+    }
 }
 
 /// So many pages are loaded to find where the reader was, and no more: a rewind may have taken it.
@@ -436,77 +490,243 @@ impl Main {
     /// lost it to what opened beside or under it: it goes there again
     /// (`keepEndOnViewportResize`).
     pub(crate) fn lost_end(&mut self, at: &ScrollPos, by_hand: bool) -> bool {
-        let gap = at.max[1] - at.offset[1];
-        let before = self.navigate.rested.replace((gap, at.viewport));
+        let now = Rested {
+            gap: at.max[1] - at.offset[1],
+            lent: self.navigate.end.lent_more(),
+            offset: at.offset[1],
+            viewport: at.viewport,
+        };
+        // Room that was lent lies under the end.
+        let gap = now.gap - now.lent;
+        let before = self.navigate.rested.replace(now);
+        let before = before.map(|was| (was.gap - was.lent, was.viewport));
         let Some((was, [width, height])) = before.filter(|(was, _)| !by_hand && *was <= NEAR_END)
         else {
             return false;
         };
         let other_width = (at.viewport[0] - width).abs() > 0.5;
         let lower = height - at.viewport[1] > 0.5;
-        // By a line of the message field the rows glide. Room that was lent lies under the end.
-        let lent = if self.navigate.lent { ROOM } else { 0.0 };
-        (other_width && gap > 1.0 && gap > was) || (lower && gap > NEAR_END + lent)
+        // By a line of the message field the rows glide.
+        let lost = (other_width && gap > 1.0 && gap > was) || (lower && gap > NEAR_END);
+        if lost {
+            self.follows_end();
+        }
+        lost
     }
 
-    /// The notice of a lost connection needs room at the end of a conversation that rests. It gets
-    /// that under what is read, which stays where it is, and gives it back in the same way.
+    /// How much room the conversation leaves at its end.
+    pub(crate) fn end_room(&self, now: Millis) -> f32 {
+        self.pill_room(now).max(self.navigate.end.kept)
+    }
+
+    /// How much of it the pill needs. While the line is cut that is as much as it is high, opened
+    /// too. Else it is as high as its line, which wraps for a notice in a narrow pane: what is
+    /// opened then is closed with a press, and an answer that is written goes on over the line.
+    pub(crate) fn pill_room(&self, now: Millis) -> f32 {
+        if !self.needs_pill_room(now) {
+            return 0.0;
+        }
+        let end = &self.navigate.end;
+        let about = self.pill_face(now).map(|face| face.about);
+        let high = { end.high.as_ref() }.filter(|high| Some(high.about) == about);
+        high.map_or(ROOM, |high| {
+            let high = if end.cut { high.whole } else { high.line };
+            pill_view::room_for(high)
+        })
+    }
+
+    /// The pill, or its `line`, was laid out so high. True where that changes the room for it.
+    pub(crate) fn pill_is_high(
+        &mut self,
+        about: About,
+        line: bool,
+        high: f32,
+        now: Millis,
+        tx: &mut Tx,
+    ) -> bool {
+        // One that goes is still laid out.
+        if self.pill_face(now).is_none_or(|face| face.about != about) {
+            return false;
+        }
+        let end = &mut self.navigate.end;
+        let kept = end.high.take_if(|kept| kept.about == about);
+        let mut kept = kept.unwrap_or(High {
+            about,
+            whole: 0.0,
+            line: 0.0,
+        });
+        let part = if line {
+            &mut kept.line
+        } else {
+            &mut kept.whole
+        };
+        *part = high;
+        end.high = Some(kept);
+        let before = end.was.as_ref().map(|(_, room)| *room);
+        self.lend_pill_room(now, tx);
+        self.navigate.end.opens &= line;
+        before != self.navigate.end.was.as_ref().map(|(_, room)| *room)
+    }
+
+    /// The room at the end follows the pill. What the notice of a lost connection needs comes under
+    /// what is read, which stays where it is, and goes in the same way: who has scrolled into it
+    /// keeps it.
     pub(super) fn lend_pill_room(&mut self, now: Millis, tx: &mut Tx) {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
-            (self.navigate.pill_room, self.navigate.lent) = (None, false);
-            (self.navigate.for_notice, self.navigate.room_stays) = (false, false);
+            let high = self.navigate.end.high.take();
+            self.navigate.end = EndRoom {
+                high,
+                ..EndRoom::default()
+            };
             return;
         };
-        let needs = self.needs_pill_room(now);
-        if needs && self.is_connected() {
-            (self.navigate.for_notice, self.navigate.room_stays) = (false, false);
-        }
-        let in_room = |at: &(f32, [f32; 2])| at.0 < ROOM - 0.5;
-        if !needs
-            && std::mem::take(&mut self.navigate.for_notice)
-            && !self.navigate.lent
-            && self.navigate.rested.as_ref().is_some_and(in_room)
-        {
-            self.navigate.room_stays = true;
-        }
-        let has = self.has_pill_room(now);
-        let before = self.navigate.pill_room.replace((thread.clone(), has));
-        let Some((_, had)) = before.filter(|(of, _)| *of == thread) else {
-            self.navigate.lent = false;
-            (self.navigate.for_notice, self.navigate.room_stays) = (false, false);
+        let cut = !self.is_connected();
+        let was_cut = std::mem::replace(&mut self.navigate.end.cut, cut);
+        let need = self.pill_room(now);
+        let before = { self.navigate.end.was.take() }.filter(|(of, _)| *of == thread);
+        let Some((_, had)) = before else {
+            let high = self.navigate.end.high.take();
+            self.navigate.end = EndRoom {
+                was: Some((thread, need)),
+                need,
+                kept: if cut { need } else { 0.0 },
+                cut,
+                opens: cut && need > 0.0,
+                high,
+                ..EndRoom::default()
+            };
             return;
         };
-        self.navigate.for_notice |= !self.is_connected() && has && !had;
-        if self.is_connected() {
-            // It follows the end again: with what came meanwhile, or from the same place.
-            if std::mem::take(&mut self.navigate.lent) {
-                tx.scroll_to_bottom_instant(self.scroll_key());
+        let timeline = self.scroll_key();
+        let less = had - need;
+        let at = self.navigate.rested.as_ref();
+        let in_it = at.is_some_and(|at| at.offset > 0.5 && at.gap < less - 0.5);
+        let at_its_end = at.is_some_and(|at| (at.gap - less).abs() <= 1.0);
+        let at_end = !self.navigate.away && !self.goes_somewhere();
+        // Something else than their hand can have brought them into the room since it was lent.
+        let more = self.navigate.end.lent.map_or(0.0, |lent| had - lent);
+        let went_in = at.is_some_and(|at| at.offset > 0.5 && at.gap < more - 1.0);
+        let end = &mut self.navigate.end;
+        end.need = need;
+        if cut {
+            if !was_cut {
+                end.before_cut = had;
             }
-        } else if has && !had && !self.navigate.away && !self.goes_somewhere() {
-            self.navigate.lent = true;
-            tx.release_stick_bottom(self.scroll_key());
+            if less < -0.5 {
+                if at_end && end.lent.is_none() && !end.opens {
+                    // Further down they have gone themselves, and it is no longer all of it.
+                    end.lent = (had <= end.before_cut + 0.5).then_some(had);
+                    tx.release_stick_bottom(timeline);
+                }
+                end.kept = need;
+            } else {
+                end.kept = if in_it { had } else { need };
+            }
+        } else if was_cut {
+            end.kept = 0.0;
+            let lent = end.lent.take().is_some() && !went_in;
+            if lent || (less > 0.5 && at_its_end && at_end) {
+                // It follows the end again: with what came meanwhile, or from the same place.
+                tx.scroll_to_bottom_instant(timeline);
+            } else if less > 0.5 && in_it {
+                end.kept = had;
+                tx.release_stick_bottom(timeline);
+            }
+        } else if need >= end.kept {
+            end.kept = 0.0;
         }
+        end.was = Some((thread, need.max(end.kept)));
     }
 
     /// It goes to its end, and follows that from now on.
     pub(super) fn follows_end(&mut self) {
-        self.navigate.lent = false;
+        let end = &mut self.navigate.end;
+        end.lent = None;
+        end.keeps_only_needed();
     }
 
     /// What is heard of the end of the conversation. True when that is news.
     pub(crate) fn sees_end(&mut self, at_end: bool) -> bool {
-        let away = !at_end && !self.navigate.lent;
+        // In room that is left from the notice the last words are in sight.
+        let end = &self.navigate.end;
+        let away = !at_end && end.lent.is_none() && !end.is_left();
         std::mem::replace(&mut self.navigate.away, away) != away
     }
 
     /// The reader has moved it by hand: now the end is where the room ends.
-    pub(crate) fn leaves_lent(&mut self, at: &ScrollPos) -> bool {
-        // Out of sight it goes without moving anything.
-        let out = at.max[1] - at.offset[1] >= ROOM;
-        if out && std::mem::take(&mut self.navigate.room_stays) {
+    pub(crate) fn leaves_lent(&mut self, at: &ScrollPos, tx: &mut Tx) -> bool {
+        let gap = at.max[1] - at.offset[1];
+        let end = &mut self.navigate.end;
+        let more = end.kept - end.need;
+        if more > 0.5 && gap >= more {
+            // Out of sight it goes without moving anything.
+            end.keeps_only_needed();
+            end.lent = None;
+            self.sees_end(gap - more <= 1.0);
             return true;
         }
-        std::mem::take(&mut self.navigate.lent) && self.sees_end(at.max[1] - at.offset[1] <= 1.0)
+        if end.is_left() && gap <= 1.0 {
+            // What comes takes the place of the room, and does not push up what is read.
+            tx.release_stick_bottom(self.scroll_key());
+        }
+        self.navigate.end.lent.take().is_some() && self.sees_end(gap <= 1.0)
+    }
+
+    /// New words take the place of room that was left from the notice: what is read stays until they
+    /// have filled it, and from then on the end is followed. Who was brought away from the end, as by
+    /// a jump to another turn or a hit, follows it no longer, and the room goes out of sight. True
+    /// where that changed it.
+    pub(crate) fn fills_room(&mut self, at: &ScrollPos, tx: &mut Tx) -> bool {
+        let under = self.has_lines_under();
+        let end = &mut self.navigate.end;
+        let room = end.was.as_ref().filter(|_| !under);
+        let room = room.map_or(0.0, |(_, room)| *room);
+        let gap = at.max[1] - at.offset[1];
+        let words = [at.max[1] + at.viewport[1] - room, gap - room];
+        let had = end.words.replace(words).unwrap_or(words);
+        // Only what came under what is read: earlier messages come above it, and after a jump more
+        // lies under it than before.
+        let came = (words[0] - had[0]).min(words[1] - had[1]).max(0.0);
+        let stood = gap - came;
+        if end.lent.is_some() && stood - end.lent_more() > NEAR_END {
+            end.lent = None;
+            return self.sees_end(false);
+        }
+        if !end.is_left() {
+            return false;
+        }
+        let more = end.kept - end.need;
+        if stood >= more {
+            end.keeps_only_needed();
+            self.sees_end(gap - more <= 1.0);
+            return true;
+        }
+        let fits = at.max[1] <= 0.5;
+        if !fits && came <= 0.5 {
+            return false;
+        }
+        end.kept -= came;
+        // As far as they can see.
+        if fits || end.kept - end.need <= stood {
+            end.keeps_only_needed();
+            tx.scroll_to_bottom_instant(self.scroll_key());
+        } else if let Some((_, room)) = &mut end.was {
+            *room = end.kept;
+        }
+        true
+    }
+
+    /// Under the conversation stands a line about the thread, and the pill over that.
+    pub(crate) fn has_lines_under(&self) -> bool {
+        let lost = { self.thread() }.is_some_and(|it| it.loaded && it.problem.is_some());
+        lost || self.asks_under().is_some()
+    }
+
+    /// What a subagent asks, where nothing else has it.
+    pub(crate) fn asks_under(&self) -> Option<&talia_native_client::shell::Asking> {
+        { self.thread_row()?.asking.as_ref() }
+            // An approval is answered on its card in this conversation, and the pill asks what it can.
+            .filter(|asking| !asking.approval && !self.pill_asks_of(&asking.thread))
     }
 
     /// Asks for the earlier messages when the reader, who scrolls up, comes near to them.
@@ -588,7 +808,7 @@ impl Main {
             return None;
         }
         let thread = self.thread_id()?.to_owned();
-        if near_end(at) {
+        if at.max[1] - at.offset[1] - state.end.lent_more() <= NEAR_END {
             self.readings.forget(&thread);
             return None;
         }
@@ -824,6 +1044,7 @@ impl Main {
     /// Goes to the end.
     pub fn go_to_end(&mut self) {
         self.stay();
+        self.follows_end();
         self.navigate.scroll = Some(Scroll::End);
     }
 
