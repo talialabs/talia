@@ -133,7 +133,7 @@ fn pull_images(app: &mut App, dark: bool) {
     // The server has no login for the host, and the web does not give them either.
     let mut done = 0;
     loop {
-        refuse(main, "AssetOriginNotFoundError", "No.");
+        refuse(main, "AssetWorkspaceAssetNotFoundError", "No.");
         let Server::Scripted(actions) = &main.server else {
             return;
         };
@@ -202,5 +202,11 @@ fn issue_older(app: &mut App, dark: bool) {
     if let Some(id) = main.issues.selected().map(str::to_owned) {
         main.older_issue_comments(&id);
     }
-    issues_scenes::answer(main, "issues.comments", Err(limited()));
+    let limited = json!({"_tag": "IssueOperationError", "operation": "comments",
+        "detail": "GitHub CLI failed: API rate limit exceeded", "reason": "rate-limited"});
+    let refusal = Refusal {
+        tag: "IssueOperationError".to_owned(),
+        text: limited.to_string(),
+    };
+    issues_scenes::answer(main, "issues.comments", Err(refusal));
 }

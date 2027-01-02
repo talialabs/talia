@@ -237,8 +237,6 @@ pub(super) struct Doc {
     waiting: Option<Asked>,
     /// How many workers it has lost.
     lost: u32,
-    /// The server was not reached for it: it is asked for again once it is.
-    is_unreached: bool,
 }
 
 impl Doc {
@@ -254,7 +252,6 @@ impl Doc {
             status: Status::Loading,
             waiting: None,
             lost: 0,
-            is_unreached: false,
         }
     }
 }
@@ -755,15 +752,15 @@ impl Main {
             return;
         };
         self.pdf.number += 1;
-        let number = self.pdf.number;
+        let (number, over) = (self.pdf.number, self.connection_number());
         self.doc = Some(Doc::new(key.clone(), kind, number));
         let call = pdf::address(&thread, &file_tools::absolute(&key.0, &key.1));
         self.call(call, move |main, answer| {
             let address = match &answer {
                 Ok(value) => attached::address(value)
                     .map(str::to_owned)
-                    .ok_or_else(Unread::nowhere),
-                Err(refusal) => Err(Unread::of(refusal)),
+                    .ok_or_else(|| Unread::nowhere(over)),
+                Err(refusal) => Err(Unread::of(refusal, over)),
             };
             main.in_pdf(number, |main| {
                 let address = match address {
@@ -777,7 +774,7 @@ impl Main {
                         main.in_pdf(number, |main| match file {
                             Ok(file) => main.pdf_bytes(number, &file.bytes),
                             Err(refusal) => {
-                                main.pdf_unread(number, Kind::Pdf, Unread::of(&refusal))
+                                main.pdf_unread(number, Kind::Pdf, Unread::of(&refusal, over))
                             }
                         });
                     },
@@ -830,7 +827,11 @@ impl Main {
 
     /// The server is back: a PDF or an Office file that this pane did not get is asked for again.
     pub(in crate::app) fn office_reconnected(&mut self) {
-        if self.doc.as_ref().is_some_and(|doc| doc.is_unreached) {
+        let lost = self.doc.as_ref().and_then(|doc| match &doc.status {
+            Status::Failed { unread, .. } => unread.as_ref()?.lost(),
+            _ => None,
+        });
+        if lost.is_some_and(|lost| self.asks_anew(lost)) {
             self.pdf_retry();
         }
     }
@@ -927,12 +928,12 @@ impl Main {
             return;
         }
         self.pdf_failed(number, kind.words().unread);
-        if let Some(doc) = self.doc_of(number) {
-            doc.is_unreached = matches!(why, Unread::Lost(_));
-            if let Status::Failed { unread, .. } = &mut doc.status {
-                *unread = Some(why);
-            }
+        if let Some(Status::Failed { unread, .. }) = self.doc_of(number).map(|doc| &mut doc.status)
+        {
+            *unread = Some(why);
         }
+        // The line broke while it was on its way, and is there again by now.
+        self.office_reconnected();
     }
 
     fn pdf_bytes(&mut self, number: u64, bytes: &[u8]) {

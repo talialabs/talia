@@ -1117,7 +1117,8 @@ impl Main {
     pub(super) fn issue_comments_reconnected(&mut self) {
         let id = match self.surface() {
             Some(Surface::Issue { id, .. }) => Some(id.clone()),
-            _ => self.issues.selected().map(str::to_owned),
+            _ if self.page() == Some(Page::Issues) => self.issues.selected().map(str::to_owned),
+            _ => None,
         };
         let Some(id) = id else {
             return;
@@ -1578,8 +1579,8 @@ fn deeper(depth: &mut Depth, asked: &Cursors) {
 }
 
 fn read_candidates(answer: Result<serde_json::Value, Refusal>) -> Result<Candidates, String> {
-    let answer = answer.map_err(|refusal| issues::why(&refusal))?;
-    serde_json::from_value(answer).map_err(|error| error.to_string())
+    let answer = answer.map_err(|refusal| Unloaded::of_host(&refusal, "the tracker").why)?;
+    serde_json::from_value(answer).map_err(|_| "The server's answer could not be read.".to_owned())
 }
 
 /// The saved views of the issues page.

@@ -575,18 +575,20 @@ fn picture(look: &Look, main: &Main, path: &str) -> El {
             .min_h(0.0)
             .child(zoom_bar(look, path, shown))
             .child(drawn(path, shown)),
-        Some(Picture::Failed(why)) => match main.unread_told("image", why) {
-            Some(told) => {
-                let (of, still) = (path.to_owned(), path.to_owned());
-                let press = move |main: &mut Main| main.file_picture_again(&of);
-                let offers = move |main: &Main| {
-                    matches!(main.file_picture(&still), Some(Picture::Failed(_)))
-                };
-                let again = again(look, &told, ("picture-again", "image"), press, offers);
-                said(look, &told.words).children(again)
+        Some(Picture::Failed(lost)) => {
+            match late::told(What::File("image"), &main.stand_of(Some(lost))) {
+                Some(told) => {
+                    let (of, still) = (path.to_owned(), path.to_owned());
+                    let press = move |main: &mut Main| main.file_picture_again(&of);
+                    let offers = move |main: &Main| {
+                        matches!(main.file_picture(&still), Some(Picture::Failed(_)))
+                    };
+                    let again = again(look, &told, ("picture-again", "image"), press, offers);
+                    said(look, &told.words).children(again)
+                }
+                None => said(look, "Loading image\u{2026}"),
             }
-            None => said(look, "Loading image\u{2026}"),
-        },
+        }
         _ => {
             let stand = Stand {
                 away: main.is_away(),

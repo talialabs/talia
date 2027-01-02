@@ -22,7 +22,7 @@ use talia_native_client::issues::{
 };
 use talia_native_client::reactions::{self, Reaction};
 use talia_native_client::readable_error;
-use talia_native_client::unloaded::{self, Unloaded};
+use talia_native_client::unloaded::Unloaded;
 use talia_native_client::wire::Project;
 use talia_native_client::workflows::Pull;
 
@@ -752,7 +752,7 @@ fn assignee_rows(look: &Look, main: &Main) -> Vec<El> {
 
 /// In the place of what the tracker did not give. It is asked for again as the list is opened.
 fn not_given(what: &str, why: &str) -> String {
-    let why = readable_error::line(&unloaded::host_words(why, "The tracker"));
+    let why = readable_error::line(why);
     format!("Couldn't load the {what}: {why}")
 }
 

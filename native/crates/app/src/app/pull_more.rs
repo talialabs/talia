@@ -26,6 +26,12 @@ impl Main {
         asked.any(|(at, one, _)| *at == page && one == thread)
     }
 
+    /// Where the next comments of the conversation begin, as the page that is shown has it now.
+    pub(crate) fn pull_more_cursor(&self, thread: &str) -> Option<String> {
+        let activity = self.pull_code.activity.get(&self.pull_key()?)?;
+        pull_talk::cursor_of(activity, thread)
+    }
+
     /// Why the rest of the conversation that begins at `cursor` did not come.
     pub(crate) fn pull_more_lost(&self, thread: &str, cursor: &str) -> Option<&Lost> {
         let of = (self.pull_key()?, thread.to_owned());

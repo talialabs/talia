@@ -7771,9 +7771,13 @@ Side chats and the panes of subagents and linked threads fold as the setting say
   after it told of the new one. The next connection asks once more for what another try can help, in panes without a conversation too.
   The button that loads more, its "Loading" and its "Retry" are one button with one key; when it goes, the keyboard is on what holds it
   (`late::to_place`, `late::holds`).
-- What a forge or a tracker said goes through `unloaded::host_words`: no command line, no token, no query of an address, and of a path only
-  its last part. A "not found" of a pull request keeps its "Retry", since another account can see it; that of an issue has none.
-  An image of a pull request that the server and the web both refuse says that its host gives it only to who is signed in there, or that
+- What a forge or a tracker said is not shown in these places: it can hold a command line, a token or a path in more shapes than a filter
+  knows. `Unloaded::of_host` tells one of a fixed set of causes from the tag, the reason, the HTTP status or a known phrase, and says it in
+  this app's words; where none fits, that the host gave no reason that can be shown here. A "not found" of a pull request keeps its
+  "Retry", since another account can see it; that of an issue has none.
+- A file that was on its way as the connection broke is refused after the next one is there, and is asked for once more then
+  (`Main::get_bytes`, `pdf_unread`, `without_file_picture`).
+- An image of a pull request that the server and the web both refuse says that its host gives it only to who is signed in there, or that
   it is gone: the two look the same. Images of the web wait for no connection to the server.
 - A viewer shows "Loading..." while it is tried again, not the reason, as its page has room for one of them. The diff panel, the Code tab's own
   page, the lists of issues and pull requests, usage, environments and workflows said why before, in their own words, and are as they were.

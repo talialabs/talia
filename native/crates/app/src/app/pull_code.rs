@@ -494,6 +494,12 @@ impl Main {
         if marks {
             self.read_viewed(shown);
         }
+        let code = self.pull_code.code.get(&shown.key);
+        let rest = code.filter(|code| code.asking.is_none() && code.next_cursor().is_some());
+        let rest = rest.and_then(|code| code.rest_lost.as_ref());
+        if rest.is_some_and(|lost| self.asks_anew(lost)) {
+            self.load_more_pull_diff();
+        }
         let withheld = { self.pull_code.code.get(&shown.key) }
             .into_iter()
             .flat_map(|code| &code.withheld);
@@ -510,7 +516,7 @@ impl Main {
     pub(crate) fn pull_host(&self) -> String {
         let detail = self.pull_page().and_then(|page| page.detail.as_ref());
         detail.map_or_else(
-            || "The host".to_owned(),
+            || "the host".to_owned(),
             |detail| pull_review::host_label(&[], "", &detail.provider),
         )
     }

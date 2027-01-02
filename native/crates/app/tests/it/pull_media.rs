@@ -178,7 +178,7 @@ fn a_changed_picture_is_asked_of_the_server_at_the_head_and_shown() {
     let changed = resources(&runtime);
     let changed = changed.iter().filter(|one| **one == resource(&raw));
     assert_eq!(changed.count(), 1);
-    press(&mut runtime, "image");
+    press(&mut runtime, "pull-picture:art/lamp.png:place");
     let viewer = main_of(&runtime).viewer().expect("a viewer");
     assert_eq!(viewer.entry().name, "art/lamp.png");
     // It stands over the page of pull requests as over a thread.

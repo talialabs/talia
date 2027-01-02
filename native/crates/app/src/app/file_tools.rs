@@ -33,7 +33,7 @@ use super::notices::Notice;
 use super::pdf::Kind;
 use super::right::Surface;
 use super::viewer::UNREADABLE;
-use bytes::Unread;
+use crate::late::Lost;
 
 pub use edit::{Disk, Editing, Room};
 pub use page::{At, Preview};
@@ -121,7 +121,7 @@ enum Embedded {
 pub enum Picture {
     Loading,
     Ready(Shown),
-    Failed(Unread),
+    Failed(Lost),
 }
 
 pub struct Shown {
@@ -340,6 +340,7 @@ impl Main {
         }
         // The last picture stays on screen while the file is read again.
         pictures.entry(key.clone()).or_insert(Picture::Loading);
+        let over = self.connection_number();
         let call = file_tools::picture_address(&thread, &key.0, &key.1);
         self.call(call, move |main, answer| match answer {
             Ok(value) => match attached::address(&value) {
@@ -347,15 +348,16 @@ impl Main {
                     let source = Source::Path(address.to_owned());
                     main.get_file(source, whole, move |main, file| match file {
                         Ok(file) => main.keep_file_picture(key, Some(file)),
-                        Err(refusal) => main.without_file_picture(&key, &refusal),
+                        Err(refusal) => main.without_file_picture(&key, over, &refusal),
                     });
                 }
                 None => {
-                    let pictures = &mut main.file_tools.pictures;
-                    pictures.insert(key, Picture::Failed(Unread::nowhere()));
+                    let why = Unloaded::again("The server's answer could not be read.");
+                    let lost = Picture::Failed(Lost::new(why, false, over));
+                    main.file_tools.pictures.insert(key, lost);
                 }
             },
-            Err(refusal) => main.without_file_picture(&key, &refusal),
+            Err(refusal) => main.without_file_picture(&key, over, &refusal),
         });
     }
 
@@ -368,13 +370,33 @@ impl Main {
         self.load_file_picture(key);
     }
 
-    /// Only the server's "no" is for good; after anything else it is asked again.
-    fn without_file_picture(&mut self, key: &Key, refusal: &Refusal) {
+    /// One that is on the screen stays there unless the server says "no".
+    fn without_file_picture(&mut self, key: &Key, over: u64, refusal: &Refusal) {
+        let lost = Lost::new(Unloaded::of(refusal), refusal.is_unreached(), over);
+        let shown = matches!(self.file_tools.pictures.get(key), Some(Picture::Ready(_)));
+        if shown && lost.why.again {
+            return;
+        }
+        // The line broke while it was on its way, and is there again by now.
+        let anew = self.asks_anew(&lost);
         let pictures = &mut self.file_tools.pictures;
-        if refusal.tag != NOT_REACHED {
-            pictures.insert(key.clone(), Picture::Failed(Unread::of(refusal)));
-        } else if matches!(pictures.get(key), Some(Picture::Loading)) {
-            pictures.remove(key);
+        pictures.insert(key.clone(), Picture::Failed(lost));
+        if anew {
+            self.file_pictures_reconnected();
+            self.every_pane(Self::load_shown_file);
+        }
+    }
+
+    /// The server is there again: a picture that did not come is asked for when it is shown.
+    pub(super) fn file_pictures_reconnected(&mut self) {
+        let pictures = self.file_tools.pictures.iter();
+        let again = pictures.filter(|(_, one)| match one {
+            Picture::Failed(lost) => self.asks_anew(lost),
+            _ => false,
+        });
+        let again: Vec<Key> = again.map(|(key, _)| key.clone()).collect();
+        for key in again {
+            self.file_tools.pictures.remove(&key);
         }
     }
 
@@ -386,7 +408,8 @@ impl Main {
             _ => None,
         };
         let (zoom, area) = before.unwrap_or((None, (0.0, 0.0)));
-        let unreadable = Unread::Failed(Unloaded::for_good(UNREADABLE));
+        let why = Unloaded::for_good(UNREADABLE);
+        let unreadable = Lost::new(why, false, self.connection_number());
         let picture = decoded.map_or(Picture::Failed(unreadable), |decoded| {
             Picture::Ready(Shown {
                 zoom,

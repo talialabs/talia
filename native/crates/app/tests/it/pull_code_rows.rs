@@ -46,9 +46,12 @@ fn a_read_of_more_comments_that_fails_says_so_and_can_be_asked_again() {
             text: "no".to_owned(),
         }),
     );
-    // In its place, with the forge's own words.
+    // In its place, without the forge's own words.
     assert!(toasted(&runtime).is_none());
-    assert!(says(&runtime, "Couldn't load more comments: no"));
+    assert!(says(
+        &runtime,
+        "Couldn't load more comments: GitHub gave no reason"
+    ));
     press(&mut runtime, "pull-more:t1");
     assert!(says(&runtime, "Retrying\u{2026}"));
 }

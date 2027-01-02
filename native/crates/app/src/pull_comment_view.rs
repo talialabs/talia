@@ -381,10 +381,10 @@ fn more_replies(look: &Look, main: &Main, one: &Thread) -> Option<El> {
         let button = button.map(|button| {
             let button = button.key(format!("pull-more:{}", one.id));
             late::to_place(button, &place, move |main| {
-                main.pull_more_busy(&of)
-                    || main
-                        .pull_more_lost(&of, &cursor)
-                        .is_some_and(|lost| main.offers_again(Some(lost)))
+                main.pull_more_cursor(&of).as_ref() == Some(&cursor) && {
+                    main.pull_more_lost(&of, &cursor)
+                }
+                .is_none_or(|lost| main.offers_again(Some(lost)))
             })
         });
         let said = told.map(|told| late::words(look, &told).key("pull-more-why").role("status"));

@@ -2889,6 +2889,7 @@ impl Main {
             if !was {
                 main.file_page_reconnected();
                 main.viewers_reconnected();
+                main.file_pictures_reconnected();
                 main.pull_page_reconnected();
                 main.issue_comments_reconnected();
             }

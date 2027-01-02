@@ -9,9 +9,9 @@ use serde_json::Value;
 
 use crate::client::NOT_REACHED;
 use crate::http::HttpError;
-use crate::pull_review::readable_failure;
+use crate::issues;
 use crate::rpc::Refusal;
-use crate::{issues, readable_error};
+use crate::time::{self, Millis, millis};
 
 /// Tags of refusals of a file, for what the one who has it said for good. No server sends them.
 pub const FILE_GONE: &str = "FileGone";
@@ -70,75 +70,182 @@ impl Unloaded {
 }
 
 impl Unloaded {
-    /// Of what comes from a forge or a tracker, which `host` names: what its program or its answer
-    /// said, in short.
+    /// Of what comes from a forge or a tracker, which `host` names ("GitHub", "the tracker"). Its
+    /// own words are never shown: a program's output can hold the line it was called with, a token
+    /// or a path, in more shapes than a filter knows.
     #[must_use]
     pub fn of_host(refusal: &Refusal, host: &str) -> Self {
-        if refusal.is_unreached() {
+        // The words of talia's own server and of this app.
+        if refusal.is_unreached() || refusal.tag == "EnvironmentAuthorizationError" {
             return Self::of(refusal);
         }
-        // They say nothing but the line of the command and its folder.
-        if refusal.tag.starts_with("VcsProcess") {
-            return Self {
-                why: host_words("", host),
-                again: true,
-            };
-        }
         let error: Value = serde_json::from_str(&refusal.text).unwrap_or(Value::Null);
-        let for_good = matches!(
-            error["reason"].as_str(),
-            Some("not-found" | "provider-unsupported")
-        );
+        let reason = error["reason"].as_str().unwrap_or_default();
+        let text = issues::why(refusal);
+        let cause = match (refusal.tag.as_str(), reason) {
+            ("VcsProcessSpawnError", _) | (_, "cli-missing" | "tool-missing") => Cause::NoProgram,
+            ("VcsProcessTimeoutError", _) => Cause::Silent,
+            // Before its last part stand the program and the folder it ran in.
+            ("VcsProcessExitError", _) => Cause::of(text.rsplit(" - ").next().unwrap_or_default()),
+            (_, "cli-unauthenticated" | "unauthenticated") => Cause::SignedOut,
+            (_, "rate-limited") => {
+                Cause::Limited(issues::rate_limited(refusal).filter(|at| *at > 0))
+            }
+            (_, "not-found") => Cause::NotFound,
+            (_, "provider-unsupported" | "tracker-unsupported") => Cause::Unsupported,
+            _ => Cause::of(&text),
+        };
         Self {
-            why: host_words(&issues::why(refusal), host),
-            again: !for_good && Self::of(refusal).again,
+            why: cause.words(host),
+            again: cause != Cause::Unsupported && reason != "not-found",
         }
     }
 }
 
-fn pattern(pattern: &str) -> Regex {
-    Regex::new(pattern).expect("a pattern of this file")
+/// Why a forge or a tracker did not give something, as far as it can be told.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Cause {
+    /// Until then, where that was said.
+    Limited(Option<Millis>),
+    NoProgram,
+    OldProgram,
+    NoRepository,
+    Network,
+    SignedOut,
+    Forbidden,
+    NotFound,
+    Silent,
+    TooLarge,
+    Unsupported,
+    Unknown,
 }
 
-/// What signs in: a token by its beginning, or by the word before it.
-static SECRET: LazyLock<Regex> = LazyLock::new(|| {
-    pattern(
-        r"(?:gh[a-z]_|github_pat_|glpat-|glcbt-|gldt-|ATATT|ATBB|xox[a-z]-)[A-Za-z0-9_\-=.]+|(?i:\b(?:bearer|basic|token|password|secret)(?:\s*[:=]\s*|\s+)[A-Za-z0-9_\-+/=.~]{20,})",
-    )
-});
-/// An address, apart from who signs in with it and from what stands behind its path.
-static ADDRESS: LazyLock<Regex> = LazyLock::new(|| {
-    pattern(r#"(?i:\b([a-z][a-z0-9+.\-]*://)(?:[^\s/@"'`]*@)?([^\s?#"'`)]*)([?#][^\s"'`)]*)?)"#)
-});
-/// A path from the root, the home folder or a drive, of two names at least: the last one stays.
-static PATH: LazyLock<Regex> = LazyLock::new(|| {
-    pattern(
-        r#"(^|[\s"'`(=:,\[])(?:~|[A-Za-z]:)?[/\\](?:[^\s/\\"'`:,;()]+[/\\])+([^\s/\\"'`:,;()]*)"#,
-    )
-});
-/// A program with what it was called with, as `execFile` and the server's own errors tell it.
-static COMMAND: LazyLock<Regex> = LazyLock::new(|| {
-    pattern(
-        r"(?i:^\s*(?:error:\s*)?(?:command failed(?: with exit code \d+)?|spawn(?: failed)?|failed to run)\s*:?\s*\S.*$)|^\s*[$>]\s.*$|(?-u:\b)(?:gh|glab|az|fj|tea|git|curl) (?:api|-[A-Za-z]+)\s[^\n]*$",
-    )
+/// The status of an answer, as programs write it: `HTTP 403`, `HTTP/2 403`, `status code: 403`.
+static STATUS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\b(?:http(?:/[0-9.]+)?|status(?:[ _]code)?)\s*[:=]?\s*([45][0-9]{2})\b")
+        .expect("a pattern of this file")
 });
 
-/// What a forge's program or answer said, in short: without the name of the call, a token, the
-/// line of a command or a path of its machine. What says nothing then is that `host` gave no reason.
-#[must_use]
-pub fn host_words(raw: &str, host: &str) -> String {
-    let none = || format!("{host} gave no reason.");
-    let lines = raw.lines().map(|line| COMMAND.replace(line, ""));
-    let kept: Vec<_> = lines.filter(|line| !line.trim().is_empty()).collect();
-    let words = SECRET.replace_all(&kept.join("\n"), "…").into_owned();
-    let words = ADDRESS.replace_all(&words, "$1$2");
-    let words = PATH.replace_all(&words, "$1…/$2");
-    let words = readable_error::line(&readable_failure(&words, &none()));
-    // A command's line was all there was.
-    match words.chars().any(char::is_alphanumeric) {
-        true => words,
-        false => none(),
+impl Cause {
+    /// Phrases that the programs and the servers of the forges use, the surer ones first.
+    fn of(text: &str) -> Self {
+        let text = text.to_lowercase();
+        let says = |phrases: &[&str]| phrases.iter().any(|phrase| text.contains(phrase));
+        if says(&["rate limit", "too many requests"]) {
+            return Self::Limited(until(&text));
+        }
+        if says(&[
+            "command not found",
+            "not installed",
+            "enoent",
+            "executable file not found",
+        ]) {
+            return Self::NoProgram;
+        }
+        if says(&[
+            "unknown command",
+            "unknown flag",
+            "unknown shorthand flag",
+            "is too old",
+        ]) {
+            return Self::OldProgram;
+        }
+        if says(&["not a git repository"]) {
+            return Self::NoRepository;
+        }
+        if says(&[
+            "could not resolve host",
+            "no such host",
+            "enotfound",
+            "econnrefused",
+            "econnreset",
+            "connection refused",
+            "connection reset",
+            "network is unreachable",
+            "error connecting to",
+            "x509:",
+        ]) {
+            return Self::Network;
+        }
+        if says(&["diff exceeded", "diff is too large", "too_large"]) {
+            return Self::TooLarge;
+        }
+        let status = STATUS.captures(&text);
+        match status.and_then(|found| found[1].parse::<u16>().ok()) {
+            Some(429) => return Self::Limited(until(&text)),
+            Some(401) => return Self::SignedOut,
+            Some(403) => return Self::Forbidden,
+            Some(404 | 410) => return Self::NotFound,
+            Some(408 | 500..) => return Self::Silent,
+            _ => {}
+        }
+        if says(&[
+            "bad credentials",
+            "not logged in",
+            "authentication failed",
+            "unauthorized",
+            "unauthenticated",
+            "auth login",
+            "no oauth token",
+            "no working credentials",
+        ]) {
+            return Self::SignedOut;
+        }
+        if says(&[
+            "forbidden",
+            "resource not accessible",
+            "saml",
+            "insufficient scope",
+        ]) {
+            return Self::Forbidden;
+        }
+        if says(&["timed out", "timeout", "deadline exceeded"]) {
+            return Self::Silent;
+        }
+        if says(&[
+            "not found",
+            "cannot find",
+            "could not find",
+            "could not resolve to a",
+        ]) {
+            return Self::NotFound;
+        }
+        Self::Unknown
     }
+
+    fn words(self, host: &str) -> String {
+        let words = match self {
+            Self::Limited(None) => format!("{host} takes no more requests for now."),
+            Self::Limited(Some(at)) => {
+                let time = time::clock(at, at);
+                format!("{host} takes no more requests until {time}.")
+            }
+            Self::NoProgram => format!("The program that reads {host} is missing on the server."),
+            Self::OldProgram => format!("The program that reads {host} is too old on the server."),
+            Self::NoRepository => "Its folder on the server is no git repository.".to_owned(),
+            Self::Network => format!("The server cannot reach {host}."),
+            Self::SignedOut => format!("The server is not signed in to {host}, or no longer."),
+            Self::Forbidden => format!("The server's sign-in to {host} has no access to it."),
+            Self::NotFound => {
+                format!("{host} does not find it, or the server's sign-in may not see it.")
+            }
+            Self::Silent => format!("{host} did not answer as it should, or not in time."),
+            Self::TooLarge => format!("It is more than {host} gives out."),
+            Self::Unsupported => "It cannot be read from this kind of host.".to_owned(),
+            Self::Unknown => format!("{host} gave no reason that can be shown here."),
+        };
+        // "the tracker" begins a sentence too.
+        let mut letters = words.chars();
+        let first = letters.next().map(|first| first.to_ascii_uppercase());
+        first.into_iter().chain(letters).collect()
+    }
+}
+
+/// When requests are taken again, as the server writes it behind a limit: `Retry at <time>.`
+fn until(text: &str) -> Option<Millis> {
+    let (_, rest) = text.split_once("retry at ")?;
+    let time = rest.split_whitespace().next()?.trim_end_matches('.');
+    millis(&time.to_uppercase())
 }
 
 impl From<&HttpError> for Unloaded {
@@ -203,53 +310,118 @@ mod tests {
         assert_eq!(large, Unloaded::for_good(TOO_LARGE));
     }
 
+    fn said(tag: &str, text: &str) -> String {
+        Unloaded::of_host(&refusal(tag, text), "GitHub").why
+    }
+
+    const UNKNOWN: &str = "GitHub gave no reason that can be shown here.";
+
+    /// Each has something that is never shown, in a shape that a filter let through once.
     #[test]
-    fn what_a_forge_says_has_no_token_no_command_and_no_path() {
-        for (raw, said) in [
-            ("Pull request operation diff failed: HTTP 502", "HTTP 502"),
-            ("GitHub CLI command failed.", "GitHub gave no reason."),
-            ("", "GitHub gave no reason."),
-            (
-                "Command failed: gh api repos/a/b/pulls/4 --header x\ngh: Bad credentials (HTTP 401)",
-                "gh: Bad credentials (HTTP 401)",
-            ),
-            (
-                "Command failed: gh api repos/a/b/pulls/4 --header x",
-                "GitHub gave no reason.",
-            ),
-            ("Could not run gh api repos/a/b --jq .x", "Could not run"),
-            (
-                "The token ghp_abcDEF123456 was refused.",
-                "The token … was refused.",
-            ),
-            (
-                "Authorization: Bearer abcdefghijklmnopqrstuv is over.",
-                "Authorization: … is over.",
-            ),
-            (
-                "fatal: https://bea:hunter22@github.com/a/b?token=x#y is gone",
-                "fatal: https://github.com/a/b is gone",
-            ),
-            (
-                "open /home/bea/.config/gh/hosts.yml: permission denied",
-                "open …/hosts.yml: permission denied",
-            ),
-            (
-                r"open C:\Users\bea\hosts.yml: access denied",
-                "open …/hosts.yml: access denied",
-            ),
-            // What one can do about it stays, and so does what is no path.
-            (
-                "No GitHub credential for github.com: run `gh auth login --hostname github.com`.",
-                "No GitHub credential for github.com: run `gh auth login --hostname github.com`.",
-            ),
-            (
-                "GitHub cannot find Harbour/Lighthouse and/or its pull request.",
-                "GitHub cannot find Harbour/Lighthouse and/or its pull request.",
-            ),
+    fn nothing_that_a_forge_wrote_is_shown() {
+        for raw in [
+            "GITHUB_TOKEN=0123456789abcdef0123456789abcdef01234567",
+            "oauth_token=0123456789abcdef",
+            "access_token: 0123456789abcdef",
+            r#"{"token":"0123456789abcdef"}"#,
+            "Authorization: Basic dXNlcjpwYXNz",
+            "PRIVATE-TOKEN: short123",
+            "The token ghp_abcDEF123456 was refused.",
+            "Authorization: Bearer abcdefghijklmnopqrstuv is over.",
+            "pictures.invalid/a.png?X-Amz-Signature=0123456789abcdef",
+            "fatal: https://u:p/w@host/x is gone",
+            "file:///home/x/.config/y",
+            r"C:\Program Files\gh\hosts.yml",
+            "</home/x/y>",
+            "open /Users/Jane Doe/Library/hosts.yml: permission denied",
+            "Could not run glab mr diff 4 --repo a/b --hostname git.invalid",
+            "gh api graphql -f query=query {\n  viewer { login }\n}",
+            "Command failed: gh api repos/a/b/pulls/4 --header x",
+            "GitHub CLI command failed.",
+            "",
         ] {
-            assert_eq!(host_words(raw, "GitHub"), said, "{raw}");
+            assert_eq!(said("PullRequestOperationError", raw), UNKNOWN, "{raw}");
         }
+        // Also where the cause is known, only that is said.
+        let raw =
+            "gh api /home/x --header 'Authorization: token abc'\ngh: Bad credentials (HTTP 401)";
+        let told = said("PullRequestOperationError", raw);
+        assert_eq!(told, "The server is not signed in to GitHub, or no longer.");
+    }
+
+    #[test]
+    fn a_cause_that_is_known_is_told_in_this_apps_words() {
+        for (raw, cause) in [
+            ("gh: Bad credentials (HTTP 401)", Cause::SignedOut),
+            (
+                "Run `gh auth login --hostname github.com`.",
+                Cause::SignedOut,
+            ),
+            (
+                "GitHub CLI failed: API rate limit exceeded (HTTP 403)",
+                Cause::Limited(None),
+            ),
+            (
+                "Reads of a/b are paused due to a rate limit. Retry at 2026-12-21T13:00:00.000Z.",
+                Cause::Limited(millis("2026-12-21T13:00:00.000Z")),
+            ),
+            ("HTTP/2 403", Cause::Forbidden),
+            (
+                "Resource not accessible by personal access token",
+                Cause::Forbidden,
+            ),
+            ("gh: Not Found (HTTP 404)", Cause::NotFound),
+            (
+                "GitHub cannot find a/b and/or its pull request.",
+                Cause::NotFound,
+            ),
+            (
+                "Pull request operation diff failed: HTTP 502",
+                Cause::Silent,
+            ),
+            ("status code: 503", Cause::Silent),
+            ("could not resolve host: github.com", Cause::Network),
+            ("dial tcp 10.0.0.1:443: connection refused", Cause::Network),
+            ("gh: command not found", Cause::NoProgram),
+            (
+                "The tool this tracker is read through is not installed or set up.",
+                Cause::NoProgram,
+            ),
+            ("unknown flag: --json", Cause::OldProgram),
+            (
+                "failed to run git: fatal: not a git repository",
+                Cause::NoRepository,
+            ),
+            (
+                "Sorry, the diff exceeded the maximum number of lines (HTTP 406)",
+                Cause::TooLarge,
+            ),
+            ("Pull request 403 is odd", Cause::Unknown),
+        ] {
+            assert_eq!(Cause::of(raw), cause, "{raw}");
+        }
+        assert!(millis("2026-12-21T13:00:00.000Z").is_some());
+        let tracker = Cause::Limited(None).words("the tracker");
+        assert_eq!(tracker, "The tracker takes no more requests for now.");
+    }
+
+    #[test]
+    fn of_a_program_that_failed_neither_its_line_nor_its_folder_counts() {
+        let exit = |detail: &str| {
+            format!("VCS process failed in diff: gh (/work/timeout) exited with 1 - {detail}")
+        };
+        let told = said(
+            "VcsProcessExitError",
+            &exit("Process exited with a non-zero status."),
+        );
+        assert_eq!(told, UNKNOWN);
+        let told = said("VcsProcessExitError", &exit("Authentication failed."));
+        assert_eq!(told, Cause::SignedOut.words("GitHub"));
+        let told = said(
+            "VcsProcessSpawnError",
+            "VCS process failed to spawn in diff: gh (/work)",
+        );
+        assert_eq!(told, Cause::NoProgram.words("GitHub"));
     }
 
     #[test]
@@ -259,8 +431,29 @@ mod tests {
                 "detail": "No such issue.", "reason": reason});
             Unloaded::of_host(&refusal("IssueOperationError", &text.to_string()), "GitHub")
         };
-        assert_eq!(of("not-found"), Unloaded::for_good("No such issue."));
-        assert!(of("rate-limited").again);
+        assert_eq!(
+            of("not-found"),
+            Unloaded::for_good(&Cause::NotFound.words("GitHub"))
+        );
+        assert_eq!(
+            of("rate-limited"),
+            Unloaded::again(&Cause::Limited(None).words("GitHub"))
+        );
+        let unavailable = |reason: &str| {
+            let text = serde_json::json!({"_tag": "IssueUnavailableError", "reason": reason});
+            Unloaded::of_host(
+                &refusal("IssueUnavailableError", &text.to_string()),
+                "GitHub",
+            )
+        };
+        for (reason, cause, again) in [
+            ("tool-missing", Cause::NoProgram, true),
+            ("unauthenticated", Cause::SignedOut, true),
+            ("tracker-unsupported", Cause::Unsupported, false),
+        ] {
+            let told = unavailable(reason);
+            assert_eq!((told.why, told.again), (cause.words("GitHub"), again));
+        }
         let lost = Unloaded::of_host(&refusal(NOT_REACHED, "It broke."), "GitHub");
         assert_eq!((lost.why.as_str(), lost.again), ("It broke.", true));
     }

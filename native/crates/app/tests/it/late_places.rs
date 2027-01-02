@@ -4,16 +4,17 @@
 use rune::{ElementInfo, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
+use talia_native::app::right::Surface;
 use talia_native::late_others_scenes::refuse;
 use talia_native::{issues_scenes, scenes};
-use talia_native_client::{Action, NOT_REACHED, Refusal, pull_code, pull_talk};
+use talia_native_client::{Action, Event, NOT_REACHED, Refusal, pull_code, pull_talk};
 
 use crate::late_others::{breaks, comes_back, files, labelled, with_words};
 use crate::window::actions;
 use crate::{scene_in, settle};
 
 const WHY: &str = "The disk of the server does not answer.";
-const LIMITED: &str = "API rate limit exceeded";
+const LIMITED: &str = "GitHub takes no more requests for now.";
 
 struct Place {
     scene: &'static str,
@@ -167,9 +168,13 @@ fn each_place_is_tried_again_with_the_keys() {
         runtime.key(KeyEvent::from(Key::Enter));
         settle(&mut runtime);
         assert_eq!((place.asked)(&runtime), before + 1, "{name}");
-        // The keyboard is on what was pressed, or on what has its place.
-        let held = runtime.elements().into_iter().any(|one| one.focused);
-        assert!(held, "{name}: the keyboard is nowhere");
+        let mut all = runtime.elements().into_iter();
+        let held = all.find(|one| one.focused).expect(&name);
+        match place.retrying(&runtime) {
+            Some(button) => assert_eq!(held.path, button.path, "{name}"),
+            // The button went with its page: what holds the viewer has the keyboard.
+            None => assert_eq!(held.key.as_deref(), Some("file-viewer"), "{name}"),
+        }
     }
 }
 
@@ -191,8 +196,7 @@ fn each_place_waits_for_the_connection_and_is_asked_for_once_when_it_is_back() {
         // The next one asks for nothing that is under way.
         breaks(&mut runtime);
         comes_back(&mut runtime);
-        let asked = (place.asked)(&runtime);
-        assert!(asked <= before + 2, "{name}: {asked} after {before}");
+        assert_eq!((place.asked)(&runtime), before + 1, "{name}: twice");
     }
 }
 
@@ -296,8 +300,8 @@ fn a_forge_that_says_no_for_good_has_no_retry() {
     runtime.click(&button.path);
     settle(&mut runtime);
     let refusal = Refusal {
-        tag: "IssueTrackerError".to_owned(),
-        text: json!({"_tag": "IssueTrackerError", "reason": "not-found",
+        tag: "IssueOperationError".to_owned(),
+        text: json!({"_tag": "IssueOperationError", "operation": "comments", "reason": "not-found",
             "detail": "The issue is not there any more."})
         .to_string(),
     };
@@ -315,16 +319,89 @@ fn a_forge_that_says_no_for_good_has_no_retry() {
 fn all_of_it_is_in_a_window_400_wide() {
     for place in PLACES {
         crate::still::forget();
-        let runtime = scene_in(place.scene, (400.0, 2000.0), || scenes::NOW);
-        let Some(button) = place.retry(&runtime) else {
-            // The list stands where the page beside it does in a wide window.
-            continue;
+        let name = place.name();
+        let mut runtime = scene_in(place.scene, (400.0, 2000.0), || scenes::NOW);
+        settle(&mut runtime);
+        let words = with_words(&runtime, &format!("Couldn't load {}: ", place.what));
+        let words = words.unwrap_or_else(|| panic!("{name} is not there"));
+        let button = place
+            .retry(&runtime)
+            .unwrap_or_else(|| panic!("{name} has no button"));
+        for one in [&words, &button] {
+            let [x, _, wide, high] = one.rect;
+            assert!(x >= 0.0 && x + wide <= 400.0, "{name}: {one:?}");
+            assert!(wide > 0.0 && high > 0.0, "{name}: {one:?}");
+        }
+        let (words, button) = (words.rect, button.rect);
+        let beside = words[0] + words[2] <= button[0] || words[1] + words[3] <= button[1];
+        assert!(beside, "{name}: {words:?} {button:?}");
+    }
+}
+
+#[test]
+fn the_keyboard_goes_past_a_button_that_loads_more() {
+    let mut runtime = scene_in("pull-code-long", (1360.0, 2000.0), || scenes::NOW);
+    settle(&mut runtime);
+    runtime.focus_by_role("button", "Load more comments");
+    settle(&mut runtime);
+    let held = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        all.find(|one| one.focused).expect("the keyboard").path
+    };
+    let button = held(&runtime);
+    runtime.key(KeyEvent::from(Key::Tab));
+    settle(&mut runtime);
+    let next = held(&runtime);
+    assert_ne!(next, button);
+    assert!(
+        !button.starts_with(&format!("{next}/")),
+        "back on what holds the button: {next}"
+    );
+}
+
+/// The client refuses what was on its way only after it told of the next connection.
+#[test]
+fn a_file_on_its_way_as_the_line_broke_is_asked_for_over_the_next_one() {
+    for (path, name) in [
+        ("data/tides.db", "tides.db"),
+        ("art/lamp.png", "lamp.png"),
+        ("docs/manual.pdf", "manual.pdf"),
+    ] {
+        crate::still::forget();
+        let mut runtime = scene_in("light", (1360.0, 900.0), || scenes::NOW);
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.open_surface(Surface::File(path.to_owned()));
+        });
+        settle(&mut runtime);
+        let asked = |runtime: &Runtime<App>| {
+            calls(runtime, "assets.createUrl", |of| {
+                let path = of["resource"]["path"].as_str().unwrap_or_default();
+                path.ends_with(name)
+            })
         };
-        let [x, _, wide, _] = button.rect;
-        assert!(
-            x >= 0.0 && x + wide <= 400.0,
-            "{}: {button:?}",
-            place.name()
-        );
+        assert_eq!(asked(&runtime), 1, "{name}");
+        breaks(&mut runtime);
+        comes_back(&mut runtime);
+        let number = { actions(&runtime).iter() }.find_map(|action| match action {
+            Action::Call { number, call } if call.method == "assets.createUrl" => {
+                let path = call.payload["resource"]["path"].as_str();
+                path.is_some_and(|path| path.ends_with(name))
+                    .then_some(*number)
+            }
+            _ => None,
+        });
+        let number = number.expect("a request");
+        runtime.update(move |app, _| {
+            let answer = Err(Refusal {
+                tag: NOT_REACHED.to_owned(),
+                text: "The connection broke.".to_owned(),
+            });
+            let main = app.main_mut().expect("the main screen");
+            main.heard(Event::Answered { number, answer });
+        });
+        settle(&mut runtime);
+        assert_eq!(asked(&runtime), 2, "{name}");
+        assert!(with_words(&runtime, "Couldn't load").is_none(), "{name}");
     }
 }
