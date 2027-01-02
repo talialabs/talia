@@ -287,8 +287,7 @@ impl Worker {
             one.request = None;
             one.asked = false;
             one.again_at = None;
-            if one.fold.view().older == crate::thread::Older::Loading {
-                one.fold.older_failed();
+            if one.fold.older_lost() {
                 one.shown = Arc::new(one.fold.view());
             }
         }

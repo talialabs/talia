@@ -82,6 +82,7 @@ use crate::thread::{Gap, ThreadFold, ThreadView};
 use crate::threads::Ref;
 use crate::time::Millis;
 use crate::transport::Trust;
+use crate::unloaded::{self, Unloaded};
 use crate::vcs::{self, Changes};
 use crate::wire::{HistoryPage, ShellItem, ThreadItem, VcsEvent};
 use details::Details;
@@ -1976,7 +1977,7 @@ fn answer_call(action: Action, id: &str) -> Option<(Call, Origin)> {
 /// What the web gave, or the refusal that stands for all that can go wrong there.
 fn taken(got: Result<Vec<u8>, HttpError>) -> Result<Arc<[u8]>, Refusal> {
     got.map(Arc::from).map_err(|error| Refusal {
-        tag: String::new(),
+        tag: unloaded::tag_of(&error).to_owned(),
         text: error.to_string(),
     })
 }
@@ -1998,11 +1999,11 @@ fn signed(got: Result<Vec<u8>, HttpError>) -> Result<Arc<[u8]>, Refusal> {
     got.map(Arc::from).map_err(|error| match error {
         // Only the server's "no" is one; everything else can be tried again.
         HttpError::SignInRefused | HttpError::Forbidden => Refusal {
-            tag: String::new(),
+            tag: unloaded::tag_of(&error).to_owned(),
             text: error.to_string(),
         },
         HttpError::Status(status) if status.is_client_error() => Refusal {
-            tag: String::new(),
+            tag: unloaded::tag_of(&error).to_owned(),
             text: status.to_string(),
         },
         error => calls::not_reached(&error.to_string()),

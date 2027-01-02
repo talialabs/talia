@@ -205,6 +205,7 @@ impl Main {
                     .unwrap_or_default();
                 aside.child = self.child_of(&item.id);
                 if aside.card.diff {
+                    aside.away = self.is_away();
                     let files = approval.files.iter();
                     aside.details = match &aside.child {
                         Some(child) => files

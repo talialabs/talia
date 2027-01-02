@@ -171,6 +171,7 @@ mod tests {
             }]
             .into(),
             older: Older::None,
+            older_why: None,
             loaded: true,
             behind: false,
             copied: false,

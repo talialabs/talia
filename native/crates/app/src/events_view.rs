@@ -705,7 +705,7 @@ fn written(
     let markdown = &sent.markdown;
     let written = media::inline(look, written, &item.id, markdown, main, beside, folder);
     let written = match lined {
-        Some(lined) => lined.written(look, written, main.seen(), &item.id, beside, folder),
+        Some(lined) => lined.written(look, written, main, &item.id, beside, folder),
         None => written,
     };
     let written = code_blocks_view::frames(

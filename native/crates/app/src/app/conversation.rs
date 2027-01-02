@@ -21,7 +21,7 @@ use super::Main;
 use super::moving;
 use super::picture_shelf::Key;
 use super::right::Surface;
-use super::viewer::attached_key;
+use super::viewer::{Missed, attached_key, no_file};
 use crate::app::Notice;
 
 /// Twice the points a picture takes in the conversation at most.
@@ -597,10 +597,11 @@ impl Main {
         self.conversation.pictures.remove(id);
     }
 
-    pub(super) fn load_picture(&mut self, id: String) {
+    pub(crate) fn load_picture(&mut self, id: String) {
         self.conversation
             .pictures
             .insert(id.clone(), Loaded::Loading);
+        self.seen_mut().asks(&attached_key(&id));
         if let Some((file, _)) = self.shelf.get(&Key::Attachment(id.clone())) {
             self.get_file(Source::File(file), small, move |main, file| {
                 main.picture_answered(&id, file);
@@ -636,7 +637,7 @@ impl Main {
                         main.picture_got(&id, file, own);
                     });
                 }
-                Ok(None) => main.keep_picture(&id, None),
+                Ok(None) => main.without_picture(&id, &no_file()),
                 Err(refusal) => main.picture_answered(&id, Err(refusal)),
             }
         });
@@ -664,13 +665,22 @@ impl Main {
         }
     }
 
-    /// Only the server's "no" is for good; after anything else it is asked again.
+    /// Without a connection it is asked for on the next one; else its place says why it is not here.
     fn without_picture(&mut self, id: &str, refusal: &Refusal) {
-        if refusal.tag == NOT_REACHED {
-            self.conversation.pictures.remove(id);
-        } else {
-            self.keep_picture(id, None);
+        // Another thread is open now.
+        if !self.conversation.pictures.contains_key(id) {
+            return;
         }
+        match self.picture_missed(&attached_key(id), refusal) {
+            Missed::Later => {
+                self.conversation.pictures.remove(id);
+            }
+            Missed::Again => self.load_picture(id.to_owned()),
+            Missed::Said => {
+                (self.conversation.pictures).insert(id.to_owned(), Loaded::Gone);
+            }
+        }
+        self.conversation.arrived += 1;
     }
 
     /// What came for a picture that was asked for: its file with its pixels, or nothing.
@@ -684,7 +694,17 @@ impl Main {
         }
         let picture = file.and_then(|file| Some(Picture::of(file.bytes, file.decoded?)));
         let picture = picture.map(|picture| picture.with_frames(self, SMALL.0));
-        let loaded = picture.map_or(Loaded::Gone, |picture| Loaded::Ready(Box::new(picture)));
+        let key = attached_key(id);
+        let loaded = match picture {
+            Some(picture) => {
+                self.seen_mut().found(&key);
+                Loaded::Ready(Box::new(picture))
+            }
+            None => {
+                self.seen_mut().unreadable(&key);
+                Loaded::Gone
+            }
+        };
         self.conversation.pictures.insert(id.to_owned(), loaded);
         self.conversation.arrived += 1;
     }

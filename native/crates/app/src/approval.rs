@@ -12,7 +12,7 @@ use rune::{
 };
 use rune_kit::{Menu, MenuItem, Placement, ScrollBar, ScrollBarStyle};
 use talia_native_client::approval_text::{self, Kept, Part, Text};
-use talia_native_client::output::Fetch;
+use talia_native_client::output::{Detail, Fetch};
 use talia_native_client::requests::{Approval, Choose, Decision, File, Reply, verdict};
 use talia_native_client::thread::Kind;
 use talia_native_client::timeline::Row;
@@ -20,6 +20,7 @@ use talia_native_parts::button::{Button, IconButton, Size, Variant};
 use talia_native_parts::values;
 
 use crate::app::{App, Aside, Main};
+use crate::late::{self, What};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE, WORK};
 use crate::rows::{self, Shown};
 use crate::{ask, diff_stat, icons, keys, pane_view, pill_view};
@@ -502,14 +503,13 @@ fn diffs(approval: &Approval, drawn: &Drawn, copies: &mut Vec<Copy>) -> El {
                 Some(detail) if !detail.diff().is_empty() => {
                     file_diff(look, index, detail.diff(), copies)
                 }
-                detail => {
+                detail => missing(drawn, &file.item, detail).unwrap_or_else(|| {
                     let words = match detail.map(|detail| &detail.fetch) {
-                        None | Some(Fetch::Loading) => "Loading diff…",
-                        Some(Fetch::Failed(_)) => "Could not load diff.",
                         Some(Fetch::Ready | Fetch::Gone) => "Diff is unavailable.",
+                        _ => "Loading diff…",
                     };
                     text(words).font(TINY).color(look.muted)
-                }
+                }),
             };
             Some(
                 col()
@@ -530,6 +530,30 @@ fn diffs(approval: &Approval, drawn: &Drawn, copies: &mut Vec<Copy>) -> El {
         .padding(10.0)
         .gap(8.0)
         .children(parts)
+}
+
+/// Why this diff did not come, with "Retry".
+fn missing(drawn: &Drawn, item: &str, detail: Option<&Detail>) -> Option<El> {
+    let child = drawn.aside.child.as_ref().map(|child| child.thread.clone());
+    let beside = drawn.beside.map(str::to_owned);
+    let (of, near, step) = (child.clone(), beside.clone(), item.to_owned());
+    let press = move |main: &mut Main| match &of {
+        Some(thread) => main.retry_child_step(thread, &step),
+        None => main.retry_detail(near.as_deref(), &step),
+    };
+    let step = item.to_owned();
+    // What opened the diff stays.
+    let goes = move |main: &Main, tx: &mut Tx| {
+        let stays = match &child {
+            Some(thread) => main.offers_child_retry(thread, &step),
+            None => main.offers_retry(beside.as_deref(), &step),
+        };
+        if !stays {
+            pane_view::focus_now(main, tx, "review", true);
+        }
+    };
+    let away = drawn.aside.away;
+    late::said_with(drawn.look, What::Diff, detail, away, press, goes)
 }
 
 /// One file's diff: all of it, or of a very long one its beginning and its end.

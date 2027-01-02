@@ -237,6 +237,7 @@ impl Main {
             }
         }
         self.linked_steps_reconnected();
+        self.child_steps_reconnected();
     }
 
     /// What is known of a step, for its row.

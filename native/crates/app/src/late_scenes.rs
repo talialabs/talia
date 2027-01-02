@@ -85,7 +85,7 @@ fn away(app: &mut App, dark: bool) {
     disconnect(app);
 }
 
-fn disconnect(app: &mut App) {
+pub(crate) fn disconnect(app: &mut App) {
     let now = app.now;
     if let Some(main) = app.main_mut() {
         main.view.connection = Connection::Waiting {
@@ -99,7 +99,7 @@ fn disconnect(app: &mut App) {
     }
 }
 
-fn refold(app: &mut App) {
+pub(crate) fn refold(app: &mut App) {
     if let Some(main) = app.main_mut() {
         main.show_at_once(main.view.clone());
     }

@@ -25,7 +25,7 @@ use talia_native_client::question_words;
 use talia_native_client::quotes;
 use talia_native_client::requests::Asked;
 use talia_native_client::store::Machine;
-use talia_native_client::thread::{Ending, Item, Kind, Older, Status, Tool};
+use talia_native_client::thread::{Ending, Item, Kind, Older, Status, ThreadView, Tool};
 use talia_native_client::time::{Millis, clock, duration};
 use talia_native_client::timeline::turn_fold::{History, by_user};
 use talia_native_client::timeline::{Row, Warning};
@@ -42,7 +42,7 @@ use crate::app::secrets;
 use crate::app::viewer;
 use crate::app::{App, Aside, Main, PaneId};
 use crate::failed;
-use crate::late::{self, Late, What};
+use crate::late::{self, Late, Stand, What};
 use crate::look::{Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE, WORK, WORK_MEDIUM};
 use crate::media;
 use crate::read_aloud_view;
@@ -112,7 +112,13 @@ pub(crate) fn heads<'a>(mut down_to: impl Iterator<Item = &'a Row>) -> bool {
 pub fn view(row: &Row, shown: &Shown) -> El {
     let look = shown.look;
     match row {
-        Row::Older(older) => earlier(look, *older),
+        Row::Older(older) => {
+            let stand = older_stand(shown.links.thread(), shown.links.is_away());
+            let words = ["Load earlier messages", "Loading earlier messages…"];
+            earlier(look, *older, &stand, words, |main| {
+                main.load_older();
+            })
+        }
         Row::Viewed { pictures, .. } => media::strip(look, pictures, shown.links, shown.beside),
         // Wrapped as a group's member is, so that a step keeps its place when its group goes.
         Row::Item(item) if is_step(item) => {
@@ -331,22 +337,59 @@ fn working(
     line.children(list)
 }
 
-fn earlier(look: &Look, older: Older) -> El {
-    let words = match older {
-        Older::Failed => "Earlier messages could not be loaded. Try again",
-        Older::Loading => "Loading earlier messages…",
-        Older::More | Older::None => "Load earlier messages",
+/// Loads the page before what is there, or says why it did not come. Without a connection it is
+/// asked for on the next one while this row is in sight.
+pub(crate) fn earlier(
+    look: &Look,
+    older: Older,
+    stand: &Stand,
+    words: [&'static str; 2],
+    load: impl Fn(&mut Main) + 'static,
+) -> El {
+    let what = What::Earlier;
+    let told = late::told(what, stand);
+    let button = match &told {
+        Some(told) => told
+            .retry
+            .map(|asked| late::retry(look.paint(), what, asked, load)),
+        None => {
+            let [more, loading] = words;
+            let words = match older {
+                Older::Loading => loading,
+                _ => more,
+            };
+            let button = pressed_words::act(words)
+                .build(look.paint())
+                .press_on_return()
+                .on_press(move |app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        load(main);
+                    }
+                });
+            Some(button)
+        }
     };
-    let button = pressed_words::act(words)
-        .build(look.paint())
-        .key("earlier")
-        .press_on_return()
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.load_older();
-            }
-        });
-    row().h(44.0).center().child(button)
+    // With this key in this place the button that is pressed is the one that loads and the one that
+    // failed: it keeps the keyboard.
+    row()
+        .min_h(44.0)
+        .px(12.0)
+        .gap(8.0)
+        .center()
+        .children(told.map(|told| {
+            let said = late::words(look, &told).key("earlier-why");
+            said.role("status")
+        }))
+        .children(button.map(|button| button.key("earlier")))
+}
+
+/// How it stands with the page before `thread`'s items.
+pub(crate) fn older_stand(thread: Option<&ThreadView>, away: bool) -> Stand {
+    Stand {
+        why: thread.and_then(|thread| thread.older_why.as_deref().cloned()),
+        asked: thread.is_some_and(|thread| thread.older == Older::Loading),
+        away,
+    }
 }
 
 /// Words that open and close what stands under them (`WorkDisclosure`).
@@ -843,7 +886,7 @@ pub fn said(
         };
         let text = media::inline(look, text, id, words, main, beside, folder);
         let text = match lined {
-            Some(lined) => lined.written(look, text, main.seen(), id, beside, folder),
+            Some(lined) => lined.written(look, text, main, id, beside, folder),
             None => text,
         };
         code_blocks_view::answer_frames(text, look, &key, words, streaming && last, code)

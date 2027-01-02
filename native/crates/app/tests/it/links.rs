@@ -1037,10 +1037,10 @@ fn a_side_chats_picture_is_drawn_anew_when_its_folder_is_known() {
     };
     assert!(says(&runtime, "Loading image"));
     folder(&mut runtime, "");
-    assert!(says(&runtime, "Image unavailable · The dock"));
+    assert!(says(&runtime, "Couldn't load the image “The dock”"));
     folder(&mut runtime, "/work/annex");
     assert!(says(&runtime, "Loading image"));
-    assert!(!says(&runtime, "Image unavailable · The dock"));
+    assert!(!says(&runtime, "Couldn't load the image “The dock”"));
 }
 
 #[test]

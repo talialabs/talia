@@ -251,6 +251,33 @@ fn earlier_turns_and_whole_items_are_asked_over_the_link() {
     assert_eq!(asked[1].1["itemId"], "far-command");
 }
 
+#[test]
+fn earlier_turns_that_do_not_come_say_why_and_are_asked_for_by_a_press() {
+    let (mut runtime, number) = opened();
+    streamed(&mut runtime, number, News::Values(vec![snapshot()]));
+    let method = "peerLinks.threadHistoryPage";
+    if calls(&runtime, method).is_empty() {
+        let path = named(&runtime, "Load earlier turns");
+        press(&mut runtime, &path);
+    }
+    let asked = calls(&runtime, method);
+    let refusal = Refusal {
+        tag: "PeerLinkThreadReadError".to_owned(),
+        text: json!({"reason": "rejected", "label": "Tide",
+            "message": "Tide refused the read. Link it again."})
+        .to_string(),
+    };
+    let (number, answer) = (asked[asked.len() - 1].0, Err(refusal));
+    heard(&mut runtime, Event::Answered { number, answer });
+    let why = "Couldn't load earlier messages: Tide refused the read. Link it again.";
+    assert!(says(&runtime, why));
+    assert_eq!(calls(&runtime, method).len(), asked.len(), "not by itself");
+    let retry = named(&runtime, "Retry loading earlier messages");
+    press(&mut runtime, &retry);
+    assert_eq!(calls(&runtime, method).len(), asked.len() + 1);
+    assert!(says(&runtime, why), "until the answer");
+}
+
 /// Its machine went away: "Try again" reads the thread anew, and with it what had failed in it.
 #[test]
 fn what_failed_is_asked_for_again_when_the_linked_thread_is_read_again() {

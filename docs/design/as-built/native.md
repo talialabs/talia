@@ -7742,6 +7742,12 @@ Side chats and the panes of subagents and linked threads fold as the setting say
   next connection (`Details::forget_requests`, `Main::steps_reconnected`), and of a linked thread also when its machine answers again.
   After a sleep the client tells of the connection before it gives up what was asked too long ago (`Worker::begin`): in a side chat
   and a linked thread such a refusal is asked once more (`Main::lost_before_this_connection`).
+- Images, earlier messages and the diff of an approval have the same line and the same "Retry". Why something did not come, and whether
+  asking again can help, is `Unloaded` (`client/src/unloaded.rs`): what the server says is not there, not allowed or too large has no
+  "Retry", and the next connection does not ask for it either. An image has the line in its own place, whose size does not change where it
+  is known; in a place too small for words there is a sign, and the words are its name and its help (`late::in_box`). One that was lost
+  with the connection says nothing but that it loads when the connection is back. An image from the web does not wait for the connection
+  to the server: it is got without it. What is said of a file never has its whole address, which can hold a key to it.
 - The task list's row names the step under way, or the next one: "Tasks 1/3 · Fill the oil".
 - A command is shown without its shell (`inline_scripts::wrapped`: `bash -lc '…'` and the like). The
   wrappers of `cmd` and PowerShell are left as they are.

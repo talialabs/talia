@@ -2864,6 +2864,9 @@ impl Main {
             main.follow_rewind();
             main.load_pictures();
             main.reask_written(!was);
+            if !was {
+                main.pictures_reconnected();
+            }
             if !was && main.viewer().is_some_and(|open| open.pane == main.pane()) {
                 main.viewed_reconnected();
             }

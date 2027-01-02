@@ -14,6 +14,7 @@ use talia_native_client::output::Detail;
 use talia_native_client::thread::{Kind, Older, ThreadFold, ThreadView};
 use talia_native_client::time::Millis;
 use talia_native_client::timeline::{Calls, Folds, Row, meta_last, rows_folded};
+use talia_native_client::unloaded::Unloaded;
 use talia_native_client::wire::{HistoryPage, ThreadItem};
 use talia_native_client::{News, Refusal, Session};
 
@@ -571,18 +572,31 @@ impl Main {
         let call = linked::history(&read.machine, &read.thread, &cursor);
         let of = prefix.to_owned();
         self.call(call, move |main, answer| {
+            let connected = main.is_connected();
             let Some(read) = main.linked_threads.read.get_mut(&of) else {
                 return;
             };
-            let page = answer
-                .ok()
-                .and_then(|value| serde_json::from_value::<HistoryPage>(value).ok());
+            let page = match answer {
+                Ok(value) => serde_json::from_value::<HistoryPage>(value)
+                    .map_err(|error| Some(format!("The answer cannot be read: {error}"))),
+                // Lost with the connection, as the client does with the threads it has itself.
+                Err(refusal) if refusal.is_unreached() && !connected => Err(None),
+                Err(refusal) => {
+                    let why = linked::item_failure(&refusal, "this server", &read.label);
+                    Err(Some(why))
+                }
+            };
             match page {
-                Some(page) => {
+                Ok(page) => {
                     read.paged |= read.fold.add_older(&cursor, page);
                 }
-                None => {
-                    read.fold.older_failed();
+                Err(why) => {
+                    match why {
+                        Some(why) => read.fold.older_failed(Unloaded { why, again: true }),
+                        None => {
+                            read.fold.older_lost();
+                        }
+                    }
                     read.forget_asks();
                     read.restore = None;
                 }

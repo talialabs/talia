@@ -141,6 +141,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::viewer_scenes::ALL,
     crate::player_scenes::ALL,
     crate::late_scenes::ALL,
+    crate::late_others_scenes::ALL,
     crate::details_card_scenes::ALL,
     crate::task_line_scenes::ALL,
     crate::pill_scenes::ALL,
@@ -1898,6 +1899,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
             })
             .collect(),
         older: Older::None,
+        older_why: None,
         loaded: true,
         behind: false,
         copied: false,
@@ -2826,7 +2828,7 @@ fn approval_of_a_long_command(app: &mut App) {
 }
 
 /// A change to two files that waits, with its diff shown.
-fn approval_of_a_change(app: &mut App) {
+pub(crate) fn approval_of_a_change(app: &mut App) {
     let files = vec![
         File {
             item: "change".into(),

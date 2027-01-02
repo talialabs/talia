@@ -1,0 +1,371 @@
+//! Images, earlier messages and the diff of an approval that do not come: why, and a way to try
+//! again, as an opened step has it (`late.rs`).
+
+use rune::{ElementInfo, Key, KeyEvent, Runtime};
+use serde_json::{Value, json};
+use talia_native::app::App;
+use talia_native::late_others_scenes::refuse;
+use talia_native::scenes;
+use talia_native_client::connection::State as Connection;
+use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
+
+use crate::forks::side_faults::{ASIDE, hear, hear_of, item, request, side_scene};
+use crate::window::actions;
+use crate::{scene, scene_in, settle};
+
+const WHY: &str = "The disk of the server does not answer.";
+const DIFF: &str = "Couldn't load this diff: The database is locked";
+const RETRY_DIFF: &str = "Retry loading this diff";
+
+fn with_words(runtime: &Runtime<App>, words: &str) -> Option<ElementInfo> {
+    let mut all = runtime.elements().into_iter();
+    all.find(|one| one.text.as_deref().is_some_and(|text| text.contains(words)))
+}
+
+fn labelled(runtime: &Runtime<App>, label: &str) -> Option<ElementInfo> {
+    let mut all = runtime.elements().into_iter();
+    all.find(|one| one.label.as_deref() == Some(label))
+}
+
+fn lost(image: &str) -> String {
+    format!("Couldn't load the image “{image}”: {WHY}")
+}
+
+fn retry(image: &str) -> String {
+    format!("Retry loading the image “{image}”")
+}
+
+/// How often the files with this end of their name, or the attachment of this id, were asked for.
+fn files(runtime: &Runtime<App>, name: &str) -> usize {
+    let asked = actions(runtime).iter().filter(|action| {
+        let Action::Call { call, .. } = action else {
+            return false;
+        };
+        let of = &call.payload["resource"];
+        let path = of["path"].as_str().unwrap_or_default();
+        call.method == "assets.createUrl" && (path.ends_with(name) || of["attachmentId"] == name)
+    });
+    asked.count()
+}
+
+fn refused(runtime: &mut Runtime<App>, tag: &str, why: &str) {
+    runtime.update(|app, _| refuse(app.main_mut().expect("the main screen"), tag, why));
+    settle(runtime);
+}
+
+fn connection(runtime: &mut Runtime<App>, connection: Connection) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        view.connection = connection;
+        main.show_at_once(view);
+    });
+    settle(runtime);
+}
+
+fn breaks(runtime: &mut Runtime<App>) {
+    let reason = "The server cannot be reached".into();
+    let waiting = Connection::Waiting {
+        failures: 2,
+        reason,
+    };
+    connection(runtime, waiting);
+}
+
+fn comes_back(runtime: &mut Runtime<App>) {
+    connection(runtime, Connection::Connected { failures: 0 });
+}
+
+#[test]
+fn an_image_that_does_not_come_says_why_and_is_tried_again_by_pointer_and_keys() {
+    let mut runtime = scene_in("late-images", (1360.0, 2000.0), || scenes::NOW);
+    for (name, file) in [
+        ("The two curves", "curves.png"),
+        ("Before", "before.png"),
+        ("a lamp", "lamp.png"),
+        ("The harbour", "harbour.png"),
+    ] {
+        assert!(labelled(&runtime, &lost(name)).is_some(), "{name}");
+        let before = files(&runtime, file);
+        let button = labelled(&runtime, &retry(name)).expect(name);
+        runtime.click(&button.path);
+        settle(&mut runtime);
+        assert_eq!(files(&runtime, file), before + 1, "{name}");
+        // It still says why, and a second press asks for nothing.
+        assert!(labelled(&runtime, &lost(name)).is_some(), "{name}");
+        let again = format!("Loading the image “{name}” again");
+        let button = labelled(&runtime, &again).expect(name);
+        runtime.click(&button.path);
+        settle(&mut runtime);
+        assert_eq!(files(&runtime, file), before + 1, "{name}");
+    }
+    refused(&mut runtime, "", WHY);
+    let before = files(&runtime, "curves.png");
+    runtime.focus_by_role("button", &retry("The two curves"));
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(files(&runtime, "curves.png"), before + 1);
+}
+
+#[test]
+fn images_of_messages_and_steps_do_the_same() {
+    let mut runtime = scene_in("late-tiles", (1360.0, 2000.0), || scenes::NOW);
+    for (name, file) in [
+        ("chart.png", "chart"),
+        ("north.png", "north"),
+        ("before.png", "before.png"),
+    ] {
+        assert!(labelled(&runtime, &lost(name)).is_some(), "{name}");
+        let before = files(&runtime, file);
+        let button = labelled(&runtime, &retry(name)).expect(name);
+        runtime.click(&button.path);
+        settle(&mut runtime);
+        assert_eq!(files(&runtime, file), before + 1, "{name}");
+    }
+}
+
+/// The server said that it is not there: asking again would say the same.
+#[test]
+fn an_image_that_is_gone_has_no_retry() {
+    let runtime = scene("late-images-gone");
+    let why = "Couldn't load the image “The harbour”: Workspace asset was not found.";
+    assert!(labelled(&runtime, why).is_some());
+    for name in ["The two curves", "Before", "a lamp", "The harbour"] {
+        assert!(labelled(&runtime, &retry(name)).is_none(), "{name}");
+    }
+}
+
+#[test]
+fn without_a_connection_an_image_says_that_it_comes_and_is_asked_for_once_when_it_is_back() {
+    let mut runtime = scene("late-images-away");
+    let away =
+        "Not connected. The image “The harbour” loads when the connection is back.".to_owned();
+    assert!(labelled(&runtime, &away).is_some());
+    let refusal = "The connection broke.";
+    refused(&mut runtime, NOT_REACHED, refusal);
+    assert!(labelled(&runtime, &away).is_some(), "no failure of its own");
+    let before = files(&runtime, "harbour.png");
+    comes_back(&mut runtime);
+    assert_eq!(files(&runtime, "harbour.png"), before + 1);
+    assert!(labelled(&runtime, &away).is_none());
+}
+
+#[test]
+fn an_image_that_failed_is_asked_for_by_the_next_connection() {
+    let mut runtime = scene("late-images");
+    let before = files(&runtime, "harbour.png");
+    breaks(&mut runtime);
+    let away = format!(
+        "{} It is tried again when the connection is back.",
+        lost("The harbour")
+    );
+    assert!(labelled(&runtime, &away).is_some());
+    assert!(labelled(&runtime, &retry("The harbour")).is_none());
+    assert_eq!(files(&runtime, "harbour.png"), before);
+    comes_back(&mut runtime);
+    assert_eq!(files(&runtime, "harbour.png"), before + 1);
+}
+
+/// What stands under an image stays where it is while that is tried again.
+#[test]
+fn nothing_moves_while_an_image_is_tried_again() {
+    for (name, image) in [
+        ("late-images", "The two curves"),
+        ("late-tiles", "chart.png"),
+    ] {
+        let mut runtime = scene_in(name, (1360.0, 2000.0), || scenes::NOW);
+        let before = labelled(&runtime, &lost(image)).expect(image).rect;
+        let button = labelled(&runtime, &retry(image)).expect(image);
+        runtime.click(&button.path);
+        settle(&mut runtime);
+        let while_asked = labelled(&runtime, &lost(image)).expect(image).rect;
+        assert_eq!(before, while_asked, "{image}");
+        refused(&mut runtime, "", WHY);
+        let after = labelled(&runtime, &lost(image)).expect(image).rect;
+        assert_eq!(before, after, "{image}");
+    }
+}
+
+#[test]
+fn the_large_view_says_why_and_tries_again() {
+    let mut runtime = scene("late-viewer");
+    let button = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        let label = retry("The two curves");
+        let found = all.find(|one| {
+            one.label.as_deref() == Some(label.as_str()) && one.path.contains("preview")
+        });
+        found.map(|one| one.path)
+    };
+    let before = files(&runtime, "curves.png");
+    runtime.click(&button(&runtime).expect("Retry"));
+    settle(&mut runtime);
+    assert_eq!(files(&runtime, "curves.png"), before + 1);
+    refused(&mut runtime, "AssetWorkspaceAssetNotFoundError", "It went.");
+    assert!(button(&runtime).is_none());
+}
+
+#[test]
+fn earlier_messages_say_why_and_what_waits_for_the_connection() {
+    let runtime = scene("late-earlier");
+    let why = "Couldn't load earlier messages: The server did not answer in time.";
+    assert!(with_words(&runtime, why).is_some());
+    assert!(labelled(&runtime, "Retry loading earlier messages").is_some());
+    let runtime = scene("late-earlier-away");
+    let away = "Not connected. Earlier messages load when the connection is back.";
+    assert!(with_words(&runtime, away).is_some());
+    assert!(with_words(&runtime, "Load earlier messages").is_none());
+}
+
+#[test]
+fn all_of_it_is_in_a_window_400_wide() {
+    for (name, label) in [
+        ("late-images", retry("The harbour")),
+        ("late-images", retry("a lamp")),
+        ("late-earlier", "Retry loading earlier messages".to_owned()),
+        ("late-diff", RETRY_DIFF.to_owned()),
+    ] {
+        let runtime = scene_in(name, (400.0, 1600.0), || scenes::NOW);
+        let [x, _, wide, _] = labelled(&runtime, &label).expect(&label).rect;
+        assert!(x >= 0.0 && x + wide <= 400.0, "{label}: {x} {wide}");
+    }
+}
+
+#[test]
+fn the_diff_of_an_approval_says_why_and_is_tried_again() {
+    let opened = |runtime: &Runtime<App>| {
+        let opened = actions(runtime).iter().filter(
+            |action| matches!(action, Action::Details { item, open: true } if item == "change"),
+        );
+        opened.count()
+    };
+    let mut runtime = scene("late-diff");
+    assert!(with_words(&runtime, DIFF).is_some());
+    let before = opened(&runtime);
+    let button = labelled(&runtime, RETRY_DIFF).expect("Retry");
+    runtime.click(&button.path);
+    settle(&mut runtime);
+    assert_eq!(opened(&runtime), before + 1);
+    runtime.focus_by_role("button", RETRY_DIFF);
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(opened(&runtime), before + 2);
+
+    let runtime = scene("late-diff-away");
+    let away = "Not connected. The diff loads when the connection is back.";
+    assert!(with_words(&runtime, away).is_some());
+    assert!(labelled(&runtime, RETRY_DIFF).is_none());
+}
+
+/// What was asked of a change in another thread.
+fn steps(runtime: &Runtime<App>, thread: &str) -> Vec<u64> {
+    let asked = actions(runtime).iter().filter_map(|action| match action {
+        Action::Call { number, call }
+            if call.method == "orchestration.getTurnItem"
+                && call.payload["threadId"] == thread
+                && call.payload["itemId"] == "aside-change" =>
+        {
+            Some(*number)
+        }
+        _ => None,
+    });
+    asked.collect()
+}
+
+fn answer(runtime: &mut Runtime<App>, number: u64, answer: Result<Value, Refusal>) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Answered { number, answer });
+    });
+    settle(runtime);
+}
+
+fn locked() -> Result<Value, Refusal> {
+    Err(Refusal {
+        tag: "OrchestrationV2GetThreadProjectionError".to_owned(),
+        text: "The database is locked".to_owned(),
+    })
+}
+
+/// A change that waits for an approval, with its diff open.
+fn change() -> ([Value; 2], Value) {
+    let of_call = |id: &str, kind: &str, more: Value| {
+        let mut item = item(id, kind, more);
+        item["providerTurnId"] = "turn".into();
+        item["nativeItemRef"] = json!({"driver": "claudeAgent", "nativeId": "n"});
+        item
+    };
+    let items = [
+        of_call(
+            "aside-change",
+            "file_change",
+            json!({"fileName": "src/lamp.rs", "operation": "update", "additions": 2,
+                "deletions": 1}),
+        ),
+        of_call(
+            "aside-asks",
+            "approval_request",
+            json!({"requestId": "let-me", "requestKind": "file-change", "ordinal": 2,
+                "prompt": "Edit the lamp"}),
+        ),
+    ];
+    (items, json!([request("let-me", "file-change", "pending")]))
+}
+
+fn review(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").review("let-me");
+    });
+    settle(runtime);
+}
+
+/// Goes through it where the change is `thread`'s.
+fn of_another_thread(mut runtime: Runtime<App>, thread: &str) {
+    review(&mut runtime);
+    let asked = steps(&runtime, thread);
+    assert_eq!(asked.len(), 1);
+    assert!(with_words(&runtime, "Loading diff…").is_some());
+    answer(&mut runtime, asked[0], locked());
+    assert!(with_words(&runtime, DIFF).is_some());
+
+    let button = labelled(&runtime, RETRY_DIFF).expect("Retry");
+    runtime.click(&button.path);
+    settle(&mut runtime);
+    let asked = steps(&runtime, thread);
+    assert_eq!(asked.len(), 2);
+    assert!(with_words(&runtime, DIFF).is_some(), "until the answer");
+    let button = labelled(&runtime, "Loading this diff again").expect("Retrying");
+    runtime.click(&button.path);
+    settle(&mut runtime);
+    assert_eq!(steps(&runtime, thread).len(), 2);
+    answer(&mut runtime, asked[1], locked());
+
+    breaks(&mut runtime);
+    let away = "locked. It is tried again when the connection is back.";
+    assert!(with_words(&runtime, away).is_some());
+    comes_back(&mut runtime);
+    let asked = steps(&runtime, thread);
+    assert_eq!(asked.len(), 3);
+    let lost = Err(Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "The server did not confirm it in time.".to_owned(),
+    });
+    answer(&mut runtime, asked[2], lost);
+    assert_eq!(steps(&runtime, thread).len(), 4, "lost before this one");
+}
+
+#[test]
+fn the_diff_of_a_side_chats_approval_is_tried_again() {
+    let mut runtime = side_scene("tools");
+    let (items, requests) = change();
+    hear(&mut runtime, &items, &requests);
+    of_another_thread(runtime, ASIDE);
+}
+
+#[test]
+fn the_diff_of_a_subagents_approval_is_tried_again() {
+    let mut runtime = scene("subagent-approvals");
+    let (items, requests) = change();
+    hear_of(&mut runtime, "oil-thread", &items, &requests);
+    of_another_thread(runtime, "oil-thread");
+}

@@ -141,8 +141,13 @@ impl HttpError {
 
     /// Nothing came from `address` in the time there was. Asked at once.
     pub(crate) fn late(address: &str, trust: &Trust) -> Self {
-        let why = { Url::parse(address).ok() }.and_then(|url| trust.gave_up(&url));
-        why.map_or(Self::Silent, |error| Self::unopened(address, &error))
+        let Ok(url) = Url::parse(address) else {
+            return Self::Silent;
+        };
+        // Of the address only where it is: the rest of it may be a secret.
+        let origin = url.origin().ascii_serialization();
+        let why = trust.gave_up(&url);
+        why.map_or(Self::Silent, |error| Self::unopened(&origin, &error))
     }
 }
 
@@ -392,7 +397,7 @@ async fn web_answer(
     kind: bool,
 ) -> Result<Response<Incoming>, HttpError> {
     let mut url = Url::parse(address)
-        .map_err(|error| HttpError::Unreachable(address.to_owned(), error.to_string()))?;
+        .map_err(|error| HttpError::Unreachable("The address".to_owned(), error.to_string()))?;
     for _ in 0..=hops {
         let origin = url.origin().ascii_serialization();
         let failed = |error: &dyn std::fmt::Display| {

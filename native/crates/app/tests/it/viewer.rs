@@ -823,7 +823,10 @@ fn a_picture_that_failed_is_asked_for_again_when_its_row_is_new() {
         stepped(main, "lost", Some("charts/gone.png"));
     });
     main_mut(&mut runtime, |main| refuse(main, answered));
-    assert!(says(&runtime, "Image unavailable: gone.png"));
+    assert!(says(
+        &runtime,
+        "Couldn't load the image “gone.png”: No such file."
+    ));
     // Not over and over while the row stays.
     settle(&mut runtime);
     assert_eq!(times(&runtime, "gone.png"), 1);
@@ -861,13 +864,14 @@ fn pictures_of_one_paragraph_stand_side_by_side_and_one_that_is_gone_is_a_box() 
     assert!((top - beside).abs() < 1.0, "{top} and {beside}");
     assert!(right >= left + wide, "one covers the other");
     // One alone has the room a picture has; one among words, and one of several, a small box.
-    let [_, _, wide, high] = rect("Image unavailable · The harbour from the quay");
+    let missing = |name: &str| format!("Couldn't load the image “{name}”: No such file.");
+    let [_, _, wide, high] = rect(&missing("The harbour from the quay"));
     assert!((wide / high - 16.0 / 9.0).abs() < 0.1, "{wide} x {high}");
     for name in ["Left", "a lamp", "The old page"] {
-        let [_, _, _, high] = rect(&format!("Image unavailable · {name}"));
-        assert!(high < 48.0, "{name}: {high}");
+        let [_, _, _, high] = rect(&missing(name));
+        assert!(high < 72.0, "{name}: {high}");
     }
-    assert!(says(&runtime, "Image unavailable · the first"));
+    assert!(says(&runtime, &missing("the first")));
 }
 
 /// The rectangle of an element of the large view, not of one like it in the thread behind.
@@ -1083,5 +1087,6 @@ fn a_picture_of_a_thread_without_a_folder_does_not_load_for_good() {
     assert!(says(&runtime, "Loading image"));
     main_mut(&mut runtime, |main| say(main, ""));
     assert!(!says(&runtime, "Loading image"));
-    assert!(says(&runtime, "Image unavailable · The north lamp"));
+    let why = "Couldn't load the image “The north lamp”: Images are not loaded from its address.";
+    assert!(says(&runtime, why));
 }

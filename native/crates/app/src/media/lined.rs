@@ -17,9 +17,8 @@ use crate::{broadcast_view, links_view};
 const SIGN: (f32, f32) = (240.0, 48.0);
 /// How wide one in a cell is at least and at most, where the picture itself is that wide.
 const CELL: (f32, f32) = (96.0, 360.0);
-/// What the box of one that cannot be had takes beside its words (its sign, a gap, its room and
-/// edges) and above and below them.
-const BOX: (f32, f32) = (40.0, 10.0);
+/// A box of one that cannot be had which is narrower has "Retry" under its words, and no sign.
+const NARROW: f32 = 280.0;
 /// What a cell keeps beside it.
 const CELL_PADDING: f32 = 24.0;
 
@@ -52,8 +51,8 @@ pub(crate) fn lined(
         let most = one.table.map_or(INLINE.min(room), |table| {
             (look.column / table.columns.max(1) as f32 - CELL_PADDING).clamp(CELL.0, CELL.1)
         });
-        if gone(&one.source, seen, beside, cwd) {
-            return Some((stand(), told(&one.alt, most)));
+        if let Some(told) = told_of(one, main, beside, cwd) {
+            return Some((stand(), told_size(&told, most, most < NARROW)));
         }
         let key = viewer::kept(beside, &one.source);
         let image = seen.picture(&key);
@@ -79,17 +78,10 @@ pub(crate) fn lined(
     })
 }
 
-/// How large the box is of one that cannot be had, where it may be this wide: its words go on in
-/// another line where they must.
-fn told(alt: &str, most: f32) -> (f32, f32) {
-    let words = gone_words(alt);
-    let (wide, high) = rune::text::measure(&words, &[], TINY, None);
-    let wide = wide.ceil() + BOX.0;
-    if wide <= most {
-        return (wide, high.ceil() + BOX.1);
-    }
-    let (_, high) = rune::text::measure(&words, &[], TINY, Some(most - BOX.0));
-    (most, high.ceil() + BOX.1)
+/// What is said of one that is not here. None while it is only on its way.
+fn told_of(one: &Held, main: &Main, beside: Option<&str>, cwd: Option<&str>) -> Option<Told> {
+    let stand = stand_of(&one.source, main, beside, cwd)?;
+    late::told(What::Image(&one.alt), &stand)
 }
 
 /// Those of the pictures of `words` that `place` gives a size, in points.
@@ -118,15 +110,18 @@ impl Lined {
         self,
         look: &Look,
         markdown: Markdown,
-        seen: &viewer::Seen,
+        main: &Main,
         item: &str,
         beside: Option<&str>,
         cwd: Option<&str>,
     ) -> Markdown {
-        let lost: Vec<String> = { self.shown.iter() }
-            .map(|(one, ..)| &one.source)
-            .filter(|source| gone(source, seen, beside, cwd))
-            .cloned()
+        let seen = main.seen();
+        // By the source and the words that stand for it: what is said names it by these.
+        let lost: HashMap<(String, String), Told> = { self.shown.iter() }
+            .filter_map(|(one, ..)| {
+                let told = told_of(one, main, beside, cwd)?;
+                Some(((one.source.clone(), one.alt.clone()), told))
+            })
             .collect();
         let coming: Vec<String> = { self.shown.iter() }
             .map(|(one, ..)| &one.source)
@@ -138,30 +133,40 @@ impl Lined {
             .collect();
         let bare = Bare::of(look);
         let (item, beside) = (item.to_owned(), beside.map(str::to_owned));
-        let inks = (!lost.is_empty()).then(|| format!("{:?}", (bare.ink, bare.fill, bare.line)));
-        let of = (
-            item.clone(),
-            beside.clone(),
-            lost.clone(),
-            coming.clone(),
-            inks,
-        );
+        let inks = [bare.ink, bare.failed, bare.fill, bare.line];
+        let inks = (!lost.is_empty()).then(|| format!("{inks:?}"));
+        let kept = (!lost.is_empty()).then(|| Kept::of(look.paint()));
+        let said: Vec<Told> = { self.shown.iter() }
+            .filter_map(|(one, ..)| lost.get(&(one.source.clone(), one.alt.clone())).cloned())
+            .collect();
+        let of = (item.clone(), beside.clone(), said, coming.clone(), inks);
         self.drawn(markdown, of, move |one, image, size| {
             if size.0 <= 0.0 {
                 return stands(el()).role("status").label("Loading image");
             }
-            if !lost.contains(&one.source) {
+            let Some(told) = lost.get(&(one.source.clone(), one.alt.clone())) else {
                 if coming.contains(&one.source) {
                     return bare.waits(el().size(size.0, size.1).radius(4.0));
                 }
                 return picture(one, image, size, &item, beside.as_deref());
-            }
+            };
             let room = row()
                 .size(size.0, size.1)
-                .px(8.0)
+                .px(EDGE)
                 .items_center()
                 .radius(6.0);
-            let shown = bare.told(room, &one.source, &one.alt, &item, beside.as_deref());
+            let of = Of {
+                source: &one.source,
+                alt: &one.alt,
+                item: &item,
+                beside: beside.as_deref(),
+            };
+            // As it was measured: where all of it does not fit in one way it stands in the other.
+            let laid = match told_size(told, size.0, false).1 > size.1 {
+                true => Laid::Under,
+                false => Laid::Line,
+            };
+            let shown = bare.told(room, told, of, kept.as_ref(), laid);
             match one.link.clone() {
                 Some(link) => shown
                     .role("link")

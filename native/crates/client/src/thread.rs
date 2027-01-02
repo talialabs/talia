@@ -40,6 +40,7 @@ use crate::tool_sentences;
 use crate::turns::banners::{self, Interrupt, RunStop};
 use crate::turns::compact;
 use crate::turns::resume;
+use crate::unloaded::Unloaded;
 use crate::wire::{
     Attempt, ContextUsage, DeltaTarget, FileOperation, ForkSource, HistoryPage, Node,
     ProviderThread, ProviderTurn, Run, RuntimeRequest, Sent, TextDelta, ThreadItem, ThreadSnapshot,
@@ -62,6 +63,8 @@ pub struct ThreadView {
     pub items: Arc<[Arc<Item>]>,
     pub runs: Arc<[RunTimes]>,
     pub older: Older,
+    /// Why they did not come, also while they are asked for again.
+    pub older_why: Option<Arc<Unloaded>>,
     /// False until the first snapshot is there.
     pub loaded: bool,
     /// The server has not yet said that this copy has everything.
@@ -1234,6 +1237,7 @@ pub struct ThreadFold {
     tails: HashMap<(String, String), String>,
     cursor: Option<String>,
     older: Older,
+    older_why: Option<Arc<Unloaded>>,
     problem: Option<String>,
     put_away: bool,
     /// Asked for, and not yet heard to be complete.
@@ -1269,6 +1273,7 @@ impl ThreadFold {
             subagents: HashMap::new(),
             cursor: None,
             older: Older::None,
+            older_why: None,
             problem: None,
             put_away: false,
             behind: false,
@@ -1493,6 +1498,7 @@ impl ThreadFold {
             }
         }
         self.cursor = history_cursor.filter(|_| has_more_history == Some(true));
+        self.older_why = None;
         self.older = if self.cursor.is_some() {
             Older::More
         } else {
@@ -1861,8 +1867,19 @@ impl ThreadFold {
         self.cursor.clone()
     }
 
-    pub fn older_failed(&mut self) {
+    pub fn older_failed(&mut self, why: Unloaded) {
         self.older = Older::Failed;
+        self.older_why = Some(Arc::new(why));
+    }
+
+    /// The connection on which they were asked for is gone: they can be asked for on the next one.
+    /// Why they failed before is still said. True when that is so.
+    pub fn older_lost(&mut self) -> bool {
+        let lost = matches!(self.older, Older::Loading | Older::Failed);
+        if lost {
+            self.older = Older::More;
+        }
+        lost
     }
 
     /// Puts a page before the rows that are there. `cursor` is what it was asked with: after a new
@@ -1877,6 +1894,7 @@ impl ThreadFold {
         self.entries = older;
         self.facts.take();
         self.note(page.subagents);
+        self.older_why = None;
         self.cursor = page.next_cursor.filter(|_| page.has_more_history);
         self.older = if self.cursor.is_some() {
             Older::More
@@ -2167,6 +2185,7 @@ impl ThreadFold {
                 .collect(),
             queued: self.queued(starting),
             older: self.older,
+            older_why: self.older_why.clone(),
             loaded: self.sequence.is_some() || !self.entries.is_empty(),
             behind: self.behind,
             copied: self.copied,

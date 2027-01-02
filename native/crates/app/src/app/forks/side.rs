@@ -229,6 +229,7 @@ impl Main {
                     .cloned()
                     .unwrap_or_default();
                 if aside.card.diff {
+                    aside.away = self.is_away();
                     let files = approval.files.iter();
                     aside.details = files
                         .map(|file| self.side_step(thread, &file.item))

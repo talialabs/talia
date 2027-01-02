@@ -267,6 +267,13 @@ fn a_run_that_is_about_to_start_names_its_message() {
     }
 }
 
+fn fold_why(why: &str) -> Unloaded {
+    Unloaded {
+        why: why.to_owned(),
+        again: true,
+    }
+}
+
 #[test]
 fn older_rows_go_before_the_window_once() {
     let answer = turn_item("answer", 20, "assistant_message", json!({"text": "New"}));
@@ -284,6 +291,18 @@ fn older_rows_go_before_the_window_once() {
 
     assert_eq!(fold.load_older().as_deref(), Some("c1"));
     assert_eq!(fold.load_older(), None, "it is under way");
+    // What failed says why, also while it is asked for again and after the connection was gone.
+    let why = || fold_why("The server did not answer in time.");
+    fold.older_failed(why());
+    assert_eq!(fold.view().older_why.as_deref(), Some(&why()));
+    assert_eq!(fold.load_older().as_deref(), Some("c1"));
+    assert_eq!(fold.view().older, Older::Loading);
+    assert_eq!(fold.view().older_why.as_deref(), Some(&why()));
+    assert!(fold.older_lost());
+    assert!(!fold.older_lost());
+    assert_eq!(fold.view().older, Older::More);
+    assert_eq!(fold.view().older_why.as_deref(), Some(&why()));
+    assert_eq!(fold.load_older().as_deref(), Some("c1"));
     let page = |cursor: Option<&str>| -> HistoryPage {
         serde_json::from_value(json!({"snapshotSequence": 10, "items": [row(&old)],
             "nextCursor": cursor, "hasMoreHistory": cursor.is_some()}))
@@ -293,6 +312,7 @@ fn older_rows_go_before_the_window_once() {
     assert!(!fold.add_older("c1", page(None)));
     assert_eq!(ids(&fold), ["old", "answer"]);
     assert_eq!(fold.view().older, Older::None);
+    assert_eq!(fold.view().older_why, None);
 }
 
 /// What the contract's types write is what [`crate::wire`] reads.

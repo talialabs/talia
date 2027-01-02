@@ -1344,6 +1344,7 @@ mod tests {
                 })
                 .collect(),
             older: Older::None,
+            older_why: None,
             loaded: true,
             behind: false,
             copied: false,
