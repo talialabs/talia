@@ -451,8 +451,10 @@ pub(crate) fn chevron(look: &Look, open: bool) -> El {
 }
 
 /// The pane's rows stay where they are, also while an answer streams.
-pub fn hold(app: &App, tx: &mut Tx) {
-    if let Some(main) = app.main() {
+pub fn hold(app: &mut App, tx: &mut Tx) {
+    if let Some(main) = app.main_mut() {
+        main.stops_gliding();
+        tx.stop_scroll(main.scroll_key());
         tx.release_stick_bottom(main.scroll_key());
     }
 }

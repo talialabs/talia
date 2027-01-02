@@ -1,8 +1,8 @@
 //! What moves when nobody pressed anything.
 //!
 //! Rune lets a press, a key or the pointer move things by itself. What a server says or a timer
-//! brings lands at once unless it asks to move, and most of it should: streamed words, and the
-//! buttons of a question, must not slide under the pointer. So a place of the window whose change
+//! brings lands at once unless it asks to move, and most of it should: the buttons of a question
+//! must not slide under the pointer. So a place of the window whose change
 //! is to be seen asks ([`News::ask`]), and in the drawing that follows the window holds
 //! everything still ([`News::window`]) but the places that asked ([`News::moves`]).
 

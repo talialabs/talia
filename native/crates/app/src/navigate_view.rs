@@ -6,8 +6,8 @@ use std::borrow::Cow;
 use std::rc::Rc;
 
 use rune::{
-    Align, El, Key, KeyEvent, Mods, PointerEvent, ScrollAnchor, Side, TextHighlight, Transition,
-    Tx, col, el, icon, row, text,
+    Align, El, Key, KeyEvent, Mods, PointerEvent, ScrollAnchor, ScrollPos, Side, TextHighlight,
+    Transition, Tx, col, el, icon, row, text,
 };
 use rune_kit::markdown::Highlight;
 use rune_kit::{Case, Markdown, TextInput};
@@ -97,6 +97,9 @@ fn show_in(main: &mut Main, side: Option<&str>, tx: &mut Tx) {
     };
     // A hit that is in sight already moves nothing, and what a side chat shows goes along to another
     // pane. Where it does move, it is noted anew.
+    if side.is_none() {
+        main.stops_gliding();
+    }
     if side.is_none() || !matches!(scroll, Scroll::Hit(_)) {
         main.lines.leave(main.pane(), scroll == Scroll::End);
     }
@@ -118,6 +121,7 @@ fn show_in(main: &mut Main, side: Option<&str>, tx: &mut Tx) {
         }
         Scroll::Hit(row) => {
             main.lines.look_for_hit(tx, main.pane(), &timeline);
+            tx.stop_scroll(timeline.clone());
             tx.release_stick_bottom(timeline);
             let (place, in_group) = place_of(main, side, &row);
             if in_group {
@@ -190,7 +194,9 @@ pub fn laid_out(app: &mut App, [_, _, width, height]: [f32; 4]) {
 
 /// Whether the conversation shows its end. Like [`seen`], this is not heard in a pane by itself.
 pub fn at_end(app: &mut App, pane: PaneId, at_end: bool) -> bool {
-    in_pane(app, pane, |main| main.sees_end(at_end))
+    in_pane(app, pane, |main| {
+        (at_end || !main.glides_to_end()) && main.sees_end(at_end)
+    })
 }
 
 /// The rows in sight.
@@ -198,10 +204,27 @@ pub fn seen(app: &mut App, pane: PaneId, rows: rune::VisibleRows) -> bool {
     in_pane(app, pane, |main| main.sees_rows(rows.overlapping))
 }
 
-/// The same two of a side chat. Nothing it draws goes by them.
+/// The conversation of this pane has moved. Whether the way to its end comes or goes by that: a hand
+/// that goes up takes it from a glide, and so does whatever else scrolls it up.
+pub(crate) fn heads(
+    app: &mut App,
+    pane: PaneId,
+    at: &ScrollPos,
+    by_hand: bool,
+    tx: &mut Tx,
+) -> bool {
+    let now = app.time();
+    in_pane(app, pane, |main| {
+        let timeline = main.scroll_key();
+        main.lines.heads(tx, pane, &timeline, at, by_hand, now) && main.sees_end(false)
+    })
+}
+
+/// The same of a side chat. Nothing it draws goes by them.
 pub(crate) fn side_at_end(app: &mut App, pane: PaneId, thread: &str, at_end: bool) -> bool {
     in_pane(app, pane, |main| {
-        main.side_sees(thread, None, Some(!at_end));
+        let glides = main.lines.glides(pane, &side_timeline(main, thread));
+        main.side_sees(thread, None, Some(!at_end && !glides));
         false
     })
 }

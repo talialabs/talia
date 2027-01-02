@@ -11,10 +11,16 @@
 //!
 //! What stands beside a thread is another list in another pane, as by "Move to tab". It is put where
 //! the one before it was read in the same way, by [`Lines::left`].
+//!
+//! Who reads at the end of an answer that is written goes along with it ([`Lines::follow`]).
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
-use rune::{El, ScrollAnchor, ScrollPos, ScrollSource, TextHit, Transition, Tx, el};
+use rune::{El, ScrollAnchor, ScrollPos, ScrollSource, Spring, TextHit, Transition, Tx, el};
+use talia_native_client::thread::agent::Alone;
+use talia_native_client::thread::{Item, RunStatus, RunTimes, ThreadView};
+use talia_native_client::time::Millis;
 
 use crate::app::navigate::near_end;
 use crate::app::{App, PaneId};
@@ -23,6 +29,24 @@ use crate::{group_box, navigate_view};
 /// So far under the top edge it looks for the words that stand there. The second is for a top edge
 /// between two paragraphs: what is out of sight above it does not count.
 const LOOKS: [f32; 2] = [1.0, 30.0];
+
+/// This much under what shows still counts as none (Rune's `AT_BOTTOM`).
+const AT_END: f32 = 1.0;
+/// After so many drawings a glide that has not begun does not.
+const LOOKS_FOR_IT: u8 = 2;
+/// How it goes to its end: nine tenths of the way in an eighth of a second, as the browser's under
+/// T3 Code.
+const WAY: Spring = Spring::new(0.2, 0.0);
+/// So near it is put there: the last half point would take it a third of its drawings.
+const LANDS: f32 = 0.5;
+/// What comes sooner than that after the one before is there at once. Each drawing of a glide costs as
+/// much as one of a scroll, and a fast answer would be drawn sixty times a second.
+const APART: Millis = 800;
+/// After so long on its way it lands with the next words: what is written line by line would keep it
+/// going for as long as it is written.
+const LONGEST: Millis = 600;
+/// A glide that got no further in so many milliseconds and a drawing was stopped by something.
+pub(crate) const STANDS: Millis = 250;
 
 /// A conversation in a pane.
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -51,6 +75,17 @@ struct Line {
     rests: bool,
     /// It is on the way to its end, and nothing is read until it is there or the reader takes it.
     to_end: bool,
+    /// How much of it lies under what shows.
+    under: f32,
+    /// How far down it was when it moved last, and how far down one can go.
+    at: [f32; 2],
+    /// When it last got longer, and when it last set out for its end.
+    grew: Millis,
+    set_out: Millis,
+    /// It glides to where its end went ([`Lines::follow`]).
+    glide: Glide,
+    /// What was in it at the last look for that.
+    had: Option<Had>,
     held: Option<Held>,
     /// The row at the top edge, for a conversation that can go to another pane: words there are
     /// not always found.
@@ -59,6 +94,69 @@ struct Line {
     /// hit is.
     hit: Option<(String, f32)>,
     put: Put,
+}
+
+/// Whether a conversation glides to its new end. All but `No` is as good as being there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Glide {
+    #[default]
+    No,
+    /// It was asked to, so many looks ago. Words that took no room move nothing.
+    Asked(u8),
+    /// It is on its way. Since when a look found it where the one before did: whatever scrolls the
+    /// conversation, or a finger on it, ends Rune's glide without a word.
+    Goes(Option<Millis>),
+    /// It goes on at the next look at which no button is held.
+    Waits,
+}
+
+/// What of the window speaks against a glide now.
+#[derive(Clone, Copy)]
+pub(crate) struct Ground {
+    /// Nothing may move by itself: it is at its end at once.
+    pub(crate) still: bool,
+    /// A button is held: nothing moves under it.
+    pub(crate) held: bool,
+    pub(crate) now: Millis,
+}
+
+/// What [`Lines::follow`] found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Along {
+    Rests,
+    /// The drawing has to let it.
+    SetsOut,
+    Goes,
+    /// Something else has stopped it, short of the end.
+    Stopped,
+}
+
+/// What a thread says, as far as it makes its conversation longer.
+#[derive(Clone)]
+pub(crate) struct Had {
+    items: Arc<[Arc<Item>]>,
+    runs: Arc<[RunTimes]>,
+    works: bool,
+}
+
+impl Had {
+    pub(crate) fn of(thread: &ThreadView) -> Self {
+        let runs = thread.runs.iter();
+        let alone = thread.alone.as_ref();
+        Self {
+            items: Arc::clone(&thread.items),
+            runs: Arc::clone(&thread.runs),
+            works: runs.rev().any(|run| run.status == RunStatus::Running)
+                || alone.is_some_and(Alone::is_live),
+        }
+    }
+
+    /// The agent has said or done more, or has just ended. Earlier messages come above all of it.
+    fn goes_on_from(&self, before: &Self) -> bool {
+        let first = |had: &Self| had.items.first().map(|item| item.id.clone());
+        let same = Arc::ptr_eq(&self.items, &before.items) && Arc::ptr_eq(&self.runs, &before.runs);
+        !same && (self.works || before.works) && first(self) == first(before)
+    }
 }
 
 /// Where a conversation was read in the pane that it has left.
@@ -120,6 +218,12 @@ impl Lines {
                     wide: None,
                     rests: false,
                     to_end: false,
+                    under: 0.0,
+                    at: [0.0; 2],
+                    grew: 0,
+                    set_out: 0,
+                    glide: Glide::No,
+                    had: None,
                     held: None,
                     row: None,
                     hit: None,
@@ -132,11 +236,166 @@ impl Lines {
             line.spot = spot.clone();
             line.rests = false;
             line.to_end = false;
+            line.under = 0.0;
+            line.at = [0.0; 2];
+            line.grew = 0;
+            line.glide = Glide::No;
+            line.had = None;
             line.held = None;
             line.row = None;
             line.hit = None;
         }
         line
+    }
+
+    fn shown(&self, pane: PaneId, timeline: &str) -> Option<&Line> {
+        let mut lines = self.0.get(&pane)?.iter();
+        lines.find(|line| line.spot.timeline == timeline)
+    }
+
+    /// The conversation glides to its end by itself: what reads where it stands takes it for being
+    /// there.
+    pub(crate) fn glides(&self, pane: PaneId, timeline: &str) -> bool {
+        self.shown(pane, timeline)
+            .is_some_and(|line| line.glide != Glide::No)
+    }
+
+    /// Something else moves it from now on. Whether it did glide, and is not at its end.
+    pub(crate) fn stops(&mut self, pane: PaneId, timeline: &str) -> bool {
+        let lines = self.0.get_mut(&pane);
+        let mut lines = lines.into_iter().flatten();
+        let Some(line) = lines.find(|line| line.spot.timeline == timeline) else {
+            return false;
+        };
+        std::mem::take(&mut line.glide) != Glide::No && line.under > AT_END
+    }
+
+    /// `has`: what is in the conversation now, called once for every drawing and before it. Who is at
+    /// its end goes along with what the agent adds: the new words are there at once, under those that
+    /// stand where they were, and all of it goes up to the new end. What comes before it is there
+    /// only moves the end: it goes on from where it is, as fast as it was. `free`: nothing in the
+    /// conversation speaks against it.
+    pub(crate) fn follow(
+        &mut self,
+        tx: &mut Tx,
+        spot: &Spot,
+        has: Had,
+        free: bool,
+        ground: Ground,
+    ) -> Along {
+        // One that was never drawn is at its end at once.
+        let lines = self.0.get_mut(&spot.pane).into_iter().flatten();
+        let Some(line) = { lines }.find(|line| line.spot == *spot) else {
+            return Along::Rests;
+        };
+        line.glide = match line.glide {
+            Glide::Asked(looks) if looks < LOOKS_FOR_IT => Glide::Asked(looks + 1),
+            Glide::Asked(_) => Glide::No,
+            glide => glide,
+        };
+        let before = line.had.replace(has.clone());
+        let came = before.is_some_and(|before| has.goes_on_from(&before));
+        // One that was asked to and had nowhere to go is at its end as well.
+        let waits = matches!(line.glide, Glide::No | Glide::Asked(_)) && line.under <= AT_END;
+        let sets_out = came && free && waits;
+        let glides = matches!(line.glide, Glide::Asked(_) | Glide::Goes(_));
+        let timeline = || spot.timeline.clone();
+        if ground.held {
+            if sets_out || glides {
+                tx.stop_scroll(timeline());
+                tx.release_stick_bottom(timeline());
+                line.glide = Glide::Waits;
+            }
+            return Along::Rests;
+        }
+        let soon = ground.now - line.grew < APART;
+        if (sets_out && !ground.still && !soon) || line.glide == Glide::Waits {
+            line.glide = Glide::Asked(0);
+            line.set_out = ground.now;
+            if line.under <= AT_END {
+                // Held at its end it would be at the new one in the same frame. The first of the two
+                // that ask has the new rows measured, the second has the spring.
+                tx.release_stick_bottom(timeline());
+                tx.scroll_to_bottom(timeline());
+            }
+            tx.scroll_to_with(timeline(), 0.0, f32::MAX, WAY);
+            return if ground.still {
+                Along::Rests
+            } else {
+                Along::SetsOut
+            };
+        }
+        match line.glide {
+            Glide::Goes(_) if came && ground.now - line.set_out > LONGEST => {
+                line.glide = Glide::No;
+                tx.scroll_to_bottom_instant(timeline());
+                Along::Rests
+            }
+            Glide::Goes(Some(since)) if ground.now - since >= STANDS => {
+                line.glide = Glide::No;
+                if line.under > AT_END {
+                    Along::Stopped
+                } else {
+                    Along::Rests
+                }
+            }
+            Glide::Goes(since) => {
+                line.glide = Glide::Goes(since.or(Some(ground.now)));
+                Along::Goes
+            }
+            Glide::Asked(_) => Along::Goes,
+            Glide::No | Glide::Waits => Along::Rests,
+        }
+    }
+
+    /// The conversation has moved, or has another length: whether it still glides. Only who goes up
+    /// leaves its end; who turns the wheel down goes there, and goes on from there. True when it does
+    /// not glide any more, and is not at its end either.
+    pub(crate) fn heads(
+        &mut self,
+        tx: &mut Tx,
+        pane: PaneId,
+        timeline: &str,
+        at: &ScrollPos,
+        by_hand: bool,
+        clock: Millis,
+    ) -> bool {
+        let lines = self.0.get_mut(&pane).into_iter().flatten();
+        let Some(line) = { lines }.find(|line| line.spot.timeline == timeline) else {
+            return false;
+        };
+        let now = [at.offset[1], at.max[1]];
+        if now[1] > line.at[1] + AT_END {
+            line.grew = clock;
+        }
+        // What gets shorter takes along who reads at its end.
+        let up = (line.at[0] - now[0]) - (line.at[1] - now[1]).max(0.0);
+        // Less than that is rounding. It adds up, if it is none.
+        let least = if by_hand { 0.01 } else { 0.5 };
+        if up <= 0.0 || up > least {
+            line.at = now;
+        }
+        line.under = now[1] - now[0];
+        let glided = line.glide != Glide::No;
+        line.glide = match line.glide {
+            Glide::No => Glide::No,
+            _ if up > least => Glide::No,
+            Glide::Waits => Glide::Waits,
+            _ if by_hand && line.under > AT_END => {
+                tx.request_poll();
+                Glide::Waits
+            }
+            _ if by_hand => Glide::No,
+            Glide::Asked(looks) if line.under <= AT_END => Glide::Asked(looks),
+            Glide::Goes(_) if line.under <= LANDS => {
+                if line.under > 0.0 {
+                    tx.scroll_to_bottom_instant(timeline);
+                }
+                Glide::No
+            }
+            Glide::Asked(_) | Glide::Goes(_) => Glide::Goes(None),
+        };
+        glided && line.glide == Glide::No && line.under > AT_END
     }
 
     /// Where the conversation of `spot` was read before it came to this pane, if it is drawn here
@@ -203,18 +462,19 @@ impl Lines {
         for line in self.0.get_mut(&pane).into_iter().flatten() {
             line.rests = false;
             line.to_end = to_end;
+            line.glide = Glide::No;
             line.held = None;
         }
     }
 
-    /// The conversation has moved or has another length. `rests`: it is not at its end, and not on
-    /// the way to a place.
+    /// The same, after [`Lines::heads`]: notes what is read there. `rests`: it is not at its end, and
+    /// not on the way to a place.
     pub(crate) fn moved(&mut self, tx: &mut Tx, spot: &Spot, at: &ScrollPos, rests: bool) {
         let by_hand = matches!(at.source, ScrollSource::Direct | ScrollSource::Momentum);
         let now = [at.offset[1], at.max[1]];
         let line = self.of(spot);
         line.to_end &= !by_hand && !near_end(at);
-        let rests = rests && !line.to_end;
+        let rests = rests && !line.to_end && line.glide == Glide::No;
         line.rests = rests;
         if rests && !by_hand {
             let same = |put: [f32; 2]| { put.iter().zip(now) }.all(|(a, b)| (a - b).abs() < 0.5);

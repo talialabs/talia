@@ -348,6 +348,7 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
             if by_hand && let Some(main) = app.main_with_mut(pane) {
                 main.players_wait(now);
             }
+            let stopped = navigate_view::heads(app, pane, &at, by_hand, tx);
             let reads = { app.main_with_mut(pane) }
                 .and_then(|main| main.in_pane(pane, |main| main.reads_on(&at, by_hand)));
             let left = by_hand && { app.main_with_mut(pane) }
@@ -397,7 +398,7 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
                 // Else its rows would glide there, with the last of them out of sight meanwhile.
                 tx.instant();
                 tx.scroll_to_bottom_instant(timeline);
-            } else if !news && !quote && !left && !filled {
+            } else if !news && !quote && !left && !stopped && !filled {
                 tx.live_only();
             }
         })

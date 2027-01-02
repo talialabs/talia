@@ -344,6 +344,11 @@ fn row_at(
     })
 }
 
+/// The keys down to what scrolls in the thread of this name ([`linked::prefix`]).
+pub(crate) fn timeline(prefix: &str) -> String {
+    format!("linked-pane-{prefix}/linked-timeline")
+}
+
 fn conversation(dark: bool, read: &Read, (pane, place): (PaneId, &str), revision: u64) -> El {
     let (machine, thread) = read.at();
     let at = (machine.to_owned(), thread.to_owned());
@@ -434,7 +439,7 @@ fn conversation(dark: bool, read: &Read, (pane, place): (PaneId, &str), revision
     let prefix = linked::prefix(machine, thread);
     let spot = Spot {
         pane,
-        timeline: format!("linked-pane-{prefix}/linked-timeline"),
+        timeline: timeline(&prefix),
         thread: prefix,
         place: Some(place.to_owned()),
     };
@@ -456,6 +461,8 @@ fn conversation(dark: bool, read: &Read, (pane, place): (PaneId, &str), revision
             let of = (&*of_near.0, &*of_near.1);
             let mut main = app.main_with_mut(pane);
             if let Some(main) = &mut main {
+                main.lines
+                    .heads(tx, pane, &seen.timeline, &at, by_hand, now);
                 main.lines.moved(tx, &seen, &at, !near_end(&at));
             }
             if !main.is_some_and(|main| main.linked_near(pane, of, &at, by_hand, now)) {

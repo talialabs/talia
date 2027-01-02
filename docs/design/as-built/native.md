@@ -46,6 +46,23 @@ What `native/` does with a thread. The layout of the workspace is in
   commit, and what is mounted there is heard before that frame is shown. Only words of an answer or a
   sent message are held: `scroll_key_to` moves the nearest room that scrolls, and a group of steps or
   printed output is one.
+- The end of a conversation glides after what the agent writes (`Lines::follow` in the same file). T3 Code does
+  it with `scrollTo({ behavior: "smooth" })` while a turn works. Measured in Chromium: 56 points take 45 ms for
+  half and 112 for all, 229 points 81 and 231, 800 points 131 and 414; asked again on the way it stops for two
+  or three frames. Ours is a spring of 0.2 s (half in 53 ms, nine tenths in 124, whatever the way), put at its
+  end for the last half point: each drawing costs the same, so a long tail is what would be dear. Rune's own
+  glide takes 0.32 s. It keeps its speed when the end moves on, so it is asked once and not again until it is
+  there. Rune says nothing when something else ends a glide (a finger, the keyboard that goes to a field, the
+  reading aloud): a look that finds it no further after 250 ms and a drawing takes it for stopped.
+  How often it may glide is bound (`APART`, `LONGEST`). Without that the answer of `bench/apps`, a block about
+  every 0.55 s, took 62 % of a core where no graphics chip draws, and 10 % when it landed. Bound, it mostly lands
+  there: 9 to 13 % became 10 to 15 %. An answer half as fast glides with each block: 6 to 9 % became 19 to 30 %
+  without a graphics chip (about as much as T3 Code), 9 to 11 % became 14 to 15 % on a Mac. Rune draws only what changed,
+  but that is the whole conversation. GitHub's Macs ask for reduced motion: nothing glides there until that is off.
+  Needed for it: `release_stick_bottom` in the same drawing (else the list is pinned and lands), and a place in
+  `app/news.rs` (an unprompted drawing turns a glide off). On the way `on_at_bottom` says "no": `glides_to_end` is
+  asked wherever "has scrolled away" is decided.
+  `grow_visible_tail` was not taken: it hides the new words behind an edge.
 - That page is asked for ahead of a reader who scrolls up, further ahead the faster they go, and
   small pages are followed by up to three more (`client/src/earlier.rs`, the web's
   `threadHistoryAutoLoad.ts`). The first row in sight asks too, however it came there; after a

@@ -1,27 +1,36 @@
 //! What of the window moves although nobody pressed anything, decided in one place: the list of
-//! threads ([`list_motion`]), the messages over the window, and the offer to undo.
+//! threads ([`list_motion`]), the messages over the window, the offer to undo, and the end of a
+//! conversation that an agent writes ([`Lines::follow`]).
 //! Everything else that a server says or a timer brings lands at once, and so does all that a
 //! message changes when it is sent, and all that goes with a turn when it ends. Only its answer goes up
 //! to its place ([`fold_closes`]).
 //!
 //! [`list_motion`]: super::list_motion
+//! [`Lines::follow`]: crate::line_stays::Lines::follow
 //! [`fold_closes`]: super::fold_closes
 
 use std::cell::RefCell;
 
-use rune::Tx;
+use rune::{Tx, WakeKey};
 use talia_native_parts::notice;
 use talia_native_parts::values::{OFFER, quick};
 
 use super::turn_ends::{Turn, one_ended};
 use super::{App, Main};
+use crate::line_stays::{Ground, STANDS};
 use crate::notices_view;
+
+/// The wake of the look at a conversation that glides to its end.
+const STANDS_WAKE: WakeKey = WakeKey::new(306);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Place {
     Threads,
     Messages,
     Undo,
+    /// The end of a conversation that somebody reads at. Nothing in the window is drawn as this
+    /// place: it is scrolled, and Rune does that only in a drawing that may move.
+    End,
 }
 
 #[derive(Default)]
@@ -74,6 +83,33 @@ pub(crate) fn drawing(app: &App) {
     if one_ended(&before, &app.news.turns.borrow()) {
         app.news.places.hold();
     }
+}
+
+/// After all that was heard, and before it is drawn: the conversations whose end is read go along
+/// with what their agents add. Nothing moves while a button is held, as by who selects words: it goes
+/// on afterwards. True when the way to an end has to be drawn.
+pub(super) fn follow_ends(app: &mut App, clock: f64, tx: &mut Tx) -> bool {
+    let ground = Ground {
+        still: app.still.get() || app.away,
+        held: app.pointer.is_down(clock),
+        now: app.time(),
+    };
+    let (mut asks, mut goes) = (false, false);
+    let away = app.each_on_window(|app| {
+        let found = { app.main_mut() }.map(|main| main.follow_ends(ground, tx));
+        let [sets_out, on_its_way, away] = found.unwrap_or_default();
+        asks |= sets_out;
+        goes |= sets_out | on_its_way;
+        away
+    });
+    if asks {
+        app.news.places.ask(Place::End, tx, notice::curve());
+    }
+    if goes {
+        // Nothing else looks whether it gets any further.
+        tx.wake_at_unix_key(STANDS_WAKE, ground.now + STANDS);
+    }
+    away
 }
 
 /// At the end of what the window heard: messages and offers that came or went by themselves move.

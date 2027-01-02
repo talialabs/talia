@@ -18,7 +18,7 @@ use crate::dictation::{Mic, dictation_keys, woken};
 use crate::forks::side_faults::{hear, item, side_scene};
 use crate::mcp_sign_in::press;
 use crate::window::main_of;
-use crate::{scene, scene_in, settle};
+use crate::{FRAME, scene, scene_in, settle};
 
 fn path(runtime: &Runtime<App>, holds: &str, end: &str) -> Option<String> {
     let found = runtime.elements().into_iter().find(|element| {
@@ -57,7 +57,6 @@ fn runs_out(runtime: &mut Runtime<App>) {
         view.thread = Some(Arc::new(thread));
         main.show_at_once(view);
     });
-    settle(runtime);
 }
 
 #[test]
@@ -85,6 +84,7 @@ fn what_is_typed_for_a_secret_is_never_a_message() {
     runtime.click(&field(&runtime).expect("a field"));
     type_in(&mut runtime, "hush");
     runs_out(&mut runtime);
+    settle(&mut runtime);
     assert!(field(&runtime).is_none());
     type_in(&mut runtime, "4471");
     assert_eq!(&*main_of(&runtime).draft.text, "");
@@ -99,6 +99,7 @@ fn what_is_typed_for_a_secret_is_never_a_message() {
 fn a_card_nobody_touched_takes_no_keys_with_it() {
     let mut runtime = scene("secret");
     runs_out(&mut runtime);
+    settle(&mut runtime);
     type_in(&mut runtime, "Hi");
     assert_eq!(&*main_of(&runtime).draft.text, "Hi");
 }
@@ -108,6 +109,7 @@ fn a_press_after_a_card_has_gone_gives_the_keys_back() {
     let mut runtime = scene("secret");
     runtime.click(&field(&runtime).expect("a field"));
     runs_out(&mut runtime);
+    settle(&mut runtime);
     type_in(&mut runtime, "4471");
     assert_eq!(&*main_of(&runtime).draft.text, "");
     // In the conversation, over the message field and its card.
@@ -171,6 +173,10 @@ fn a_press_as_a_card_goes_gives_no_keys_back() {
     let mut runtime = scene("secret");
     runtime.click(&field(&runtime).expect("a field"));
     runs_out(&mut runtime);
+    // Within the time of a double click: what stands at the end goes down meanwhile.
+    for _ in 0..3 {
+        runtime.frame(FRAME);
+    }
     press_at(&mut runtime, 700.0, 200.0);
     type_in(&mut runtime, "4471");
     assert_eq!(&*main_of(&runtime).draft.text, "");
