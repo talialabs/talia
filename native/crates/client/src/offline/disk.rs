@@ -377,6 +377,8 @@ pub(super) enum Job {
     Unpair(String, Box<dyn FnOnce(io::Result<()>) + Send>),
     /// The same of an address that the server told over SSH. False: they have it back.
     PutAway(String, bool, Box<dyn FnOnce(io::Result<()>) + Send>),
+    /// The server knows that this session is over, which it gave over SSH.
+    HasEnded(String),
     /// The copy is here from now on.
     GoesBy(Place),
     /// Told once every job before this one is done.
@@ -431,6 +433,10 @@ pub(super) fn perform(place: &Place, job: Job) -> io::Result<()> {
     if let Job::PutAway(origin, away, said) = job {
         said(place.put_learned_away(&origin, away));
         return Ok(());
+    }
+    if let Job::HasEnded(session) = job {
+        // At worst the machine is told once more.
+        return place.has_ended_learned(&session);
     }
     let _held = DISK.lock().unwrap_or_else(PoisonError::into_inner);
     if !place.is_saved() || !place.copy.is_dir() {
@@ -511,7 +517,11 @@ pub(super) fn perform(place: &Place, job: Job) -> io::Result<()> {
             Ok(())
         }
         // Answered above, and by the thread.
-        Job::Written(_) | Job::Unpair(..) | Job::PutAway(..) | Job::GoesBy(_) => Ok(()),
+        Job::Written(_)
+        | Job::Unpair(..)
+        | Job::PutAway(..)
+        | Job::HasEnded(_)
+        | Job::GoesBy(_) => Ok(()),
     }
 }
 

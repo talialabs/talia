@@ -294,10 +294,10 @@ impl Keeper {
         }
     }
 
+    /// The machine knows that this session is over. In the same row: before it stands that the machine is
+    /// to be told, there is nothing to take out, and it would stand there for good.
     pub(crate) fn has_ended_learned(&self, session: String) {
-        let place = self.place.clone();
-        // At worst the machine is told once more.
-        tokio::task::spawn_blocking(move || place.has_ended_learned(&session));
+        self.writer.send(Job::HasEnded(session));
     }
 
     /// The person takes the pairing with this address away. Not on the worker's thread: another
