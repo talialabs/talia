@@ -1357,8 +1357,10 @@ task).
   above and the others fail as before. `Main::server_shell` is the list without
   it: what must go by what the server has said (a drag's own preview, the
   replay of what waited) reads that one. What a row guesses is told to no server:
-  a time of this computer is left out of an undo, and no drag begins while a press
-  that gives a row another place is on its way. What the server is known to refuse
+  a time of this computer is left out of an undo, and a row let go while a press
+  that gives a row another place is on its way is shown there at once, but planned
+  again and told after the answer (`drag::Waiting`; not if the row itself was pressed
+  since, or its own press was refused). What the server is known to refuse
   (a settle that would end work in the background) is not shown first. Many at once
   are one change of the list (`Main::gather`). Not ahead of the answer: un-archive,
   deletion, a start, access, settings of the server and projects, and going on

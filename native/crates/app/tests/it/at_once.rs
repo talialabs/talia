@@ -13,9 +13,9 @@ use talia_native_client::usage::iso;
 use talia_native_client::{Action, Event, NOT_CONNECTED, NOT_REACHED, Refusal, Store, View};
 use talia_native_testing::{Home, Server};
 
-use crate::one_list::{pair_both, serve, started};
+use crate::one_list::{drag_above, pair_both, serve, started};
 use crate::server::until;
-use crate::threads::{choose, on_a_real_server, right_click};
+use crate::threads::{choose, on_a_real_server, right_click, row_of};
 use crate::tidy::pick;
 use crate::window::{actions, main_of, toast, toasted};
 use crate::{enter, scene, settle};
@@ -350,6 +350,55 @@ fn an_undo_sends_no_time_that_was_guessed_here() {
     assert_eq!(sent.get("restoreUnsettledAt"), None, "{sent}");
 }
 
+/// `t3` is settled, and before its answer `t4` is let go above `t2`.
+fn dragged_before_the_answer() -> (Runtime<App>, View) {
+    let (mut runtime, list) = listed();
+    assert!(!is_above(&runtime, "t4", "t2"));
+    press(&mut runtime, SETTLE);
+    drag_above(&mut runtime, "t4", "t2");
+    assert!(is_above(&runtime, "t4", "t2"), "it stands there at once");
+    assert_eq!(
+        kinds(&runtime),
+        ["thread.settle"],
+        "told after the answer alone"
+    );
+    (runtime, list)
+}
+
+fn is_above(runtime: &Runtime<App>, one: &str, other: &str) -> bool {
+    row_of(runtime, one)[1] < row_of(runtime, other)[1]
+}
+
+#[test]
+fn a_row_dragged_before_the_answer_of_another_is_told_after_it() {
+    let (mut runtime, list) = dragged_before_the_answer();
+    taken(&mut runtime, 13);
+    assert_eq!(kinds(&runtime).len(), 1, "the list is not that far yet");
+    let settled = |row: &mut ThreadRow| *row = row.clone().settled();
+    news(&mut runtime, &list, 13, settled);
+    assert_eq!(kinds(&runtime)[1], "thread.active.reorder");
+    assert!(is_above(&runtime, "t4", "t2"));
+
+    // A refusal is an answer too: the other goes back, and this one goes where it was let go.
+    let (mut runtime, _) = dragged_before_the_answer();
+    let number = told(&runtime)[0].0;
+    answer(&mut runtime, number, refused("", "It is busy."));
+    assert_eq!(t3(&runtime).section, Section::Active);
+    assert_eq!(kinds(&runtime)[1], "thread.active.reorder");
+    assert!(is_above(&runtime, "t4", "t2"));
+}
+
+#[test]
+fn a_press_on_the_dragged_row_counts_and_not_the_drop_before_it() {
+    let (mut runtime, _) = dragged_before_the_answer();
+    press(&mut runtime, "t4/card/row-buttons/row-settle");
+    for (number, _) in told(&runtime) {
+        answer(&mut runtime, number, refused("", "It is busy."));
+    }
+    assert_eq!(kinds(&runtime), ["thread.settle", "thread.settle"]);
+    assert!(!is_above(&runtime, "t4", "t2"));
+}
+
 #[test]
 fn several_that_are_pressed_together_show_together() {
     let (mut runtime, _) = listed();
@@ -393,7 +442,8 @@ fn a_thread_of_a_linked_machine_shows_at_once_too() {
                 && main.view.shell.loaded
                 && !main.view.shell.copied
         };
-        live(main_of(runtime))
+        // Until it has a server the app has no main screen.
+        runtime.state.main().is_some_and(live)
             && runtime.state.machines.parked(&id_a).is_some_and(live)
             && beside(runtime) == Some((true, false))
             && runtime.find("one/card").is_some()

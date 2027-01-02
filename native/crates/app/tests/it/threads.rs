@@ -892,10 +892,17 @@ fn the_buttons_of_a_row_do_what_its_menu_does() {
         commands(&runtime).last(),
         Some(&json!({"type": "thread.unsnooze", "threadId": "t1", "reason": "user"}))
     );
+}
 
-    // The Menu key opens the menu of the row that has the keyboard.
+#[test]
+fn the_menu_key_opens_the_menu_of_the_row_that_has_the_keyboard() {
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| app.main_mut().expect("the main screen").snoozed_open = Some(true));
+    row_is(&mut runtime, "t1", |row| {
+        row.snoozed(scenes::NOW + 3_600_000)
+    });
     let elements = runtime.elements();
-    let found = elements.iter().find(|one| one.path.ends_with("t3/card"));
+    let found = elements.iter().find(|one| one.path.ends_with("t1/card"));
     let card = found.expect("the row").path.clone();
     runtime.update(move |_, tx| tx.focus(card.clone(), true));
     settle(&mut runtime);

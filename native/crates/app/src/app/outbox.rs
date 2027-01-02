@@ -158,8 +158,9 @@ impl Main {
         }
     }
 
-    /// Something is on its way that gives a row another place: where a drop goes to is not reckoned
-    /// from a place that is only guessed, and its landing is not to end the drop that is shown.
+    /// Something is on its way that gives a row another place: what a drop tells is not reckoned
+    /// from a place that is only guessed, and its landing is not to end the drop that is shown. So a
+    /// drop waits for it (`drag::Waiting`).
     pub(super) fn places_on_their_way(&self) -> bool {
         let mut effects = self.outbox.ahead.iter().flat_map(|sent| &sent.what.effects);
         effects.any(|effect| !matches!(effect, Effect::Title(_) | Effect::Unread))
