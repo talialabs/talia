@@ -820,7 +820,11 @@ fn a_side_chat_says_that_the_line_is_cut() {
 
 /// The notice is there over a thread at rest.
 fn with_the_notice() -> Runtime<App> {
-    let mut runtime = scene_in("scroll", SIZE, goes_on);
+    with_the_notice_in("scroll", SIZE)
+}
+
+fn with_the_notice_in(scene: &str, size: (f32, f32)) -> Runtime<App> {
+    let mut runtime = scene_in(scene, size, goes_on);
     time_goes_on(&mut runtime);
     settle(&mut runtime);
     line(&mut runtime, false);
@@ -837,26 +841,228 @@ fn with_the_notice() -> Runtime<App> {
 #[test]
 fn the_very_end_stays_when_the_notice_goes() {
     let mut runtime = with_the_notice();
-    for _ in 0..3 {
-        runtime.wheel(SIZE.0 / 2.0, SIZE.1 / 2.0, -100_000.0);
-        settle(&mut runtime);
-    }
+    to_the_very_end(&mut runtime, SIZE);
     let before = places(&runtime);
+    let room = place_of(&runtime, "timeline-end").expect("the room")[3];
+    assert!(room >= 36.0);
     line(&mut runtime, true);
     stays(&mut runtime, &before, "back at the very end");
     runtime.wheel(SIZE.0 / 2.0, SIZE.1 / 2.0, 400.0);
     settle(&mut runtime);
-    for _ in 0..3 {
-        runtime.wheel(SIZE.0 / 2.0, SIZE.1 / 2.0, -100_000.0);
-        settle(&mut runtime);
-    }
+    to_the_very_end(&mut runtime, SIZE);
     // The room is gone: the end is lower in the window by it.
     let low = |places: &Places| {
         let all = places.values().map(|(_, at)| at[1]);
         all.fold(0.0_f32, f32::max)
     };
     let (was, now) = (low(&before), low(&places(&runtime)));
-    assert!((now - was - 36.0).abs() < 1.0, "{was} to {now}");
+    assert!((now - was - room).abs() < 1.0, "{was} to {now}");
+}
+
+fn to_the_very_end(runtime: &mut Runtime<App>, size: (f32, f32)) {
+    for _ in 0..3 {
+        runtime.wheel(size.0 / 2.0, size.1 / 3.0, -100_000.0);
+        settle(runtime);
+    }
+}
+
+/// Where the last words of the conversation end, and where what stands over the field begins.
+fn end_and_pill(runtime: &Runtime<App>) -> (f32, f32) {
+    let all = runtime.elements();
+    let words = { all.iter() }.filter(|one| {
+        let read = one.path.contains("timeline") && !one.exiting && one.rect[3] > 0.0;
+        read && one.text.is_some()
+    });
+    let low = words.map(|one| one.rect[1] + one.rect[3]);
+    let pill = { all.iter() }.find(|one| {
+        let key = one.key.as_deref().unwrap_or_default();
+        key.starts_with("pill:") && key.contains("-face-") && !one.exiting
+    });
+    let pill = pill.expect("the pill").rect[1];
+    (low.fold(f32::MIN, f32::max), pill)
+}
+
+/// In a narrow window the notice is some lines high, and opened it is higher still. All of the
+/// conversation can be scrolled out from under it, and nothing of it moves by itself: as the notice
+/// comes, is opened and closed, and goes.
+#[test]
+fn all_can_be_read_over_the_notice() {
+    for (scene, size) in [
+        ("scroll", NARROW),
+        ("scroll-dark", NARROW),
+        ("scroll", SIZE),
+        ("scroll-writes", NARROW),
+        ("approval", NARROW),
+    ] {
+        let what = format!("{scene} {size:?}");
+        let mut runtime = with_the_notice_in(scene, size);
+        to_the_very_end(&mut runtime, size);
+        let (end, pill) = end_and_pill(&runtime);
+        assert!(end <= pill + 0.5, "{what}: {end} under {pill}");
+        let before = places(&runtime);
+        line(&mut runtime, true);
+        stays(&mut runtime, &before, &format!("{what}: back"));
+    }
+}
+
+/// The same for the opened notice, for one who stands at the very end and one who has not moved.
+#[test]
+fn the_opened_notice_moves_nothing_either() {
+    for (size, goes) in [(NARROW, false), (NARROW, true), (SIZE, false), (SIZE, true)] {
+        let what = format!("{size:?}, at the very end: {goes}");
+        let mut runtime = with_the_notice_in("scroll", size);
+        if goes {
+            to_the_very_end(&mut runtime, size);
+        }
+        let before = places(&runtime);
+        runtime.click("pill-line");
+        stays(&mut runtime, &before, &format!("{what}: opened"));
+        runtime.click("connection-details");
+        stays(&mut runtime, &before, &format!("{what}: with details"));
+        runtime.click("pill-line");
+        stays(&mut runtime, &before, &format!("{what}: closed"));
+        runtime.click("pill-line");
+        settle(&mut runtime);
+        to_the_very_end(&mut runtime, size);
+        let (end, pill) = end_and_pill(&runtime);
+        assert!(end <= pill + 0.5, "{what}: {end} under {pill}");
+        let before = places(&runtime);
+        line(&mut runtime, true);
+        stays(&mut runtime, &before, &format!("{what}: back"));
+    }
+}
+
+/// "Scroll to end" leads to where all can be read.
+#[test]
+fn the_way_to_the_end_leads_over_the_notice() {
+    let mut runtime = with_the_notice_in("scroll", NARROW);
+    runtime.wheel(NARROW.0 / 2.0, NARROW.1 / 3.0, 600.0);
+    settle(&mut runtime);
+    assert!(main_of(&runtime).navigate.away);
+    runtime.click("pill-to-end");
+    for _ in 0..3 {
+        settle(&mut runtime);
+    }
+    assert!(!main_of(&runtime).navigate.away);
+    let (end, pill) = end_and_pill(&runtime);
+    assert!(end <= pill + 0.5, "{end} under {pill}");
+    let before = places(&runtime);
+    line(&mut runtime, true);
+    stays(&mut runtime, &before, "back");
+}
+
+/// What is written after the line is back fills the room that the notice has left, before it pushes
+/// up what is read.
+#[test]
+fn an_answer_fills_the_room_of_the_notice() {
+    let mut runtime = with_the_notice_in("scroll", NARROW);
+    to_the_very_end(&mut runtime, NARROW);
+    line(&mut runtime, true);
+    for _ in 0..3 {
+        time_goes_on(&mut runtime);
+        settle(&mut runtime);
+    }
+    let room = |runtime: &Runtime<App>| place_of(runtime, "timeline-end").expect("the room")[3];
+    let (before, had) = (places(&runtime), room(&runtime));
+    assert!(had > 60.0, "{had}");
+    let comes = |runtime: &mut Runtime<App>, id: &str, text: &str| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("paired");
+            let mut view = main.view.clone();
+            let thread = view.thread.as_deref().cloned().expect("a thread");
+            let mut items: Vec<Arc<Item>> = thread.items.to_vec();
+            let last =
+                { items.iter().rev() }.find(|one| matches!(one.kind, Kind::Assistant { .. }));
+            let mut next = Item::clone(last.expect("an answer"));
+            next.id = id.to_owned();
+            next.kind = Kind::Assistant {
+                text: text.to_owned(),
+                streaming: false,
+            };
+            items.push(Arc::new(next));
+            view.thread = Some(Arc::new(ThreadView {
+                items: items.into(),
+                ..thread
+            }));
+            main.show_at_once(view);
+        });
+    };
+    comes(&mut runtime, "one", "Shut.");
+    for at in 0..40 {
+        time_goes_on(&mut runtime);
+        runtime.frame(FRAME);
+        let now = places(&runtime);
+        let gone = { before.iter() }.filter(|(path, (_, was))| {
+            now.get(*path)
+                .is_none_or(|(_, is)| (is[1] - was[1]).abs() >= 0.5)
+        });
+        let gone: Vec<_> = gone.collect();
+        assert!(gone.is_empty(), "frame {at}: {gone:#?}");
+    }
+    assert!(room(&runtime) < had - 10.0, "{had} to {}", room(&runtime));
+    assert!(!main_of(&runtime).navigate.away);
+    // More than fits into it: the end is followed again.
+    comes(&mut runtime, "two", &"The lamp is lit.\n\n".repeat(20));
+    settle(&mut runtime);
+    settle(&mut runtime);
+    assert!(room(&runtime) < 40.0);
+    assert!(!main_of(&runtime).navigate.away);
+}
+
+/// The answers of a workflow's question are greyed while the line is cut. A number still picks one,
+/// and Return says why it does not go; the choice and its reason stay, and go once.
+#[test]
+fn the_answer_to_a_workflow_waits_for_the_line() {
+    let sent = |runtime: &Runtime<App>| calls_of(runtime, "workflows.answer");
+    for scene in ["workflows-question", "workflows-run-asks"] {
+        let mut runtime = scene_in(scene, SIZE, goes_on);
+        stands(&mut runtime);
+        let choices = ["workflow-choice-Ship", "workflow-choice-Hold"];
+        let where_they_are =
+            |runtime: &Runtime<App>| choices.map(|key| place_of(runtime, key).expect("a choice"));
+        let before = where_they_are(&runtime);
+        line(&mut runtime, false);
+        settle(&mut runtime);
+        assert_eq!(where_they_are(&runtime), before, "{scene}");
+        for key in choices {
+            assert!(is_off(&runtime, key), "{scene}: {key}");
+            let all = runtime.elements();
+            let button = keyed(&all, key)[0];
+            assert_eq!(button.help.as_deref(), Some(WHY), "{scene}: {key}");
+            assert!(button.focusable, "{scene}: {key}");
+            runtime.click(key);
+            settle(&mut runtime);
+        }
+        assert_eq!(sent(&runtime), 0, "{scene}");
+        if scene == "workflows-question" {
+            for (key, toast) in [
+                (rune::Key::Text("1".to_owned()), None),
+                (rune::Key::Enter, Some(WHY)),
+            ] {
+                runtime.key(rune::KeyEvent::from(key));
+                settle(&mut runtime);
+                let said = toasted(&runtime).map(|(title, _)| title);
+                assert_eq!(said.as_deref(), toast);
+            }
+            assert_eq!(sent(&runtime), 0);
+            line(&mut runtime, true);
+            settle(&mut runtime);
+            // It is still picked.
+            for _ in 0..2 {
+                runtime.key(rune::KeyEvent::from(rune::Key::Enter));
+                settle(&mut runtime);
+            }
+        } else {
+            line(&mut runtime, true);
+            settle(&mut runtime);
+            assert!(!is_off(&runtime, choices[0]));
+            for _ in 0..2 {
+                runtime.click(choices[0]);
+                settle(&mut runtime);
+            }
+        }
+        assert_eq!(sent(&runtime), 1, "{scene}");
+    }
 }
 
 /// A message field that grows by a line under the notice pulls nothing to the end.

@@ -46,20 +46,13 @@ pub(crate) fn view(
         .filter(|thread| thread.loaded && thread.problem.is_some())
         .map(|_| not_synced(look));
     let syncing = main.sync_words().map(|words| syncing(look, words));
-    // An approval is answered on its card in this conversation.
-    let asking = { main.thread_row() }
-        .and_then(|row| row.asking.as_ref())
-        // The pill asks what it can.
-        .filter(|asking| !asking.approval && !main.pill_asks_of(&asking.thread))
-        .map(|asking| subagent::asks(look, main, asking));
+    let asking = main.asks_under();
+    let asking = asking.map(|asking| subagent::asks(look, main, asking));
     // The pill stands over the end of the conversation, or over the last of these lines.
-    let room = match main.has_pill_room(app.now) {
-        true => pill_view::ROOM,
-        false => 0.0,
-    };
-    let (room, under_lines) = match (&not_synced, &asking) {
-        (None, None) => (room, 0.0),
-        _ => (0.0, room),
+    let room = main.end_room(app.now);
+    let (room, under_lines) = match main.has_lines_under() {
+        false => (room, 0.0),
+        true => (0.0, room),
     };
     col()
         .grow(1.0)
@@ -82,7 +75,9 @@ pub(crate) fn view(
                 .child(navigate_view::edge(main, navigate_view::TOP))
                 .child(conversation(app, main, dark, room))
                 .children(not_synced)
-                .children(syncing.map(|line| over_the_end(line, room)))
+                .children(syncing.map(|line| {
+                    over_the_end(line, (main.pill_room(app.now) - under_lines).max(0.0))
+                }))
                 .child(navigate_view::edge(main, navigate_view::BOTTOM))
                 .children(navigate_view::overlays(app, main, dark, details))
                 .children(asking)
@@ -356,7 +351,10 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
             let reads = { app.main_with_mut(pane) }
                 .and_then(|main| main.in_pane(pane, |main| main.reads_on(&at, by_hand)));
             let left = by_hand && { app.main_with_mut(pane) }
-                .and_then(|main| main.in_pane(pane, |main| main.leaves_lent(&at)))
+                .and_then(|main| main.in_pane(pane, |main| main.leaves_lent(&at, tx)))
+                .unwrap_or(false);
+            let filled = { app.main_with_mut(pane) }
+                .and_then(|main| main.in_pane(pane, |main| main.fills_room(&at, tx)))
                 .unwrap_or(false);
             // Before its words are noted: one who was at the end goes there, and not back to them.
             let lost = { app.main_with_mut(pane) }.and_then(|main| {
@@ -399,7 +397,7 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
                 // Else its rows would glide there, with the last of them out of sight meanwhile.
                 tx.instant();
                 tx.scroll_to_bottom_instant(timeline);
-            } else if !news && !quote && !left {
+            } else if !news && !quote && !left && !filled {
                 tx.live_only();
             }
         })

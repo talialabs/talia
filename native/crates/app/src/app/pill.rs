@@ -194,13 +194,8 @@ impl Main {
         self.has_pill() && { self.thread_id() }.is_some_and(|thread| self.is_starting_turn(thread))
     }
 
-    /// Whether the conversation leaves room for the pill at its end. A turn has it also while the
-    /// pill may not say that it works: until the notice of the lost connection comes into it.
-    pub(crate) fn has_pill_room(&self, now: Millis) -> bool {
-        self.navigate.room_stays || self.needs_pill_room(now)
-    }
-
-    /// Whether the pill is there, or about to be.
+    /// Whether the pill is there, or about to be. A turn has room for it also while it may not say
+    /// that it works: until the notice of the lost connection comes into it.
     pub(super) fn needs_pill_room(&self, now: Millis) -> bool {
         let Whole {
             working,

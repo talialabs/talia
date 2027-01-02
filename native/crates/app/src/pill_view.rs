@@ -37,6 +37,11 @@ const LANE: f32 = 6.0;
 /// of a long conversation stays where it is.
 pub(crate) const ROOM: f32 = 36.0;
 
+/// The same for a pill, or its line, that is so high.
+pub(crate) fn room_for(high: f32) -> f32 {
+    ROOM - HIGH + high.max(HIGH)
+}
+
 /// How wide it opens: with a command or something in the background, and without.
 const WIDE: f32 = 352.0;
 const NARROW: f32 = 308.0;
@@ -119,7 +124,7 @@ pub(crate) fn view(app: &App, cx: &Frame, main: &Main, dark: bool) -> El {
             true => more,
             false => main.pill.surface.opens(more),
         };
-        let content = col()
+        let content = measured(col(), main, face.about, false)
             .items_center()
             .children(more)
             .child(match (face.about, &mut front) {
@@ -155,6 +160,22 @@ pub(crate) fn view(app: &App, cx: &Frame, main: &Main, dark: bool) -> El {
             .pr(main.lane_pad() + 8.0)
             .items_center()
             .child(col().w_full().max_w(look.column).child(pill)),
+    )
+}
+
+/// The pill, or its `line`, says how high it is: the conversation leaves as much room at its end.
+fn measured(part: El, main: &Main, about: About, line: bool) -> El {
+    let pane = main.pane();
+    part.on_layout_tx(
+        move |app: &mut App, [_, _, _, high]: [f32; 4], tx: &mut Tx| {
+            let now = app.now;
+            let other = { app.main_with_mut(pane) }.and_then(|main| {
+                main.in_pane(pane, |main| main.pill_is_high(about, line, high, now, tx))
+            });
+            if other != Some(true) {
+                tx.live_only();
+            }
+        },
     )
 }
 
@@ -372,7 +393,7 @@ fn closed(
         }))
         .children(changed.and_then(|changed| lines(look, &changed)))
         .children(open.then(|| icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted)));
-    foot(look, main, line)
+    foot(look, main, about, line)
 }
 
 /// The way to the end, with the room beside it.
@@ -392,7 +413,7 @@ fn line_room(main: &Main) -> f32 {
 
 /// The line, and beside it the way to the end for one who has scrolled up; an approval there says
 /// so itself.
-fn foot(look: &Look, main: &Main, line: El) -> El {
+fn foot(look: &Look, main: &Main, about: About, line: El) -> El {
     let leads = main.pill_leads_to_end();
     let taken = if leads { TO_END + BESIDE } else { 0.0 };
     let to_end = row()
@@ -422,7 +443,7 @@ fn foot(look: &Look, main: &Main, line: El) -> El {
         // width is that of a box around it: Rune takes a line that wraps at a width of its own for
         // as high as one line.
         .child(
-            col()
+            measured(col(), main, about, true)
                 .key(line_key(main))
                 .min_w(0.0)
                 .max_w((room(look, main) - taken).max(1.0))
@@ -473,7 +494,7 @@ fn notice(
     });
     let tail = time.into_iter().chain(turn).collect();
     let line = said.line(look, open, room(look, main), tail).min_h(HIGH);
-    foot(look, main, line)
+    foot(look, main, about, line)
 }
 
 fn counted(look: &Look, time: String) -> El {

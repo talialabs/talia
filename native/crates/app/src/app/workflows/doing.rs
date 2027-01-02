@@ -359,6 +359,12 @@ impl Main {
             self.arm_choice(question, choice);
             return;
         }
+        // What was picked and written stays for when it can be sent.
+        if self.no_answer_now().is_some() {
+            self.say_no_answer();
+            return;
+        }
+        let doing = &mut self.workflows.doing;
         doing.armed = None;
         doing.sending.insert(key.clone(), choice.value.clone());
         let payload = workflows::answer(&question.run_id, &question.name, &choice.value, &reason);

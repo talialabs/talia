@@ -7638,6 +7638,12 @@ at its end while a pill stands there.
   same way, and what is typed or chosen in them stays. A greyed button says the reason alone, without its keys
   (`Button::unavailable` of the parts). A side chat says "Reconnecting" in its line "Context from …", and a thread beside a
   workflow's run says it in its bar.
+  The answers of a workflow's question wait too: a number still picks one, and it stays picked.
+  The conversation leaves as much room at its end as the pill is high while the line is cut, opened too
+  (`navigate.rs`, `EndRoom`; the pill says its height by `Main::pill_is_high`). That room comes under what is
+  read: the end is let go of (`lent`) and followed again once the line is back. Who has scrolled into it keeps
+  it (`kept`) until they scroll away or new words have filled it. With the line there only a notice's line counts,
+  which wraps in a narrow pane: an answer is followed over that, and what is opened there closes with a press.
 - The conversation has a line for each ("Waits for your approval"), which opens it and answers nothing.
   Other answers than Decline and Approve are in a menu over the window. "Why am I being asked this?"
   reads the server's `fullAccessOverride`.
